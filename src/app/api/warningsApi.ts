@@ -178,12 +178,12 @@ export interface WarningEventTrendPoint {
   casingPressure?: number | null;
 }
 
-export async function acknowledgeWarningEvent(warningId: number, comment?: string) {
+export async function acknowledgeWarningEvent(warningId: number, comment?: string, action: 'acknowledge' | 'false-positive' = 'acknowledge') {
   return apiJson<{ ok: boolean; warningId: number; acknowledged: boolean; message: string }>(
     `/api/warnings/events/${encodeURIComponent(String(warningId))}/acknowledge`,
     {
       method: 'POST',
-      body: JSON.stringify({ action: 'acknowledge', comment: comment || '' }),
+      body: JSON.stringify({ action, comment: comment || '' }),
     },
   );
 }

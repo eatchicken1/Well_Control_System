@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Activity,
+  Ban,
   Check,
   ChevronRight,
   ClipboardCheck,
@@ -398,7 +399,7 @@ export default function EventDetail() {
   const [error, setError] = useState('');
   const [tab, setTab] = useState<TabId>('overview');
   const [ackComment, setAckComment] = useState('');
-  const [ackBusy, setAckBusy] = useState(false);
+  const [ackBusy, setAckBusy] = useState<'acknowledge' | 'false-positive' | null>(null);
   const [ackError, setAckError] = useState('');
   const [syncedAt, setSyncedAt] = useState('');
   const requestRef = useRef<AbortController | null>(null);
@@ -457,18 +458,18 @@ export default function EventDetail() {
   );
   const fieldChecks = useMemo(() => buildFieldChecks(stats), [stats]);
 
-  const acknowledge = async () => {
+  const acknowledge = async (action: 'acknowledge' | 'false-positive' = 'acknowledge') => {
     if (!event || event.warningId <= 0) return;
-    setAckBusy(true);
+    setAckBusy(action);
     setAckError('');
     try {
-      await acknowledgeWarningEvent(event.warningId, ackComment);
+      await acknowledgeWarningEvent(event.warningId, ackComment, action);
       setAckComment('');
       await load('refresh');
     } catch (ackFailure) {
-      setAckError(ackFailure instanceof Error ? ackFailure.message : '确认失败');
+      setAckError(ackFailure instanceof Error ? ackFailure.message : (action === 'false-positive' ? '误报标记失败' : '确认失败'));
     } finally {
-      setAckBusy(false);
+      setAckBusy(null);
     }
   };
 
@@ -861,10 +862,22 @@ export default function EventDetail() {
                 placeholder="处置备注(可选,写入确认审计)"
                 className="mt-2 w-full rounded-md border border-slate-200 bg-white px-2.5 py-2 text-sm outline-none focus:border-cyan-500 dark:border-slate-700 dark:bg-slate-950"
               />
-              <button type="button" className="ops-button-primary mt-2 w-full justify-center" onClick={() => void acknowledge()} disabled={ackBusy}>
-                {ackBusy ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
-                确认并记录
-              </button>
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                <button type="button" className="ops-button-primary justify-center" onClick={() => void acknowledge('acknowledge')} disabled={ackBusy !== null}>
+                  {ackBusy === 'acknowledge' ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+                  确认并记录
+                </button>
+                <button
+                  type="button"
+                  className="ops-button-secondary justify-center text-amber-800 dark:text-amber-200"
+                  onClick={() => void acknowledge('false-positive')}
+                  disabled={ackBusy !== null}
+                  title="标记为误报并留痕，与确认一样写入审计表"
+                >
+                  {ackBusy === 'false-positive' ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Ban className="h-4 w-4" />}
+                  误报留痕
+                </button>
+              </div>
             </section>
           )}
 
@@ -904,7 +917,10 @@ export default function EventDetail() {
             {latestRemark ? (
               <div className="mt-2 text-sm leading-6 text-slate-700 dark:text-slate-200">
                 {latestRemark.comment || '未填写备注。'}
-                <div className="mt-1 text-xs ops-muted">{latestRemark.user || '未知用户'} · {formatSourceDateTime(latestRemark.acknowledgedAt) || latestRemark.acknowledgedAt}</div>
+                <div className="mt-1 text-xs ops-muted">
+                  {latestRemark.user || '未知用户'} · {formatSourceDateTime(latestRemark.acknowledgedAt) || latestRemark.acknowledgedAt}
+                  {latestRemark.action && latestRemark.action !== 'acknowledge' ? ` · ${latestRemark.action === 'false-positive' ? '误报' : latestRemark.action}` : ''}
+                </div>
               </div>
             ) : <div className="mt-2 text-sm ops-muted">暂无备注信息。</div>}
           </section>

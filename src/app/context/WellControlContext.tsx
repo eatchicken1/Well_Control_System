@@ -8,6 +8,7 @@ import { authenticatedFetch, getAccessToken } from '../api/authToken';
 import { saveSelectedWells } from '../api/authApi';
 import { resetRealtimeBaseline } from '../api/realtimeBaselineApi';
 import { fallbackQueueCandidateFromFrame, mergeQueueAlertSnapshot } from '../lib/alertQueueProjection';
+import { readFrameIncident } from '../lib/monitoringEventStream';
 import { markEventExplanationRevision } from '../lib/eventExplanationCache';
 import { operatorEventPresentation } from '../lib/operatorEventPresentation';
 import { withMonitoringModeQuery } from '../lib/realtimeStreamUrl';
@@ -3673,6 +3674,49 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
     selectedWellIdRef.current = selectedWellId;
   }, [selectedWellId]);
 
+  // Ack-state reconciliation with the persisted review store: the live
+  // stream's ackStatus came only from in-session actions, so an ack made on
+  // the review/detail page (or by another operator) never reached the stream
+  // list. Seed and periodically refresh the acknowledged map from the
+  // warning-review API (eventId == backendEventId).
+  useEffect(() => {
+    let disposed = false;
+    const reconcile = async () => {
+      try {
+        const origin = typeof window !== 'undefined' ? window.location.origin : 'http://127.0.0.1';
+        const response = await authenticatedFetch(new URL('/api/warnings/events?pageSize=200&page=1', origin).toString(), { cache: 'no-store' });
+        if (!response.ok) return;
+        const payload = (await response.json()) as { events?: Array<{ eventId?: string; isAcknowledged?: boolean }> };
+        const acked = (payload.events || []).filter((item) => item.eventId && item.isAcknowledged === true);
+        if (disposed || acked.length === 0) return;
+        setAcknowledgedEvents((previous) => {
+          let changed = false;
+          const next: AcknowledgedEventMap = { ...previous };
+          for (const item of acked) {
+            if (next[item.eventId as string] !== true) {
+              next[item.eventId as string] = true;
+              changed = true;
+            }
+          }
+          if (!changed) return previous;
+          acknowledgedEventsRef.current = next;
+          return next;
+        });
+      } catch {
+        // Reconciliation is best-effort; the in-session map remains authoritative for this tab.
+      }
+    };
+    void reconcile();
+    const interval = window.setInterval(() => void reconcile(), 60_000);
+    const onFocus = () => void reconcile();
+    window.addEventListener('focus', onFocus);
+    return () => {
+      disposed = true;
+      window.clearInterval(interval);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, []);
+
   const dataSourceState = useMemo<DataSourceState>(() => {
     if (!wellInfo?.wellId) return rawDataSourceState;
     const runtime = selectedWellRuntime;
@@ -4099,6 +4143,12 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
   const appendAlertsFromRecord = useCallback((well: WellInfo, record: RealTimeRecord, data: MonitoringData) => {
     const backendLogs = queueLogEntriesFromRecord(record);
     if (backendLogs.length === 0) return;
+    // The SSE frame carries the authoritative Incident block. Frame timestamps
+    // must never overwrite the event's opening time, and the engine-reported
+    // current level wins over the frame's lagging HMI advisory level.
+    const incident = readFrameIncident(record);
+    const incidentOpen = incident?.openedAt ? formatRecordTime(incident.openedAt) : null;
+    const incidentLast = incident?.lastEvidenceAt ? formatRecordTime(incident.lastEvidenceAt) : null;
     setAlerts((previous) => {
       let nextAlerts = previous;
       const additions: Alert[] = [];
@@ -4106,10 +4156,12 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
         if (!entry.eventId || !(entry.startTime || entry.timestamp)) return;
         const eventKey = `${well.wellId}:${backendEventKey(entry)}`;
         const eventInstanceId = `${well.wellId}:${entry.eventId}`;
-        const eventStart = entry.startTime || entry.timestamp || record.timestamp;
-        const eventEnd = entry.endTime || entry.timestamp || record.timestamp;
+        const eventStart = incidentOpen ? `${incidentOpen.dateStr} ${incidentOpen.timeStr}` : entry.startTime || entry.timestamp || record.timestamp;
+        const eventEnd = incidentLast ? `${incidentLast.dateStr} ${incidentLast.timeStr}` : entry.endTime || entry.timestamp || record.timestamp;
         const eventTime = formatRecordTime(eventStart);
         const eventEndTime = formatRecordTime(eventEnd);
+        const currentLevel = incident ? incident.currentLevel : entry.advisoryLevel;
+        const peakLevel = Math.max(entry.advisoryLevel, incident?.highestLevel ?? 0) as BackendLevel;
         const existingIndex = nextAlerts.findIndex((alert) => alert.backendEventId === eventKey);
         if (existingIndex >= 0) {
           nextAlerts = nextAlerts.map((alert, index) => index === existingIndex ? {
@@ -4131,15 +4183,15 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
             lastTime: eventEndTime.timeStr,
             lastDate: eventEndTime.dateStr,
             count: entry.sampleCount || (alert.count || 1) + 1,
-            // Keep one authoritative current level: the newest backend fact
-            // wins, otherwise a stale poller value shadows the SSE update.
-            currentBackendLevel: entry.advisoryLevel,
+            // Engine Incident level is authoritative; the frame's HMI advisory
+            // level lags the incident state (e.g. stays L3 during Recovery).
+            currentBackendLevel: currentLevel,
             backendLevel: entry.advisoryLevel,
-            peakBackendLevel: Math.max(alert.peakBackendLevel ?? alert.backendLevel, entry.advisoryLevel) as BackendLevel,
+            peakBackendLevel: Math.max(alert.peakBackendLevel ?? alert.backendLevel, peakLevel) as BackendLevel,
             formalEvalLevel: entry.formalEvalLevel,
             peakFormalEvalLevel: Math.max(alert.peakFormalEvalLevel ?? alert.formalEvalLevel, entry.formalEvalLevel) as BackendLevel,
             activeSignals: entry.activeSignals,
-            eventState: entry.eventState,
+            eventState: incident?.state || entry.eventState,
             pumpState: entry.pumpState,
           } : alert);
           return;
@@ -4176,7 +4228,7 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
           date: eventTime.dateStr,
           lastTime: eventEndTime.timeStr,
           lastDate: eventEndTime.dateStr,
-          level: entry.advisoryLevel >= 4 ? 'critical' as const : entry.advisoryLevel >= 2 ? 'warning' as const : 'info' as const,
+          level: currentLevel >= 4 ? 'critical' as const : currentLevel >= 2 ? 'warning' as const : 'info' as const,
           title: entry.title,
           description: entry.description,
           primaryParameter: entry.primaryParameter,
@@ -4184,8 +4236,9 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
           acknowledged: acknowledgedEventsRef.current[eventKey] === true,
           code: entry.eventId,
           backendEventId: eventKey,
+          currentBackendLevel: currentLevel,
           backendLevel: entry.advisoryLevel,
-          peakBackendLevel: entry.advisoryLevel,
+          peakBackendLevel: peakLevel,
           formalEvalLevel: entry.formalEvalLevel,
           peakFormalEvalLevel: entry.formalEvalLevel,
           activeSignals: entry.activeSignals,
