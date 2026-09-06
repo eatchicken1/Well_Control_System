@@ -66,6 +66,10 @@ function lifecycleLabel(status: MonitoringLifecycleStatus) {
 
 function StatusIcon({ item }: { item: MonitoringEventStreamItem }) {
   if (item.kind === 'observation') return <Eye className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />;
+  // A closed-but-unresolved incident is not a success: it must not borrow the
+  // green completion check. Only fully ended events do.
+  if (item.lifecycleStatus === 'closedUnresolved') return <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />;
+  if (item.lifecycleStatus === 'recovering') return <ArrowDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />;
   if (!item.isActive) return <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />;
   if (item.currentLevel >= 4) return <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />;
   return <Activity className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />;

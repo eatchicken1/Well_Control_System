@@ -253,9 +253,12 @@ export function projectAlarmEvents(alerts: Alert[]): MonitoringEventStreamItem[]
     const normalizedLifecycle = lifecycle(latest.lifecycleStatus || latest.eventState, latestCurrentLevel);
     // A held incident is still OPEN: the backend retains its identity and the
     // operator warning while interpretation is frozen (telemetry gap /
-    // hydraulic boundary). Only terminal states clear the live level.
+    // hydraulic boundary). Recovery is also not resolved — the frontend must
+    // not downgrade the engine-reported level to 0; only terminal lifecycles
+    // clear the live level.
+    const isTerminal = normalizedLifecycle === 'ended' || normalizedLifecycle === 'closedUnresolved';
     const isActive = normalizedLifecycle === 'active' || normalizedLifecycle === 'hold';
-    const currentLevel = isActive ? latestCurrentLevel : 0;
+    const currentLevel = isTerminal ? 0 : latestCurrentLevel;
 
     const presentation = operatorEventPresentation({
       publicLevel: latestCurrentLevel,

@@ -4131,6 +4131,9 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
             lastTime: eventEndTime.timeStr,
             lastDate: eventEndTime.dateStr,
             count: entry.sampleCount || (alert.count || 1) + 1,
+            // Keep one authoritative current level: the newest backend fact
+            // wins, otherwise a stale poller value shadows the SSE update.
+            currentBackendLevel: entry.advisoryLevel,
             backendLevel: entry.advisoryLevel,
             peakBackendLevel: Math.max(alert.peakBackendLevel ?? alert.backendLevel, entry.advisoryLevel) as BackendLevel,
             formalEvalLevel: entry.formalEvalLevel,
@@ -4727,14 +4730,28 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
     };
   }, [authLoading, hasAccessToken, realtimeEndpoint, user?.id]);
 
+  // Event-warning polling subscribes only to auth/well/session scope. Sample
+  // timestamps change every frame; keeping them as dependencies rebuilt this
+  // interval (and fired duplicate requests) on every arriving sample, so they
+  // are read through refs instead.
+  const latestSampleTimeRef = useRef('');
+  const rawLastRecordRef = useRef('');
+  latestSampleTimeRef.current = currentSampleTime;
+  rawLastRecordRef.current = rawDataSourceState.lastRecordAt || '';
   useEffect(() => {
     if (!hasAccessToken) return undefined;
     const controller = new AbortController();
     const currentWellId = wellInfo?.wellId || '';
     const requestSessionCode = selectedWellRuntime?.sessionCode || '';
     const requestStartToken = startRequestTokensRef.current[currentWellId] || 0;
+    let inFlight = false;
     const loadWarnings = async () => {
-      if (!requestSessionCode && selectedWellRuntime?.status === 'connecting') return;
+      const runtimeNow = wellRuntimeStatesRef.current[currentWellId];
+      if (!requestSessionCode && runtimeNow?.status === 'connecting') return;
+      // One in-flight request per scope: a new sample must not stack a second
+      // identical query on top of a pending one.
+      if (inFlight) return;
+      inFlight = true;
       try {
         const url = new URL('/api/warnings/events', window.location.origin);
         if (wellInfo?.wellId) url.searchParams.set('wellId', wellInfo.wellId);
@@ -4763,7 +4780,7 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
           // active incident as `start–start / <1秒`.  Advance the visible end
           // only to the latest source sample known by this session; terminal
           // rows still use their persisted resolution time.
-          const latestKnownSample = currentSampleTime || selectedWellRuntime?.lastRecordAt || rawDataSourceState.lastRecordAt || '';
+          const latestKnownSample = latestSampleTimeRef.current || runtimeNow?.lastRecordAt || rawLastRecordRef.current || '';
           const endTime = formatRecordTime(endTimeValue || latestKnownSample || startTimeValue);
           const level = normalizeBackendLevel(readValue(row, ['current_level', 'currentLevel', 'public_level', 'publicLevel', 'level']));
           const highestLevel = normalizeBackendLevel(readValue(row, ['highest_level', 'highestLevel', 'peak_level', 'peakLevel']) ?? level);
@@ -4817,12 +4834,14 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
         }
       } catch {
         // Frame-stream alerts remain available when the warning projection endpoint is unavailable.
+      } finally {
+        inFlight = false;
       }
     };
     void loadWarnings();
     const timer = window.setInterval(() => void loadWarnings(), 15000);
     return () => { controller.abort(); window.clearInterval(timer); };
-  }, [currentSampleTime, hasAccessToken, rawDataSourceState.lastRecordAt, selectedWellRuntime?.lastRecordAt, selectedWellRuntime?.sessionCode, wellInfo?.wellId, wellInfo?.wellName]);
+  }, [hasAccessToken, wellInfo?.wellId, wellInfo?.wellName, selectedWellRuntime?.sessionCode]);
   useEffect(() => {
     const selectedWellId = wellInfo?.wellId;
     const sessionCode = selectedWellRuntime?.sessionCode || '';
@@ -5836,9 +5855,15 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
         const payload = await response.json() as { sessions?: Array<Record<string, unknown>> };
         if (controller.signal.aborted) return;
         for (const session of payload.sessions || []) {
-          const wellId = String(session.wellId || session.well_id || '');
-          const well = wells.find((item) => item.wellId === wellId);
-          if (!well || backgroundAdaptersRef.current[wellId]) continue;
+          const sessionWellRef = String(session.wellId || session.well_id || '');
+          // The sessions payload carries the well KEY ("J001") while the well
+          // registry is keyed by numeric wellId (23). Match either, then use
+          // the registry wellId so runtime states line up with the UI cards.
+          const well = wells.find((item) => String(item.wellId) === sessionWellRef
+            || String(item.wellName ?? '') === sessionWellRef);
+          if (!well) continue;
+          const wellId = well.wellId;
+          if (backgroundAdaptersRef.current[wellId]) continue;
           // An explicit start/restart owns this transition. Attaching an active
           // session here would race the requested replay origin and make a
           // restart behave like a continuation from the old backend cursor.
@@ -5924,27 +5949,30 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!hasAccessToken || !realtimeWellsLoaded) return;
     restorableWellIds.forEach((wellId) => {
-      if (!wells.some((well) => well.wellId === wellId)) return;
-      if (backgroundAdaptersRef.current[wellId]) return;
+      // Restore entries may carry either the numeric registry id or the well
+      // key ("J001"); resolve to the registry well first.
+      const well = wells.find((item) => String(item.wellId) === wellId
+        || String(item.wellName ?? '') === wellId);
+      if (!well) return;
+      const registryWellId = well.wellId;
+      if (backgroundAdaptersRef.current[registryWellId]) return;
       // An explicit start/restart owns this transition. Do not let the recovery
       // effect launch a second attach request from the previous snapshot while
       // the new Session is still being created.
-      if (startRequestControllersRef.current[wellId]) return;
+      if (startRequestControllersRef.current[registryWellId]) return;
       if (autoRestoringWellIdsRef.current.has(wellId)) return;
       if (Date.now() - (autoRestoreFailureAtRef.current[wellId] || 0) < 30000) return;
-      const runtime = wellRuntimeStates[wellId];
+      const runtime = wellRuntimeStates[registryWellId];
       if (runtime?.shouldAutoRestore === false) return;
       if (!isRuntimeStreamActive(runtime)) return;
       if (runtime?.isRunning && runtime.status === 'connected') return;
       autoRestoringWellIdsRef.current.add(wellId);
-      const well = wells.find((item) => item.wellId === wellId);
-      if (!well) return;
       if ((runtime?.monitoringMode || 'realtime') === 'realtime') {
         if (!runtime?.sessionCode) {
           autoRestoringWellIdsRef.current.delete(wellId);
           return;
         }
-        updateWellRuntime(wellId, {
+        updateWellRuntime(registryWellId, {
           status: 'connecting',
           connectionStatus: 'connecting',
           isRunning: true,
@@ -5964,7 +5992,7 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
         return;
       }
       const resumeFrom = getResumeSampleTime(well, runtime);
-      startWellMonitoring(wellId, { resumeFrom, preserveSnapshot: true, restoreOnly: true });
+      startWellMonitoring(registryWellId, { resumeFrom, preserveSnapshot: true, restoreOnly: true });
     });
   }, [getResumeSampleTime, hasAccessToken, realtimeWellsLoaded, restorableWellIds, startBackgroundMonitoring, startWellMonitoring, updateWellRuntime, wellRuntimeStates, wells]);
 

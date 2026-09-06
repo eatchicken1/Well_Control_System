@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>wellbore preview</title>
+<style>
+  body { margin:0; background:#eef4f8; font-family:Arial, "Microsoft YaHei", sans-serif; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:24px; padding:24px; }
+  .panel { background:linear-gradient(180deg,#fbfdff,#f3f7fb); border:1px solid #dde5ec; border-radius:12px; height:760px; position:relative; overflow:hidden; box-shadow: inset 0 1px 0 rgba(255,255,255,.9); }
+  .title { position:absolute; left:18px; top:14px; z-index:2; color:#0f172a; font-size:18px; font-weight:700; letter-spacing:.02em; }
+  .subtitle { position:absolute; left:18px; top:40px; z-index:2; color:#64748b; font-size:12px; }
+  .figure { position:absolute; inset:0; }
+  .base { width:100%; height:100%; object-fit:contain; object-position:center center; display:block; user-select:none; pointer-events:none; }
+  .overlay { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+  .flow { fill:none; stroke-linecap:round; stroke-linejoin:round; stroke-dasharray:9 8; animation:dash 1.8s linear infinite; }
+  .normal { stroke:rgba(20,184,166,.6); stroke-width:2; }
+  .warning { stroke:#f97316; stroke-width:2.4; }
+  .critical { stroke:#dc2626; stroke-width:2.6; }
+  .warning-level { stroke:#ef4444; opacity:.9; }
+  .subtle { opacity:.42; animation-duration:2.6s; }
+  .pulse { transform-box:fill-box; transform-origin:center; animation:pulse 1.6s ease-in-out infinite; }
+  .bit { transform-box:fill-box; transform-origin:center; animation:bitPulse 2.4s ease-in-out infinite; }
+  .hint { animation:breathe 3s ease-in-out infinite; }
+  .hint rect { filter: drop-shadow(0 4px 10px rgba(15,23,42,.08)); }
+  @keyframes dash { from { stroke-dashoffset:36; } to { stroke-dashoffset:0; } }
+  @keyframes pulse { 0%,100% { opacity:.45; transform:scale(.9);} 50% { opacity:.9; transform:scale(1.18);} }
+  @keyframes bitPulse { 0%,100% { opacity:.55; transform:scale(.95);} 50% { opacity:.85; transform:scale(1.08);} }
+  @keyframes breathe { 0%,100% { opacity:.92; } 50% { opacity:1; } }
+</style>
+</head>
+<body>
+<div class="grid">
+  <div class="panel">
+    <div class="title">L0 ??</div>
+    <div class="subtitle">??? + ??????</div>
+    <div class="figure">
+      <img class="base" src="../src/assets/wellbore-left-hifi-base.svg" alt="L0" />
+      <svg class="overlay" viewBox="0 0 1200 820" preserveAspectRatio="xMidYMid meet">
+        <g class="bit"><circle cx="592" cy="700" r="18" fill="#14B8A6" opacity="0.12"/><circle cx="592" cy="700" r="8" fill="none" stroke="#14B8A6" stroke-width="2" opacity="0.76"/><circle cx="592" cy="700" r="3.4" fill="#14B8A6" opacity="0.78"/></g>
+        <g>
+          <path class="flow normal subtle" d="M592 684 C592 624 592 536 592 424 C592 328 592 244 592 156" />
+          <path class="flow normal" d="M572 682 C560 630 560 552 566 474 C570 384 571 278 572 154" />
+          <path class="flow normal" d="M612 682 C624 630 624 552 618 474 C614 384 613 278 612 154" />
+        </g>
+        <g class="hint">
+          <rect x="184" y="222" width="244" height="34" rx="8" fill="#F0FDFA" stroke="#99F6E4" />
+          <circle cx="201" cy="239" r="4.5" fill="#14B8A6" />
+          <text x="215" y="235" font-family="Microsoft YaHei, Arial" font-size="11.2" font-weight="700" fill="#0F766E">L0 ??</text>
+          <text x="215" y="247" font-family="Microsoft YaHei, Arial" font-size="9.5" fill="#475569">?????????</text>
+        </g>
+      </svg>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="title">L3 ????</div>
+    <div class="subtitle">??? + ??????</div>
+    <div class="figure">
+      <img class="base" src="../src/assets/wellbore-left-hifi-base.svg" alt="L3" />
+      <svg class="overlay" viewBox="0 0 1200 820" preserveAspectRatio="xMidYMid meet">
+        <g class="bit"><circle cx="592" cy="700" r="18" fill="#DC2626" opacity="0.12"/><circle cx="592" cy="700" r="8" fill="none" stroke="#DC2626" stroke-width="2" opacity="0.76"/><circle cx="592" cy="700" r="3.4" fill="#DC2626" opacity="0.78"/></g>
+        <g>
+          <path class="flow critical warning-level" d="M572 684 C556 648 554 612 560 560 C566 490 570 398 572 304 C572 244 572 202 572 154" />
+          <path class="flow critical warning-level" d="M612 684 C628 648 630 612 624 560 C618 490 614 398 612 304 C612 244 612 202 612 154" />
+          <path class="flow critical warning-level" d="M632 596 C622 590 614 584 609 572 C606 560 608 546 613 530" />
+          <circle class="pulse" cx="632" cy="596" r="16" fill="#DC2626" opacity="0.22" />
+          <circle cx="632" cy="596" r="6.5" fill="#DC2626" />
+          <path d="M650 596 H684" fill="none" stroke="#DC2626" stroke-width="1.5" stroke-dasharray="4 4" />
+          <rect x="688" y="542" width="174" height="50" rx="8" fill="#FFF7F7" stroke="#FCA5A5" />
+          <text x="700" y="561" font-family="Microsoft YaHei, Arial" font-size="11" font-weight="700" fill="#B91C1C">??????</text>
+          <text x="700" y="579" font-family="Microsoft YaHei, Arial" font-size="9.4" fill="#7F1D1D">????????????</text>
+        </g>
+        <g class="hint">
+          <rect x="184" y="222" width="230" height="34" rx="8" fill="#FEF2F2" stroke="#FCA5A5" />
+          <circle cx="201" cy="239" r="4.5" fill="#EF4444" />
+          <text x="215" y="235" font-family="Microsoft YaHei, Arial" font-size="11.2" font-weight="700" fill="#B91C1C">L3 ????</text>
+          <text x="215" y="247" font-family="Microsoft YaHei, Arial" font-size="9.5" fill="#475569">??????????</text>
+        </g>
+      </svg>
+    </div>
+  </div>
+</div>
+</body>
+</html>

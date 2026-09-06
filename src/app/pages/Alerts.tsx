@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Check,
@@ -120,47 +120,87 @@ export default function Alerts() {
   const ALERT_PAGE_SIZE = 200;
   const [pageIndex, setPageIndex] = useState(1);
 
-  const loadEvents = useCallback(async (signal?: AbortSignal) => {
-    const firstLoad = page === null;
-    if (firstLoad) setLoading(true);
+  // Loading state must never flash the list away: the initial load owns the
+  // skeleton, every later refresh keeps the last good content visible and only
+  // flips the small sync indicator. A monotonically increasing request
+  // sequence discards stale responses instead of relying on abort wiring.
+  const pageRef = useRef<WarningEventReviewPage | null>(null);
+  const pageIndexRef = useRef(1);
+  const requestSeqRef = useRef(0);
+  const inFlightRef = useRef(false);
+  const scopeKey = `${currentWellId || ''}|${currentSessionCode || ''}`;
+
+  const loadEvents = useCallback(async (mode: 'initial' | 'manual' | 'background' = 'background') => {
+    // Merge duplicate background ticks while a request is in flight; explicit
+    // user actions (initial/manual) always go through.
+    if (mode === 'background' && inFlightRef.current) return;
+    inFlightRef.current = true;
+    const seq = ++requestSeqRef.current;
+    const requestPage = pageIndexRef.current;
+    const firstContentLoad = pageRef.current === null;
+    if (firstContentLoad) setLoading(true);
     else setRefreshing(true);
     try {
       const next = await fetchWarningEvents({
         wellId: currentWellId || undefined,
         sessionCode: currentSessionCode || undefined,
         includeAcknowledged: true,
-        page: pageIndex,
+        page: requestPage,
         pageSize: ALERT_PAGE_SIZE,
-      }, signal);
+      });
+      if (seq !== requestSeqRef.current) return;
+      pageRef.current = next;
       setPage(next);
       setError('');
     } catch (loadError) {
-      if (loadError instanceof Error && loadError.name === 'AbortError') return;
-      setError(loadError instanceof Error ? loadError.message : '报警事件加载失败');
+      if (seq !== requestSeqRef.current) return;
+      const message = loadError instanceof Error ? loadError.message : '报警事件加载失败';
+      // Keep the last successful list on screen; only a first load that has
+      // never seen data may end in a bare error state.
+      setError(firstContentLoad && !pageRef.current ? message : `后台同步失败，正在显示最近一次成功数据（${message}）`);
     } finally {
-      if (firstLoad) setLoading(false);
-      else setRefreshing(false);
+      if (seq === requestSeqRef.current) {
+        if (firstContentLoad) setLoading(false);
+        else setRefreshing(false);
+      }
+      inFlightRef.current = false;
     }
-  }, [currentSessionCode, currentWellId, page, pageIndex]);
+  }, [currentSessionCode, currentWellId]);
 
+  const loadEventsRef = useRef(loadEvents);
   useEffect(() => {
-    const controller = new AbortController();
-    setPage(null);
-    setPageIndex(1);
-    void loadEvents(controller.signal);
-    const timer = window.setInterval(() => void loadEvents(), 15000);
-    return () => {
-      controller.abort();
-      window.clearInterval(timer);
-    };
-  }, [currentSessionCode, currentWellId]); // eslint-disable-line react-hooks/exhaustive-deps
+    loadEventsRef.current = loadEvents;
+  }, [loadEvents]);
 
+  // Well/session scope change (or first mount): reset to page 1 and run the
+  // initial load. Background sync then continues on a 15s cadence that always
+  // reads the latest loader through the ref.
+  const prevScopeRef = useRef(scopeKey);
+  const firstRunRef = useRef(true);
   useEffect(() => {
-    const controller = new AbortController();
-    setPage(null);
-    void loadEvents(controller.signal);
-    return () => controller.abort();
-  }, [pageIndex]); // eslint-disable-line react-hooks/exhaustive-deps
+    const scopeChanged = prevScopeRef.current !== scopeKey;
+    const firstRun = firstRunRef.current;
+    firstRunRef.current = false;
+    prevScopeRef.current = scopeKey;
+    if (firstRun || scopeChanged) {
+      requestSeqRef.current += 1;
+      pageIndexRef.current = 1;
+      setPageIndex(1);
+      pageRef.current = null;
+      setPage(null);
+      void loadEventsRef.current('initial');
+    }
+    const timer = window.setInterval(() => void loadEventsRef.current('background'), 15000);
+    return () => window.clearInterval(timer);
+  }, [scopeKey]);
+
+  // Pagination keeps the current page visible while the next page loads.
+  useEffect(() => {
+    if (pageIndexRef.current === pageIndex) return;
+    pageIndexRef.current = pageIndex;
+    requestSeqRef.current += 1;
+    void loadEventsRef.current('manual');
+  }, [pageIndex]);
 
   const summary = page?.summary || EMPTY_SUMMARY;
   // The review list intentionally contains formal L2+ incidents only. The
@@ -185,7 +225,7 @@ export default function Alerts() {
     try {
       await acknowledgeWarningEvent(event.warningId, comment);
       setAckComment('');
-      await loadEvents();
+      await loadEventsRef.current('manual');
     } catch (ackError) {
       setError(ackError instanceof Error ? ackError.message : '报警确认失败');
     } finally {
@@ -204,7 +244,7 @@ export default function Alerts() {
         maxCount: 500,
       }, ackComment);
       setAckComment('');
-      await loadEvents();
+      await loadEventsRef.current('manual');
     } catch (ackError) {
       setError(ackError instanceof Error ? ackError.message : '批量确认失败');
     } finally {
@@ -260,7 +300,7 @@ export default function Alerts() {
             <span className={`h-2 w-2 rounded-full ${LEVEL_VISUAL[currentLevel].dot}`} />
             实时算法 L{currentLevel}
           </div>
-          <button type="button" className="ops-button-secondary" onClick={() => void loadEvents()} disabled={refreshing}>
+          <button type="button" className="ops-button-secondary" onClick={() => void loadEventsRef.current('manual')} disabled={refreshing}>
             <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
             刷新
           </button>

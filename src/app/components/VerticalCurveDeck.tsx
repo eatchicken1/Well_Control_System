@@ -491,7 +491,7 @@ function VerticalTrack({
     const latest = points[points.length - 1];
 
     const levelBands: Record<1 | 2 | 3 | 4, { fill: string; edge: string }> = {
-      1: { fill: isDark ? 'rgba(250, 204, 21, 0.16)' : 'rgba(250, 204, 21, 0.22)', edge: isDark ? 'rgba(250, 204, 21, 0.62)' : 'rgba(202, 138, 4, 0.62)' },
+      1: { fill: isDark ? 'rgba(250, 204, 21, 0.08)' : 'rgba(253, 230, 138, 0.10)', edge: isDark ? 'rgba(250, 204, 21, 0.45)' : 'rgba(202, 138, 4, 0.42)' },
       2: { fill: isDark ? 'rgba(251, 146, 60, 0.18)' : 'rgba(251, 146, 60, 0.22)', edge: isDark ? 'rgba(251, 146, 60, 0.68)' : 'rgba(234, 88, 12, 0.64)' },
       3: { fill: isDark ? 'rgba(248, 113, 113, 0.20)' : 'rgba(248, 113, 113, 0.24)', edge: isDark ? 'rgba(248, 113, 113, 0.74)' : 'rgba(220, 38, 38, 0.68)' },
       4: { fill: isDark ? 'rgba(190, 24, 93, 0.24)' : 'rgba(190, 24, 93, 0.18)', edge: isDark ? 'rgba(244, 63, 94, 0.84)' : 'rgba(190, 24, 93, 0.76)' },

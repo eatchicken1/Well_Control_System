@@ -149,16 +149,26 @@ function genericTitle(value: string) {
     || /^L[0-4]\s*[:：-]?\s*(关键测量信号异常|监测参数偏离|参数异常|异常)$/i.test(text);
 }
 
-function safeDescription(value: unknown, parameters: string[]) {
-  const text = String(value || '').trim();
-  const normalizedText = text
+const FABRICATED_DESCRIPTION_PATTERN = /关键测量信号异常|监测参数偏离|待现场复核|^发现.*。请查看当前测量值/;
+
+function normalizeOperatorText(value: unknown) {
+  return String(value || '').trim()
     .replace(/返出响应/g, '出口流量响应')
     .replace(/返出/g, '出口流量')
     .replace(/出口挡板开度/g, '出口流量')
     .replace(/出口流量信号/g, '出口流量')
     .replace(/出口信号/g, '出口流量')
     .replace(/立管压力/g, '立压');
-  if (normalizedText && !isTechnical(normalizedText) && !/关键测量信号异常|监测参数偏离|待现场复核/.test(normalizedText)) return normalizedText;
+}
+
+/** Titles must not embed their own level; the UI renders level badges separately. */
+function stripEmbeddedLevel(text: string) {
+  return text.replace(/^L[0-4]\s*[：:、.\-—]\s*/, '').trim();
+}
+
+function safeDescription(value: unknown, parameters: string[]) {
+  const normalizedText = normalizeOperatorText(value);
+  if (normalizedText && !isTechnical(normalizedText) && !FABRICATED_DESCRIPTION_PATTERN.test(normalizedText)) return normalizedText;
   const subject = parameters.join('、') || UNSPECIFIED_SENSOR_PARAMETER;
   return `发现${subject}。请查看当前测量值，并结合泵冲、作业状态和现场液位复核。`;
 }
@@ -198,14 +208,43 @@ export function operatorEventPresentation(source: unknown, suppliedLevel?: unkno
       ?? parameters[0]
       ?? UNSPECIFIED_SENSOR_PARAMETER,
   ));
+  // L0 means the engine observed nothing worth alerting on. Never fabricate an
+  // abnormal title/parameters here: a missing presentation must degrade to a
+  // calm normal-state copy, and a generic sensor-quality sentence must not be
+  // channel-matched into "立压异常变化".
+  if (eventLevel === 0) {
+    const suppliedTitleRaw = normalizeOperatorText(read(nested, ['title']) ?? read(root, ['eventTitle', 'event_title', 'title']) ?? '');
+    const suppliedUsable = suppliedTitleRaw
+      && !genericTitle(suppliedTitleRaw)
+      && !isTechnical(suppliedTitleRaw)
+      && !FABRICATED_DESCRIPTION_PATTERN.test(suppliedTitleRaw);
+    const rawDescription = normalizeOperatorText(
+      read(nested, ['description', 'physicalDescription', 'physical_description'])
+      ?? read(root, ['physicalDescription', 'physical_description', 'description', 'reason', 'message'])
+      ?? read(warning, ['reason'])
+      ?? '',
+    );
+    const descriptionUsable = rawDescription
+      && !isTechnical(rawDescription)
+      && !FABRICATED_DESCRIPTION_PATTERN.test(rawDescription);
+    return {
+      title: suppliedUsable ? stripEmbeddedLevel(suppliedTitleRaw) : '当前未发现需提示的参数异常',
+      description: descriptionUsable ? rawDescription : '持续监测中，当前未发现需提示的参数异常。',
+      primaryParameter: '',
+      abnormalParameters: [],
+      physicalFacts: labels(read(nested, ['physicalFacts', 'physical_facts']) ?? read(root, ['physicalFacts', 'physical_facts'])),
+    };
+  }
   const primary = suppliedPrimary === UNSPECIFIED_SENSOR_PARAMETER && parameters.some((item) => item !== UNSPECIFIED_SENSOR_PARAMETER)
     ? parameters.find((item) => item !== UNSPECIFIED_SENSOR_PARAMETER)!
     : suppliedPrimary || parameters[0] || UNSPECIFIED_SENSOR_PARAMETER;
   const normalizedParameters = [primary, ...parameters].filter(Boolean).filter((item, index, all) => all.indexOf(item) === index);
   const suppliedTitle = safeDescription(read(nested, ['title']) ?? read(root, ['eventTitle', 'event_title', 'title']), []).trim();
-  const title = !genericTitle(suppliedTitle) && !isTechnical(suppliedTitle)
-    ? suppliedTitle
-    : `L${eventLevel}：${normalizedParameters.slice(0, 3).join('、') || UNSPECIFIED_SENSOR_PARAMETER}`;
+  const title = stripEmbeddedLevel(
+    !genericTitle(suppliedTitle) && !isTechnical(suppliedTitle)
+      ? suppliedTitle
+      : normalizedParameters.slice(0, 3).join('、') || UNSPECIFIED_SENSOR_PARAMETER,
+  );
   const facts = labels(read(nested, ['physicalFacts', 'physical_facts']) ?? read(root, ['physicalFacts', 'physical_facts']));
   const rawDescription = read(nested, ['description', 'physicalDescription', 'physical_description'])
     ?? read(root, ['physicalDescription', 'physical_description', 'description', 'reason', 'message'])

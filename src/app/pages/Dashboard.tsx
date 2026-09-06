@@ -333,12 +333,12 @@ function MonitoredWellCard({
     runtime?.latestBitDepth,
     alert?.bitDepth,
   );
+  // Well depth is a live measurement: without samples it must read '--' like
+  // every other metric, never fall back to the static registered depth.
   const wellDepth = firstFinite(
     activeCurrent?.wellDepth,
     runtime?.latestWellDepth,
     alert?.wellDepth,
-    well.depthMaxM,
-    well.depth,
   );
   const latestLayer = cleanLayerLabel(activeCurrent?.formation ? (selectedWellView.latestFormation || activeCurrent.formation) : undefined)
     || cleanLayerLabel(runtime?.latestFormation)
@@ -349,15 +349,19 @@ function MonitoredWellCard({
   const statusTone = runtimeStatusTone({ isRunning, isConnecting, isStopped, hasStarted });
   const cardStateTone = runtimeCardStateTone({ level, isRunning, isConnecting, isStopped });
   const progressTone = runtimeProgressTone({ isRunning, isConnecting, isStopped, hasStarted });
+  // Hint order matters: a well that is (re)connecting must never show the
+  // "已停止" copy just because it is not the currently selected well yet.
   const hintText = isStopped
     ? runtime?.recordCount
       ? `监测已停止 · 保留 ${runtime.recordCount.toLocaleString('zh-CN')} 点`
       : (runtime?.message || '监测已停止，保留历史点位')
-    : isRunning
-      ? formatConnectionHint(runtime)
-      : hasStarted
-        ? (isHistoryMode ? '已保留回放进度，可继续回放或重新回放' : '实时监测已停止，可点击开始监测')
-        : formatConnectionHint(runtime);
+    : isConnecting
+      ? '正在接入检测流，恢复后自动刷新数据'
+      : isRunning
+        ? formatConnectionHint(runtime)
+        : hasStarted
+          ? (isHistoryMode ? '已保留回放进度，可继续回放或重新回放' : '实时监测已停止，可点击开始监测')
+          : formatConnectionHint(runtime);
   const startButtonText = isHistoryMode ? (hasStarted ? '重新回放' : '开始回放') : '开始监测';
   const startButtonTitle = isHistoryMode
     ? '从选择的历史起点创建新的回放会话'

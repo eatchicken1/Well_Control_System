@@ -168,7 +168,7 @@ export const TREND_CHANNELS: TrendChannelMeta[] = [
   { key: 'inletFlow', label: '入口流量', unit: 'L/s', color: '#059669', precision: 2, family: 'fluid' },
 ];
 
-export type ChannelDeviation = 'not_evaluable' | 'none' | 'mild' | 'moderate' | 'strong';
+export type ChannelDeviation = 'not_evaluable' | 'none' | 'mild' | 'moderate' | 'strong' | 'opposing';
 
 export interface ChannelStat {
   meta: TrendChannelMeta;
@@ -260,6 +260,7 @@ export function buildChannelStats(
 
 export const DEVIATION_LABEL: Record<ChannelDeviation, string> = {
   not_evaluable: '未评估',
+  opposing: '反向',
   none: '未偏离',
   mild: '轻度偏离',
   moderate: '明显偏离',
@@ -323,7 +324,18 @@ export function buildEvidenceFamilies(stats: ChannelStat[], frame?: WarningEvent
       const channelKeys = FAMILY_CHANNELS[id] || [];
       const channels = stats.filter((stat) => channelKeys.includes(stat.meta.key) && stat.series.length > 0);
       const backend = backendFamilies.find((item) => item.family.toLowerCase() === id);
-      const deviation: ChannelDeviation = backend?.available ? 'moderate' : 'not_evaluable';
+      // The badge must reflect WHAT the backend evidence says, not merely
+      // that the channel was available: a family whose current direction is
+      // Opposing (e.g. outlet/pit FELL during the window) must not display
+      // 支持 beside a falling delta.
+      const backendDirection = (backend?.direction || '').toLowerCase();
+      const deviation: ChannelDeviation = !backend?.available
+        ? 'not_evaluable'
+        : backendDirection === 'opposing'
+          ? 'opposing'
+          : backendDirection === 'supporting' || backendDirection === 'context'
+            ? 'moderate'
+            : 'not_evaluable';
       return { id, title: FAMILY_TITLES[id] || id, channels, deviation, strengthPct: 0,
         available: backend?.available === true, direction: backend?.direction || 'Unavailable',
         persistenceSeconds: backend?.persistenceSeconds || 0, reason: backend?.reason || '后端未提供证据评估' };
@@ -335,6 +347,7 @@ export function familyBadge(deviation: ChannelDeviation) {
   if (deviation === 'not_evaluable') return { text: '未评估', className: 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400' };
   if (deviation === 'strong') return { text: '高度', className: 'bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-200' };
   if (deviation === 'moderate') return { text: '支持', className: 'bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-100' };
+  if (deviation === 'opposing') return { text: '反向', className: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300' };
   if (deviation === 'mild') return { text: '轻度', className: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200' };
   return { text: '未偏离', className: 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400' };
 }
