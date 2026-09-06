@@ -3,6 +3,7 @@ import test from 'node:test';
 import type { Alert, FlowDataPoint } from '../context/WellControlContext.tsx';
 import {
   mergeMonitoringEvents,
+  monitoringEventDisplayLevel,
   monitoringEventVisualTone,
   projectAlarmEvents,
   projectL1ObservationWindows,
@@ -119,6 +120,25 @@ test('SameBackendEventIdProducesOneRow', () => {
   assert.equal(projected[0].lastTime, '2026-08-13 10:04:00');
 });
 
+test('monitoring row keeps client merge identity separate from detail route id', () => {
+  const [item] = projectAlarmEvents([alert({
+    wellId: 'J001',
+    code: 'rt_000004',
+    backendEventId: 'J001:rt_000004',
+  })]);
+  assert.equal(item.backendEventId, 'J001:rt_000004');
+  assert.equal(item.detailEventId, 'rt_000004');
+});
+
+test('monitoring row can recover detail route id from a well-prefixed merge key', () => {
+  const [item] = projectAlarmEvents([alert({
+    wellId: 'J001',
+    code: undefined,
+    backendEventId: 'J001:rt_000005',
+  })]);
+  assert.equal(item.detailEventId, 'rt_000005');
+});
+
 test('SameBackendEventIdProducesOneRow across L1 and L2 projections', () => {
   const observations = projectL1ObservationWindows([
     flow('2026-08-13 10:00:00', 1, 'shared-event'),
@@ -158,6 +178,7 @@ test('ended alarm normalizes current urgency while preserving peak', () => {
   assert.equal(item.currentLevel, 0);
   assert.equal(item.peakLevel, 4);
   assert.equal(monitoringEventVisualTone(item), 'neutral');
+  assert.equal(monitoringEventDisplayLevel(item), 4);
 });
 
 test('PeakLevelIsPreservedSeparatelyFromCurrentLevel', () => {

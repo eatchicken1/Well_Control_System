@@ -1,8 +1,9 @@
 import { Activity, AlertTriangle, ArrowDown, Bell, CheckCircle2, Circle, Eye } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Alert } from '../context/WellControlContext';
+import { useNavigate } from 'react-router';
 import {
   filterMonitoringEvents,
+  monitoringEventDisplayLevel,
   monitoringEventVisualTone,
   restoreFollowLatest,
   updateFollowLatestForItems,
@@ -12,7 +13,6 @@ import {
   type MonitoringEventStreamItem,
   type MonitoringLifecycleStatus,
 } from '../lib/monitoringEventStream';
-import { EventExplanationDrawer } from './EventExplanationDrawer';
 
 const FILTERS: Array<{ value: MonitoringEventFilter; label: string }> = [
   { value: 'all', label: '全部' },
@@ -110,19 +110,15 @@ function EventRow({ item, onOpen }: { item: MonitoringEventStreamItem; onOpen?: 
 
 export function MonitoringEventStream({
   items,
-  alerts,
   wellName,
   wellKey,
-  endpoint,
 }: {
   items: MonitoringEventStreamItem[];
-  alerts: Alert[];
   wellName: string;
   wellKey: string;
-  endpoint: string;
 }) {
+  const navigate = useNavigate();
   const [filter, setFilter] = useState<MonitoringEventFilter>('all');
-  const [selectedBackendEventId, setSelectedBackendEventId] = useState<string | null>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const followRef = useRef<FollowLatestState>({ isFollowing: true, newEventCount: 0, itemCount: items.length });
   const [followState, setFollowState] = useState(followRef.current);
@@ -132,47 +128,11 @@ export function MonitoringEventStream({
     [items, overflowCount],
   );
   const visibleItems = useMemo(() => filterMonitoringEvents(cappedItems, filter), [filter, cappedItems]);
-  const selectedItem = selectedBackendEventId == null
-    ? null
-    : items.find((item) => item.backendEventId === selectedBackendEventId) ?? null;
-  // Every stream row is clickable: alarms resolve to their backend alert,
-  // observation windows (L1) get a synthesized briefing alert so the same
-  // full-screen drawer opens for both kinds.
-  const selectedAlert = selectedItem == null
-    ? null
-    : alerts.find((alert) => alert.id === selectedItem.sourceAlertId)
-      ?? alerts.find((alert) => alert.backendEventId === selectedBackendEventId)
-      ?? (selectedItem.backendEventId
-        ? {
-            id: -1,
-            wellName,
-            date: selectedItem.startTime.slice(0, 10),
-            time: selectedItem.startTime.slice(11) || selectedItem.startTime,
-            lastDate: selectedItem.endTime.slice(0, 10) || undefined,
-            lastTime: selectedItem.endTime.slice(11) || undefined,
-            level: 'info' as const,
-            title: selectedItem.message,
-            description: selectedItem.description,
-            message: selectedItem.message,
-            acknowledged: false,
-            backendEventId: selectedItem.backendEventId,
-            currentBackendLevel: selectedItem.currentLevel as Alert['currentBackendLevel'],
-            backendLevel: (selectedItem.currentLevel || selectedItem.level) as Alert['backendLevel'],
-            peakBackendLevel: selectedItem.peakLevel as Alert['peakBackendLevel'],
-            formalEvalLevel: (selectedItem.currentLevel || selectedItem.level) as Alert['formalEvalLevel'],
-            peakFormalEvalLevel: selectedItem.peakLevel as Alert['peakFormalEvalLevel'],
-            activeSignals: selectedItem.activeSignals ?? [],
-            eventState: selectedItem.lifecycleStatus,
-            pumpState: 'Unknown',
-            count: selectedItem.sampleCount,
-          }
-        : null);
-
   const counts = useMemo(() => ({
     observation: cappedItems.filter((item) => item.kind === 'observation').length,
-    2: cappedItems.filter((item) => item.kind === 'alarm' && item.currentLevel === 2).length,
-    3: cappedItems.filter((item) => item.kind === 'alarm' && item.currentLevel === 3).length,
-    4: cappedItems.filter((item) => item.kind === 'alarm' && item.currentLevel >= 4).length,
+    2: cappedItems.filter((item) => item.kind === 'alarm' && monitoringEventDisplayLevel(item) === 2).length,
+    3: cappedItems.filter((item) => item.kind === 'alarm' && monitoringEventDisplayLevel(item) === 3).length,
+    4: cappedItems.filter((item) => item.kind === 'alarm' && monitoringEventDisplayLevel(item) >= 4).length,
   }), [cappedItems]);
   const highestActiveLevel = cappedItems.reduce((highest, item) => item.kind === 'alarm' && item.isActive ? Math.max(highest, item.currentLevel) : highest, 0);
 
@@ -193,7 +153,6 @@ export function MonitoringEventStream({
   }, [filter]);
 
   useEffect(() => {
-    setSelectedBackendEventId(null);
     followRef.current = { isFollowing: true, newEventCount: 0, itemCount: cappedItems.length };
     setFollowState(followRef.current);
     requestAnimationFrame(() => scrollToLatest('auto'));
@@ -255,7 +214,9 @@ export function MonitoringEventStream({
               {cappedItems.length === 0 ? <><Circle className="h-2 w-2 fill-emerald-500 text-emerald-500" aria-hidden="true" />暂无事件 · 持续监测中</> : '当前筛选无事件'}
             </div>
           ) : visibleItems.map((item) => (
-            <EventRow key={item.id} item={item} onOpen={item.backendEventId ? () => setSelectedBackendEventId(item.backendEventId!) : undefined} />
+            <EventRow key={item.id} item={item} onOpen={item.detailEventId ? () => navigate(`/alerts/${encodeURIComponent(item.detailEventId!)}`, {
+              state: { returnTo: '/monitoring', returnLabel: '返回实时监测' },
+            }) : undefined} />
           ))}
         </div>
         {overflowCount > 0 ? (
@@ -269,10 +230,6 @@ export function MonitoringEventStream({
           </button>
         ) : null}
       </div>
-
-      {selectedAlert ? (
-        <EventExplanationDrawer alert={selectedAlert} wellKey={wellKey} endpoint={endpoint} onClose={() => setSelectedBackendEventId(null)} />
-      ) : null}
     </section>
   );
 }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { useLocation, useNavigate, useParams } from 'react-router';
 import {
   ArrowLeft,
   ArrowRight,
@@ -306,6 +306,54 @@ function buildFieldChecks(stats: ChannelStat[]) {
   return [...checks];
 }
 
+function isPlaceholderDescription(value: string) {
+  return !value
+    || /当前未发现(?:需要)?提示的参数异常|未发现需要提示的参数异常|关键测量信号异常|监测参数偏离|待现场复核/i.test(value);
+}
+
+function measuredChangeDescription(stats: ChannelStat[], fallbackParameters: string[] = []) {
+  const measured = stats
+    .filter((stat) => stat.baseline != null && stat.current != null && stat.deltaPct != null)
+    .sort((a, b) => Math.abs(b.deltaPct ?? 0) - Math.abs(a.deltaPct ?? 0));
+  const parameterMatches = (key: ChannelStat['meta']['key'], parameter: string) => {
+    const text = parameter.toLowerCase();
+    if (key === 'standpipePressure') return /立压|立管压力|standpipe|spp|pressure/.test(text) && !/套压|casing/.test(text);
+    if (key === 'casingPressure') return /套压|casing/.test(text);
+    if (key === 'outletFlow') return /出口流量|返出|outlet|return|flow[_ -]?out/.test(text);
+    if (key === 'pitVolume') return /总池体积|池体积|池量|pit|pool|volume/.test(text);
+    return /入口流量|inlet|qin/.test(text);
+  };
+  const parameterRank = (stat: ChannelStat) => fallbackParameters.findIndex((parameter) => parameterMatches(stat.meta.key, parameter));
+  const matchesParameter = (stat: ChannelStat) => parameterRank(stat) >= 0;
+  const abnormal = measured.filter((stat) => stat.deviation !== 'none');
+  // The backend's primary abnormal parameter is authoritative. Do not let a
+  // larger but unrelated flow change replace a pressure event's explanation.
+  const authoritative = measured
+    .filter(matchesParameter)
+    // Preserve the backend presentation order (primary parameter first, then
+    // corroborating evidence). This keeps the overview aligned with the
+    // event title even when a secondary channel has a larger percentage move.
+    .sort((a, b) => {
+      const aRank = parameterRank(a);
+      const bRank = parameterRank(b);
+      if (aRank !== bRank) return (aRank < 0 ? Number.MAX_SAFE_INTEGER : aRank) - (bRank < 0 ? Number.MAX_SAFE_INTEGER : bRank);
+      return Math.abs(b.deltaPct ?? 0) - Math.abs(a.deltaPct ?? 0);
+    });
+  const selected = (authoritative.length
+    ? authoritative
+    : (abnormal.length ? abnormal : measured.filter((stat) => Math.abs(stat.deltaPct ?? 0) >= 0.5)))
+    .slice(0, 3);
+  if (selected.length) {
+    return selected.map((stat) => {
+      const direction = stat.direction === 'up' ? '升高' : stat.direction === 'down' ? '降低' : '基本持平';
+      const percent = stat.deltaPct == null ? '' : ` ${direction} ${Math.abs(stat.deltaPct).toFixed(1)}%`;
+      return `${stat.meta.label}由 ${stat.baseline!.toFixed(stat.meta.precision)} ${stat.meta.unit} 变为 ${stat.current!.toFixed(stat.meta.precision)} ${stat.meta.unit}${percent}`.trim();
+    }).join('；') + '。';
+  }
+  if (fallbackParameters.length) return `后端记录异常参数：${fallbackParameters.join('、')}。详情趋势正在等待更多有效测点。`;
+  return '';
+}
+
 function InfoTile({ icon: Icon, label, value }: { icon: typeof Hash; label: string; value: string }) {
   return (
     <div className="flex min-w-0 items-start gap-2 px-3 py-2">
@@ -334,6 +382,16 @@ function SuggestionList({ items, compact = false }: { items: string[]; compact?:
 export default function EventDetail() {
   const { eventId = '' } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  const routeState = location.state as { returnTo?: unknown; returnLabel?: unknown } | null;
+  const requestedReturnTo = typeof routeState?.returnTo === 'string' ? routeState.returnTo : '';
+  const returnTo = requestedReturnTo.startsWith('/') && !requestedReturnTo.startsWith('/alerts/')
+    ? requestedReturnTo
+    : '/alerts';
+  const returnLabel = typeof routeState?.returnLabel === 'string' && routeState.returnLabel.trim()
+    ? routeState.returnLabel.trim()
+    : '返回报警管理';
+  const returnToSource = () => navigate(returnTo);
   const [detail, setDetail] = useState<WarningEventReviewDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -454,8 +512,8 @@ export default function EventDetail() {
   if (error && !detail) {
     return (
       <div className="ops-page space-y-3">
-        <button type="button" className="ops-button-secondary w-fit px-3 py-1.5 text-xs" onClick={() => navigate('/alerts')}>
-          <ArrowLeft className="h-3.5 w-3.5" />返回列表
+        <button type="button" className="ops-button-secondary w-fit px-3 py-1.5 text-xs" onClick={returnToSource}>
+          <ArrowLeft className="h-3.5 w-3.5" />{returnLabel}
         </button>
         <div className="ops-empty-state min-h-[280px]">
           <FileWarning className="mx-auto mb-2 h-6 w-6 text-amber-500" />
@@ -472,8 +530,8 @@ export default function EventDetail() {
   if (!event) {
     return (
       <div className="ops-page space-y-3">
-        <button type="button" className="ops-button-secondary w-fit px-3 py-1.5 text-xs" onClick={() => navigate('/alerts')}>
-          <ArrowLeft className="h-3.5 w-3.5" />返回列表
+        <button type="button" className="ops-button-secondary w-fit px-3 py-1.5 text-xs" onClick={returnToSource}>
+          <ArrowLeft className="h-3.5 w-3.5" />{returnLabel}
         </button>
         <div className="ops-empty-state min-h-[280px]">
           <FileWarning className="mx-auto mb-2 h-6 w-6 text-slate-400" />
@@ -492,6 +550,10 @@ export default function EventDetail() {
   const statusBadge = statusBadgeInfo(event);
   const presentation = operatorEventPresentation({
     ...event,
+    // Merge the complete persisted frame so its abnormal parameters/signals
+    // remain available when the summary row contains an older projection.
+    ...(detail?.latestFrame ?? {}),
+    eventTitle: detail?.latestFrame?.eventTitle || event.eventTitle,
     physicalDescription: detail?.latestFrame?.physicalDescription || event.physicalDescription,
   }, displayLevel);
   const canAcknowledge = !event.isAcknowledged && event.warningId > 0;
@@ -500,16 +562,25 @@ export default function EventDetail() {
     : null;
   const wellLabel = event.wellName || String(event.wellId || '') || '—';
   const frame = detail?.latestFrame ?? null;
-  const descriptionText = cleanTechnicalText(frame?.physicalDescription || event.physicalDescription)
-    || presentation.description;
-  const reasonText = cleanTechnicalText(frame?.reason || event.reason);
+  const backendDescription = cleanTechnicalText(frame?.physicalDescription || event.physicalDescription);
+  const measuredDescription = measuredChangeDescription(stats, presentation.abnormalParameters);
+  // Keep the narrative tied to the backend-declared abnormal parameter. A
+  // persisted frame can contain a larger secondary flow movement; that must
+  // not replace a pressure event's primary explanation in the overview.
+  const descriptionText = measuredDescription && presentation.abnormalParameters.length
+    ? measuredDescription
+    : isPlaceholderDescription(backendDescription)
+      ? (measuredDescription || presentation.description)
+      : backendDescription;
+  const backendReason = cleanTechnicalText(frame?.reason || event.reason);
+  const reasonText = isPlaceholderDescription(backendReason) ? '' : backendReason;
 
   return (
     <div className="ops-page space-y-3">
       {/* Back bar */}
       <div className="flex items-center justify-between gap-2">
-        <button type="button" className="ops-button-secondary px-3 py-1.5 text-xs" onClick={() => navigate('/alerts')} aria-label="返回报警事件列表">
-          <ArrowLeft className="h-3.5 w-3.5" />返回列表
+        <button type="button" className="ops-button-secondary px-3 py-1.5 text-xs" onClick={returnToSource} aria-label={returnLabel}>
+          <ArrowLeft className="h-3.5 w-3.5" />{returnLabel}
         </button>
         <div className="flex items-center gap-2 text-xs ops-muted">
           {syncedAt && <span>最近同步 {syncedAt}</span>}

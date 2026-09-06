@@ -163,6 +163,11 @@ export default function Alerts() {
   }, [pageIndex]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const summary = page?.summary || EMPTY_SUMMARY;
+  // The review list intentionally contains formal L2+ incidents only. The
+  // backend raw total can also include L0/L1 candidates, so it must not be
+  // presented as the list total. Level buckets use the same peak-review
+  // classification as the rows and therefore form the canonical total here.
+  const formalEventTotal = summary.l2 + summary.l3 + summary.l4;
   const events = useMemo(
     () => filteredEvents(page?.events || [], levelFilter, acknowledgementFilter, lifecycleFilter),
     [acknowledgementFilter, levelFilter, lifecycleFilter, page?.events],
@@ -247,7 +252,7 @@ export default function Alerts() {
           <div className="ops-eyebrow">报警管理 · 后端事件投影</div>
           <h1 className="ops-title">报警事件复核</h1>
           <p className="text-sm ops-muted">
-            {activeWell.wellName || currentWellId || '当前井'} · 算法当前 L{currentLevel} {BACKEND_LEVEL_META[currentLevel].label} · 后端持久化事件 {summary.total} 条
+            {activeWell.wellName || currentWellId || '当前井'} · 算法当前 L{currentLevel} {BACKEND_LEVEL_META[currentLevel].label} · 正式告警事件 {formalEventTotal} 条
           </p>
         </div>
         <div className="ops-page-toolbar">
@@ -313,7 +318,7 @@ export default function Alerts() {
               ))}
             </div>
             <span className="ml-auto text-xs ops-muted">
-              本页 {events.length} 条 · 后端共 {summary.total} 条
+              本页显示 {events.length} 条 · 正式告警共 {formalEventTotal} 条
             </span>
           </div>
           {eligibleForBulkAcknowledgement.length > 0 && (
@@ -336,12 +341,14 @@ export default function Alerts() {
           ) : events.length === 0 ? (
             <div className="ops-empty-state m-3 min-h-[220px]">
               <Check className="mx-auto mb-2 h-6 w-6 text-emerald-500" />
-              <div className="text-sm text-slate-700 dark:text-slate-200">{summary.total === 0 ? '当前井暂无后端报警事件' : '当前筛选条件下暂无事件'}</div>
-              <div className="mt-1 max-w-md text-center text-xs ops-muted">{summary.total === 0 ? '实时算法仍会在监测页展示当前证据；当事件投影写入后端后，会在此处出现并可复核。' : '可以清空筛选条件，或切换到“未确认”查看待处置队列。'}</div>
+              <div className="text-sm text-slate-700 dark:text-slate-200">{formalEventTotal === 0 ? '当前井暂无正式报警事件' : '当前筛选条件下暂无事件'}</div>
+              <div className="mt-1 max-w-md text-center text-xs ops-muted">{formalEventTotal === 0 ? 'L0/L1 仅作为正常或观察状态保留，不计入报警事件；达到 L2 后会在此处进入复核。' : '可以清空筛选条件，或切换到“未确认”查看待处置队列。'}</div>
               {hasFilters && <button type="button" className="ops-button-secondary mt-3 px-3 py-1.5 text-xs" onClick={() => { setLevelFilter('all'); setAcknowledgementFilter('all'); setLifecycleFilter('all'); }}><Filter className="h-3.5 w-3.5" />清空筛选</button>}
             </div>
           ) : (
-            events.map((event) => <AlertRow key={event.eventId} event={event} busy={busyAction === `ack:${event.eventId}`} onOpen={() => navigate(`/alerts/${encodeURIComponent(event.eventId)}`)} onAcknowledge={() => void acknowledgeOne(event)} />)
+            events.map((event) => <AlertRow key={event.eventId} event={event} busy={busyAction === `ack:${event.eventId}`} onOpen={() => navigate(`/alerts/${encodeURIComponent(event.eventId)}`, {
+              state: { returnTo: '/alerts', returnLabel: '返回报警管理' },
+            })} onAcknowledge={() => void acknowledgeOne(event)} />)
           )}
         </div>
 

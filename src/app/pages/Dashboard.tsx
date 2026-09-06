@@ -220,11 +220,11 @@ function WellSelector() {
     : wells;
 
   return (
-    <section className="ops-panel multiwell-selector p-3">
+    <section className="ops-panel multiwell-selector p-2.5">
       <div className="multiwell-selector-head">
-        <div>
+        <div className="multiwell-selector-title">
           <div className="ops-eyebrow">井选择</div>
-          <h1 className="ops-title">多井监控总览</h1>
+          <h1>多井监控</h1>
         </div>
         <div className="flex items-center gap-2 rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
           <RadioTower className="h-3.5 w-3.5 text-teal-700" />
@@ -292,7 +292,6 @@ function MonitoredWellCard({
     selectedWellView,
     openRealtimeWell,
     startWellMonitoring,
-    restartWellMonitoring,
     restartHistoryReplay,
     stopWellMonitoring,
     resumeWellMonitoring,
@@ -322,6 +321,10 @@ function MonitoredWellCard({
   const replayMax = toDatetimeLocalValue(well.sampleEndTime || well.endTime);
   const canStop = isRunning || isConnecting;
   const canStart = !isRunning && !isConnecting;
+  // Realtime monitoring deliberately has one operator control: it is either
+  // being monitored (including the short connection phase) or it is not.
+  // Do not turn a failed/previous session into a separate "restart" action.
+  const realtimeMonitoringActive = isRunning || isConnecting;
   const canRemove = !isRunning && !isConnecting;
   const hasStarted = Boolean(runtime?.monitoringStartedAt || runtime?.startedSampleTime || runtime?.recordCount);
   const isHistoryMode = monitoringMode === 'historyReplay';
@@ -353,33 +356,25 @@ function MonitoredWellCard({
     : isRunning
       ? formatConnectionHint(runtime)
       : hasStarted
-        ? (isHistoryMode ? '已保留回放进度，可继续回放或重新回放' : '已停止实时监测，可重新监测')
+        ? (isHistoryMode ? '已保留回放进度，可继续回放或重新回放' : '实时监测已停止，可点击开始监测')
         : formatConnectionHint(runtime);
-  const stopButtonText = isStopped ? '监测已停' : canStop ? '停止监测' : '无监测可停';
-  const stopButtonTitle = isStopped ? '当前井已停止监测并保留历史点位' : canStop ? '停止当前井监测并记录会话状态' : '当前井未接入监测流';
-  const stopButtonLabel = isStopped ? `${well.wellName}已停止监测` : `${well.wellName}${canStop ? '停止监测' : '未接入监测流'}`;
-  const startButtonText = isConnecting
-    ? '接入中'
-    : isRunning
-      ? '监测中'
-      : monitoringMode === 'historyReplay'
-        ? (hasStarted ? '重新回放' : '开始回放')
-        : (hasStarted ? '重新监测' : '开始监测');
-  const startButtonTitle = isConnecting
-    ? '正在接入检测流，请等待连接完成'
-    : isRunning
-      ? '当前井已在监测中'
-      : monitoringMode === 'historyReplay'
-        ? '从选择的历史起点创建新的回放会话'
-        : (hasStarted ? '清空当前实时曲线并从最新点重新创建监测会话' : '从当前最新数据点创建新的实时监测会话');
-  const startButtonLabel = `${well.wellName}${isConnecting ? '正在接入' : isRunning ? '已在监测中' : monitoringMode === 'historyReplay' ? '开始历史回放' : hasStarted ? '重新实时监测' : '开始实时监测'}`;
+  const startButtonText = isHistoryMode ? (hasStarted ? '重新回放' : '开始回放') : '开始监测';
+  const startButtonTitle = isHistoryMode
+    ? '从选择的历史起点创建新的回放会话'
+    : '从当前最新数据点开始实时监测';
+  const startButtonLabel = `${well.wellName}${isHistoryMode ? '开始历史回放' : '开始实时监测'}`;
+  const stopButtonText = canStop ? '停止监测' : '无监测可停';
+  const stopButtonTitle = canStop ? '停止当前井监测并记录会话状态' : '当前井未接入监测流';
+  const stopButtonLabel = `${well.wellName}${canStop ? '停止监测' : '未接入监测流'}`;
   const sampleCountText = sampleCountLabel(runtime, well.recordCount || 0);
   const resumeButtonText = '继续回放';
   const hasResumableHistorySession = isHistoryMode && canStart && hasStarted && Boolean(runtime?.sessionCode);
   const showResumeButton = hasResumableHistorySession;
-  const showAutoStartButton = canStart && (!isHistoryMode || !hasStarted || !runtime?.sessionCode);
+  const showAutoStartButton = isHistoryMode
+    ? canStart && (!hasStarted || !runtime?.sessionCode)
+    : true;
   const showHistoryRestartButton = hasResumableHistorySession;
-  const showStopButton = canStop;
+  const showStopButton = isHistoryMode && canStop;
   const primaryAction = showResumeButton
     ? {
       text: resumeButtonText,
@@ -389,10 +384,20 @@ function MonitoredWellCard({
       title: hasStarted ? '按上次进度继续回放' : '当前井还没有可继续的回放进度',
       ariaLabel: well.wellName + (hasStarted ? '按上次进度继续回放' : '没有可继续的回放进度'),
     }
-    : {
+    : !isHistoryMode
+      ? {
+        text: realtimeMonitoringActive ? '停止监测' : '开始监测',
+        Icon: realtimeMonitoringActive ? Square : PlayCircle,
+        // A stop while connecting also aborts the pending session request.
+        onClick: () => (realtimeMonitoringActive ? stopWellMonitoring(well.wellId) : startWellMonitoring(well.wellId)),
+        disabled: false,
+        title: realtimeMonitoringActive ? '停止实时监测' : startButtonTitle,
+        ariaLabel: `${well.wellName}${realtimeMonitoringActive ? '停止实时监测' : '开始实时监测'}`,
+      }
+      : {
       text: startButtonText,
       Icon: PlayCircle,
-      onClick: () => (isHistoryMode ? startWellMonitoring(well.wellId) : (hasStarted ? restartWellMonitoring(well.wellId) : startWellMonitoring(well.wellId))),
+      onClick: () => startWellMonitoring(well.wellId),
       disabled: !canStart || isRunning || isConnecting,
       title: startButtonTitle,
       ariaLabel: startButtonLabel,
@@ -580,7 +585,9 @@ function MonitoredWellCard({
             type="button"
             onClick={primaryAction.onClick}
             disabled={primaryAction.disabled}
-            className="ops-button-primary multiwell-card-action multiwell-card-action-primary"
+            className={`ops-button-primary multiwell-card-action multiwell-card-action-primary${
+                !isHistoryMode && realtimeMonitoringActive ? ' multiwell-stop-action-live' : ''
+              }`}
             title={primaryAction.title}
             aria-label={primaryAction.ariaLabel}
           >
@@ -663,7 +670,17 @@ function EventOverview({ selectedAlerts }: { selectedAlerts: Alert[] }) {
             <button
               key={alert.id}
               type="button"
-              onClick={() => (alert.backendEventId ? navigate(`/alerts/${encodeURIComponent(alert.backendEventId)}`) : navigate('/alerts'))}
+              onClick={() => {
+                const mergeId = String(alert.backendEventId || '');
+                const wellPrefix = alert.wellId ? `${alert.wellId}:` : '';
+                const detailId = String(alert.code || (
+                  wellPrefix && mergeId.startsWith(wellPrefix) ? mergeId.slice(wellPrefix.length) : mergeId
+                )).trim();
+                if (detailId) navigate(`/alerts/${encodeURIComponent(detailId)}`, {
+                  state: { returnTo: '/', returnLabel: '返回总览' },
+                });
+                else navigate('/alerts');
+              }}
               className={`multiwell-event-card ${safeBackendLevel(alert.backendLevel) >= 4 ? 'multiwell-event-critical' : 'multiwell-event-warning'}`}
               aria-label={`查看 ${alert.wellName || alert.wellId || '当前井'} 事件详情：${presentation.title}`}
             >

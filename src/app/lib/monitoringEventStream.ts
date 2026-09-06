@@ -35,6 +35,9 @@ export interface MonitoringEventStreamItem {
   ackStatus: MonitoringAckStatus;
   duration: number;
   sampleCount: number;
+  /** Canonical backend id accepted by /api/warnings/events/{id}/detail. */
+  detailEventId?: string;
+  /** Client-side identity used to merge events from multiple wells/sessions. */
   backendEventId?: string;
   activeSignals?: string[];
   isActive: boolean;
@@ -234,6 +237,11 @@ export function projectAlarmEvents(alerts: Alert[]): MonitoringEventStreamItem[]
       .map((alert, index) => ({ alert, index, last: alertLastTimestamp(alert, index) }))
       .sort((a, b) => a.last - b.last || a.index - b.index);
     const latest = ordered.at(-1)!.alert;
+    const clientPrefix = latest.wellId ? `${latest.wellId}:` : '';
+    const detailEventId = String(latest.code || '').trim()
+      || (clientPrefix && backendEventId.startsWith(clientPrefix)
+        ? backendEventId.slice(clientPrefix.length)
+        : backendEventId);
     const starts = group.map((alert, index) => alertStartTimestamp(alert, index));
     const lasts = group.map((alert, index) => alertLastTimestamp(alert, starts[index]));
     const startTimestamp = Math.min(...starts);
@@ -274,6 +282,7 @@ export function projectAlarmEvents(alerts: Alert[]): MonitoringEventStreamItem[]
       ackStatus: ackStatus(latest),
       duration: durationMs(startTimestamp, lastTimestamp),
       sampleCount: Math.max(1, ...group.map((alert) => Number(alert.count) || 1)),
+      detailEventId,
       backendEventId,
       activeSignals: latest.activeSignals,
       isActive,
@@ -326,6 +335,12 @@ export function monitoringEventVisualTone(item: MonitoringEventStreamItem): Moni
   if (item.currentLevel >= 4) return 'red';
   if (item.currentLevel === 3) return 'orange';
   return 'amber';
+}
+
+/** Level used by both the row badge and the stream header counters. */
+export function monitoringEventDisplayLevel(item: MonitoringEventStreamItem): BackendLevel {
+  if (item.kind === 'observation') return 1;
+  return item.isActive ? item.currentLevel : item.peakLevel;
 }
 
 export interface FollowLatestState {

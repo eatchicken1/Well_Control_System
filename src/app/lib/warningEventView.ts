@@ -194,7 +194,7 @@ export interface ChannelStat {
  */
 export function buildChannelStats(
   trend: WarningEventTrendPoint[] | undefined,
-  frame?: (Partial<Record<TrendChannelKey, number | null>> & Pick<WarningEventLatestFrame, 'outletUnit' | 'inletUnit'>) | null,
+  frame?: (Partial<Record<TrendChannelKey, number | null>> & Pick<WarningEventLatestFrame, 'outletUnit' | 'inletUnit' | 'activeSignals' | 'abnormalParameters'>) | null,
 ): ChannelStat[] {
   return TREND_CHANNELS.map((baseMeta) => {
     const meta = baseMeta.key === 'outletFlow' && frame?.outletUnit
@@ -205,7 +205,16 @@ export function buildChannelStats(
     const series = (trend || [])
       .map((point) => ({ time: point.sampleTime, value: point[meta.key] }))
       .filter((point): point is { time: string; value: number } => typeof point.value === 'number' && Number.isFinite(point.value));
-    const baseline = null;
+    // The detail endpoint returns the event window, not a separate baseline
+    // table. Use the leading time slice as the onset reference so the page
+    // reflects the actual persisted measurements instead of hard-coded
+    // "not evaluated" placeholders. A minimum of three points prevents one
+    // noisy sample from becoming the reference.
+    const baselineCount = series.length >= 3 ? Math.max(3, Math.min(10, Math.ceil(series.length * 0.2))) : 0;
+    const onsetValues = baselineCount ? series.slice(0, baselineCount).map((point) => point.value).sort((a, b) => a - b) : [];
+    const baseline = onsetValues.length
+      ? onsetValues[Math.floor(onsetValues.length / 2)]
+      : null;
     const frameValue = frame?.[meta.key];
     const current = typeof frameValue === 'number' && Number.isFinite(frameValue)
       ? frameValue
@@ -214,11 +223,37 @@ export function buildChannelStats(
         : null;
     const min = series.length ? Math.min(...series.map((point) => point.value)) : null;
     const max = series.length ? Math.max(...series.map((point) => point.value)) : null;
-    const deltaAbs = null;
-    const deltaPct = null;
-    const direction = 'flat' as const;
-    const deviation: ChannelDeviation = 'not_evaluable';
-    const strengthPct = 0;
+    const deltaAbs = baseline != null && current != null ? current - baseline : null;
+    const deltaPct = deltaAbs != null && Math.abs(baseline || 0) > 1e-9
+      ? (deltaAbs / Math.abs(baseline as number)) * 100
+      : null;
+    const direction = deltaAbs == null || Math.abs(deltaAbs) < 1e-9
+      ? 'flat' as const
+      : deltaAbs > 0 ? 'up' as const : 'down' as const;
+    const signalText = [
+      ...(Array.isArray(frame?.abnormalParameters) ? frame.abnormalParameters : []),
+      ...String(frame?.activeSignals || '').split(/[,、;；]/g),
+    ].join(' ').toLowerCase();
+    const signalMatches = (() => {
+      if (meta.key === 'standpipePressure') return /pressure|standpipe|spp|立压/.test(signalText) && !/casing|套压/.test(signalText);
+      if (meta.key === 'casingPressure') return /casing|套压/.test(signalText);
+      if (meta.key === 'outletFlow') return /outlet|return|flow[_ -]?out|出口|返出/.test(signalText);
+      if (meta.key === 'pitVolume') return /pit|pool|volume|池/.test(signalText);
+      return /inlet|qin|入口/.test(signalText);
+    })();
+    const magnitude = Math.abs(deltaPct ?? 0);
+    const deviation: ChannelDeviation = baseline == null || current == null
+      ? 'not_evaluable'
+      : magnitude < 0.5
+        ? 'none'
+        : signalMatches && magnitude >= 5
+          ? 'strong'
+          : signalMatches || magnitude >= 2
+            ? 'moderate'
+            : 'mild';
+    const strengthPct = baseline == null || current == null
+      ? 0
+      : Math.min(100, Math.round((signalMatches ? 55 : 25) + magnitude * (signalMatches ? 8 : 4)));
     return { meta, series, baseline, current, deltaAbs, deltaPct, direction, deviation, strengthPct, min, max };
   });
 }

@@ -3609,10 +3609,10 @@ body {
 }
 
 .multiwell-selector-head {
-  margin-bottom: 12px;
+  margin-bottom: 7px;
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
 }
@@ -3627,7 +3627,7 @@ body {
 .multiwell-search-box {
   display: flex;
   min-width: 0;
-  min-height: 42px;
+  min-height: 36px;
   align-items: center;
   gap: 8px;
   border: 1px solid rgba(203, 213, 225, 0.95);
@@ -3732,7 +3732,7 @@ body {
 .multiwell-picker-item {
   display: inline-flex;
   min-width: 148px;
-  height: 42px;
+  height: 36px;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -4099,15 +4099,17 @@ body {
 }
 
 .multiwell-stop-action-live {
-  border-color: rgba(220, 38, 38, 0.42);
-  background: #fff7f7;
-  color: #b91c1c;
+  border-color: #b91c1c;
+  background: #dc2626;
+  color: #ffffff;
+  box-shadow: 0 8px 18px rgba(220, 38, 38, 0.22);
 }
 
 .multiwell-stop-action-live:hover {
-  border-color: rgba(185, 28, 28, 0.62);
-  background: #fee2e2;
-  color: #991b1b;
+  border-color: #991b1b;
+  background: #b91c1c;
+  color: #ffffff;
+  box-shadow: 0 10px 20px rgba(185, 28, 28, 0.28);
   transform: translateY(-1px);
 }
 
@@ -4125,9 +4127,10 @@ body {
 }
 
 .dark .multiwell-stop-action-live {
-  border-color: rgba(248, 113, 113, 0.42);
-  background: rgba(127, 29, 29, 0.24);
-  color: #fecaca;
+  border-color: #f87171;
+  background: #dc2626;
+  color: #ffffff;
+  box-shadow: 0 8px 18px rgba(220, 38, 38, 0.28);
 }
 
 .dark .multiwell-stop-action:disabled {
@@ -4518,6 +4521,33 @@ body {
   min-height: 34px;
   background: linear-gradient(135deg, #15906f, #0f766e);
   box-shadow: 0 8px 16px rgba(15, 118, 110, 0.16);
+}
+
+/* A running realtime session turns the primary action into an explicit stop control. */
+.multiwell-card-action-primary.multiwell-stop-action-live {
+  border-color: #b91c1c;
+  background: #dc2626;
+  color: #ffffff;
+  box-shadow: 0 8px 18px rgba(220, 38, 38, 0.22);
+}
+
+.multiwell-card-action-primary.multiwell-stop-action-live:hover {
+  border-color: #991b1b;
+  background: #b91c1c;
+  color: #ffffff;
+  box-shadow: 0 10px 20px rgba(185, 28, 28, 0.28);
+}
+
+.dark .multiwell-card-action-primary.multiwell-stop-action-live {
+  border-color: #f87171;
+  background: #dc2626;
+  color: #ffffff;
+}
+
+.dark .multiwell-card-action-primary.multiwell-stop-action-live:hover {
+  border-color: #fca5a5;
+  background: #b91c1c;
+  color: #ffffff;
 }
 
 .multiwell-card-run-actions {
@@ -6732,6 +6762,55 @@ body {
 .monitoring-primary-panel .realtime-kpi-strip > div {
   padding: 4px 8px;
 }
+
+.multiwell-selector-title { display: flex; align-items: baseline; gap: 9px; }
+.multiwell-selector-title .ops-eyebrow { margin: 0; font-size: 10px; letter-spacing: 0.12em; }
+.multiwell-selector-title h1 { color: #0f172a; font-size: 18px; font-weight: 700; line-height: 1.2; letter-spacing: -0.02em; }
+.dark .multiwell-selector-title h1 { color: #f8fafc; }
+
+/* Monitoring uses six summary fields and must remain a single compact row. */
+.monitoring-primary-panel .monitoring-kpi-strip {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+.monitoring-kpi-strip strong {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.monitoring-kpi-strip .kpi-unit {
+  color: #64748b;
+  font-size: 10px;
+  font-weight: 500;
+}
+.monitoring-kpi-strip .kpi-normal-wave {
+  display: inline-flex;
+  min-width: 18px;
+  height: 15px;
+  align-items: center;
+  justify-content: center;
+  color: #94a3b8;
+  font-family: Georgia, serif;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1;
+}
+.monitoring-kpi-strip .kpi-baseline-deviation {
+  display: inline-flex;
+  height: 18px;
+  align-items: center;
+  gap: 2px;
+  padding: 0 5px 0 3px;
+  border-radius: 5px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+.monitoring-kpi-strip .kpi-baseline-deviation small { font-size: 8px; font-weight: 600; opacity: 0.72; }
+.monitoring-kpi-strip .kpi-diagonal-bolt { width: 14px; height: 12px; overflow: visible; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.monitoring-kpi-strip .kpi-diagonal-bolt.is-falling { transform: scaleY(-1); }
+.monitoring-kpi-strip .kpi-baseline-deviation.is-positive { color: #dc2626; background: #fff1f2; box-shadow: inset 0 0 0 1px #fecdd3; }
+.monitoring-kpi-strip .kpi-baseline-deviation.is-negative { color: #2563eb; background: #eff6ff; box-shadow: inset 0 0 0 1px #bfdbfe; }
 
 .monitoring-thumbnail-slot .wellbore-thumbnail-card {
   height: clamp(180px, 30vh, 280px);

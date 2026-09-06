@@ -4,7 +4,7 @@ import { normalizeReferenceExperimentSnapshot, type ReferenceExperimentSnapshot 
 import { normalizePumpGateDiagnostics, type PumpGateDiagnosticsSnapshot } from '../lib/pumpGateContract';
 import { normalizePrecursorEligibility, type PrecursorEligibilitySnapshot } from '../lib/precursorEligibilityContract';
 import { normalizeOperationContextV2, type OperationContextV2Snapshot } from '../lib/operationContextV2Contract';
-import { appendAccessToken, authenticatedFetch, getAccessToken } from '../api/authToken';
+import { authenticatedFetch, getAccessToken } from '../api/authToken';
 import { saveSelectedWells } from '../api/authApi';
 import { resetRealtimeBaseline } from '../api/realtimeBaselineApi';
 import { fallbackQueueCandidateFromFrame, mergeQueueAlertSnapshot } from '../lib/alertQueueProjection';
@@ -413,6 +413,10 @@ export interface DataSourceState {
   recordCount: number;
   sessionCode?: string;
   runtimeId?: string;
+  /** Backend emitted `session.started`; response headers alone are not an attached SSE subscription. */
+  sessionAttached?: boolean;
+  /** The database-preview fallback stayed empty long enough to retry the primary SSE transport. */
+  retryPrimaryStream?: boolean;
 }
 
 export interface WellRuntimeState {
@@ -668,9 +672,11 @@ function monitoringWindowMs() { return configuredMonitoringWindowMinutes * 60 * 
 const MAX_MONITORING_POINTS = 30000;
 const MAX_STORED_SNAPSHOT_POINTS = 1800;
 const MAX_STORED_HISTORY_RECORDS = 2200;
-// A live well can legitimately have no newly committed samples for several minutes.
-// Keep the browser transport open for five minutes before reconnecting; the backend Runtime keeps running either way.
-const STREAM_CONNECT_TIMEOUT_MS = 5 * 60 * 1000;
+// The backend emits `session.started` as soon as the SSE subscription is
+// attached. Bound only that initial handshake so a stalled proxy cannot keep
+// the operator-facing state at "接入中" for minutes. A successfully attached
+// stream may still wait for its next source frame without timing out here.
+const STREAM_CONNECT_TIMEOUT_MS = 30 * 1000;
 // A live SSE connection can remain TCP-open while the backend worker or an
 // intermediary has stopped forwarding frames. Reconnect after a bounded
 // period of frame silence so the UI does not stay frozen indefinitely after
@@ -684,6 +690,15 @@ const SSE_RECONNECT_FALLBACK_WINDOW_MS = 30 * 1000;
 const SSE_RECONNECT_FALLBACK_THRESHOLD = 3;
 const PREVIEW_BATCH_LIMIT = 240;
 const PREVIEW_IDLE_POLL_MS = 4000;
+// The receiver normally commits one source frame about every five seconds.
+// If the preview fallback receives no first frame for this long, retry the
+// primary SSE path instead of polling forever in a degraded state.
+const PREVIEW_EMPTY_FALLBACK_RETRY_MS = 45 * 1000;
+const PREVIEW_REQUEST_TIMEOUT_MS = 15 * 1000;
+// Starting/restarting is an operator command. It must never leave the card
+// locked in "connecting" forever when the stop, tail lookup, or create call
+// is stalled. A second click aborts the older command and owns a fresh window.
+const MONITORING_SESSION_REQUEST_TIMEOUT_MS = 20 * 1000;
 const SNAPSHOT_PERSIST_DEBOUNCE_MS = 20_000;
 const RUNTIME_PERSIST_DEBOUNCE_MS = 3_000;
 
@@ -2504,7 +2519,10 @@ class SseDetectionDataSourceAdapter implements DataSourceAdapter {
         }
         throw new Error(`HTTP ${response.status}`);
       }
-      this.emitStatus({ mode: this.mode, adapterName: 'V7 实时检测流', status: 'connected', endpoint: url, message: '检测流已接入，等待数据帧', lastRecordAt: null, recordCount: this.recordCount });
+      // Receiving headers only proves that the HTTP response opened. Wait for
+      // the backend's `session.started` event before presenting the stream as
+      // attached; a proxy can otherwise leave a half-open response here.
+      this.emitStatus({ mode: this.mode, adapterName: 'V7 实时检测流', status: 'connecting', endpoint: url, message: '检测流响应已建立，等待后端确认', lastRecordAt: null, recordCount: this.recordCount });
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let buffer = '';
@@ -2567,7 +2585,7 @@ class SseDetectionDataSourceAdapter implements DataSourceAdapter {
       this.sessionCode = String(data.session_code || data.session_id || data.sessionCode || data.sessionId || this.sessionCode || '') || undefined;
       const afterSampleTime = normalizeSampleTime(String(data.after_sample_time || data.afterSampleTime || ''));
       if (afterSampleTime) this.lastSampleTime = afterSampleTime;
-      this.emitStatus({ mode: this.mode, adapterName: 'V7 实时检测流', status: 'connected', endpoint: this.endpoint, message: '已附着后端检测 Session', lastRecordAt: this.lastSampleTime, recordCount: this.recordCount, sessionCode: this.sessionCode, runtimeId: String(data.runtime_id || data.runtimeId || '') || undefined });
+      this.emitStatus({ mode: this.mode, adapterName: 'V7 实时检测流', status: 'connected', endpoint: this.endpoint, message: '已附着后端检测 Session', lastRecordAt: this.lastSampleTime, recordCount: this.recordCount, sessionCode: this.sessionCode, runtimeId: String(data.runtime_id || data.runtimeId || '') || undefined, sessionAttached: true });
       return;
     }
     if (eventName === 'session.status') {
@@ -2691,6 +2709,7 @@ class PreviewPollingDataSourceAdapter implements DataSourceAdapter {
   private recordCallback: (record: RealTimeRecord) => void = () => {};
   private statusCallback: (state: DataSourceState) => void = () => {};
   private controller: AbortController | null = null;
+  private requestTimeoutTimer: number | null = null;
   private fetchTimer: number | null = null;
   private replayTimer: number | null = null;
   private queue: RealTimeRecord[] = [];
@@ -2703,8 +2722,9 @@ class PreviewPollingDataSourceAdapter implements DataSourceAdapter {
   private previewUrl: string | null = null;
   private cursorStartTime = '';
   private started = false;
+  private emptyPollStartedAt: number | null = null;
+  private emptyPollCount = 0;
   private well: WellInfo | null = null;
-  private accessToken = '';
 
   constructor(
     private endpoint: string,
@@ -2726,10 +2746,11 @@ class PreviewPollingDataSourceAdapter implements DataSourceAdapter {
     this.lastSampleTime = normalizeSampleTime(this.initialSampleTime || '') || null;
     this.lastSourceRowNo = Number.isFinite(this.initialSourceRowNo) ? this.initialSourceRowNo : undefined;
     this.started = false;
+    this.emptyPollStartedAt = null;
+    this.emptyPollCount = 0;
     this.queue = [];
     this.fetching = false;
     this.well = well;
-    this.accessToken = getAccessToken();
     this.previewUrl = buildRealtimeApiUrl(this.endpoint, `/wells/${encodeURIComponent(well.wellId)}`);
     this.cursorStartTime = normalizeSampleTime(this.startTime || well.discoveryTime || well.startTime || '');
     this.emitStatus({
@@ -2751,6 +2772,10 @@ class PreviewPollingDataSourceAdapter implements DataSourceAdapter {
     if (this.controller) {
       this.controller.abort();
       this.controller = null;
+    }
+    if (this.requestTimeoutTimer !== null) {
+      window.clearTimeout(this.requestTimeoutTimer);
+      this.requestTimeoutTimer = null;
     }
     if (this.fetchTimer !== null) {
       window.clearTimeout(this.fetchTimer);
@@ -2796,6 +2821,10 @@ class PreviewPollingDataSourceAdapter implements DataSourceAdapter {
     this.controller?.abort();
     const controller = new AbortController();
     this.controller = controller;
+    const requestTimeoutTimer = window.setTimeout(() => {
+      controller.abort(new DOMException('Preview request timed out', 'TimeoutError'));
+    }, PREVIEW_REQUEST_TIMEOUT_MS);
+    this.requestTimeoutTimer = requestTimeoutTimer;
     let url = new URL(this.previewUrl, window.location.origin);
     url.searchParams.set('limit', String(this.batchLimit));
     // Keep the fallback request on the same realtime contract as the SSE
@@ -2810,21 +2839,51 @@ class PreviewPollingDataSourceAdapter implements DataSourceAdapter {
       url.searchParams.set('afterSampleTime', this.lastSampleTime);
       if (Number.isFinite(this.lastSourceRowNo)) url.searchParams.set('afterSourceRowNo', String(this.lastSourceRowNo));
     }
-    if (this.accessToken) url.searchParams.set('access_token', this.accessToken);
-
     try {
-      const response = await fetch(url.toString(), {
+      // The preview fallback is still an authenticated realtime attachment.
+      // Use the same refresh-aware request path as SSE so a token refreshed
+      // after the fallback started is used by every later poll.
+      const response = await authenticatedFetch(url.toString(), {
         cache: 'no-store',
         signal: controller.signal,
-        credentials: 'same-origin',
-        headers: this.accessToken ? { Authorization: `Bearer ${this.accessToken}` } : undefined,
       });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      if (!response.ok) {
+        if (response.status === 401 || response.status === 403) {
+          this.emitStatus({
+            mode: this.mode,
+            adapterName: 'V7 预览回放',
+            status: 'unauthorized',
+            endpoint: url.toString(),
+            message: `预览回放鉴权失败（HTTP ${response.status}），请重新登录后再试`,
+            lastRecordAt: this.lastSampleTime ? formatRecordDateTime(this.lastSampleTime) : null,
+            recordCount: this.recordCount,
+          });
+          return;
+        }
+        if (response.status === 409) {
+          this.emitStatus({
+            mode: this.mode,
+            adapterName: 'V7 预览回放',
+            status: 'error',
+            endpoint: url.toString(),
+            message: '预览回放未找到可用实时监测会话，请重新开始监测',
+            lastRecordAt: this.lastSampleTime ? formatRecordDateTime(this.lastSampleTime) : null,
+            recordCount: this.recordCount,
+          });
+          return;
+        }
+        throw new Error(`HTTP ${response.status}`);
+      }
       const data = await response.json() as {
         frames?: RealTimeRecord[];
         realtimeEngine?: { startTime?: string; endTime?: string; mode?: string };
       };
-      if (controller.signal.aborted || this.closedByClient) return;
+      if (controller.signal.aborted || this.closedByClient) {
+        if (!this.closedByClient && controller.signal.reason instanceof DOMException && controller.signal.reason.name === 'TimeoutError') {
+          throw controller.signal.reason;
+        }
+        return;
+      }
       this.previewErrorAttempt = 0;
 
       const frames = Array.isArray(data.frames) ? data.frames : [];
@@ -2848,14 +2907,39 @@ class PreviewPollingDataSourceAdapter implements DataSourceAdapter {
       const engineStart = normalizeSampleTime(String(data.realtimeEngine?.startTime || this.cursorStartTime || this.startTime || ''));
 
       if (freshFrames.length === 0) {
+        const now = Date.now();
+        this.emptyPollStartedAt ??= now;
+        this.emptyPollCount += 1;
+        const emptyDurationMs = now - this.emptyPollStartedAt;
+        if (
+          this.mode === 'realtime'
+          && !this.started
+          && emptyDurationMs >= PREVIEW_EMPTY_FALLBACK_RETRY_MS
+        ) {
+          this.emitStatus({
+            mode: this.mode,
+            adapterName: 'V7 预览回放',
+            status: 'reconnecting',
+            endpoint: url.toString(),
+            message: `预览回放连续 ${Math.ceil(emptyDurationMs / 1000)} 秒未收到新点，正在重新建立检测流`,
+            lastRecordAt: this.lastSampleTime ? formatRecordDateTime(this.lastSampleTime) : null,
+            recordCount: this.recordCount,
+            retryPrimaryStream: true,
+          });
+          return;
+        }
+        // A successful preview response proves that the browser has attached
+        // to the backend fallback, even when the live source has not produced
+        // a frame after the current cursor yet.  Keeping this as `connecting`
+        // made a healthy polling transport show "接入中" forever.
         this.emitStatus({
           mode: this.mode,
           adapterName: 'V7 预览回放',
-          status: this.recordCount > 0 ? 'connected' : 'connecting',
+          status: 'connected',
           endpoint: url.toString(),
           message: this.recordCount > 0
             ? `预览轮询待新点 · ${this.well.wellName} · ${this.recordCount} 帧`
-            : `预览回放待命 · 起始 ${engineStart ? formatRecordTime(engineStart).timeStr : '--'}`,
+            : `预览回放已接入，等待新点 · ${this.emptyPollCount} 次轮询 · 起始 ${engineStart ? formatRecordTime(engineStart).timeStr : '--'}`,
           lastRecordAt: this.lastSampleTime ? formatRecordDateTime(this.lastSampleTime) : null,
           recordCount: this.recordCount,
         });
@@ -2876,6 +2960,9 @@ class PreviewPollingDataSourceAdapter implements DataSourceAdapter {
         });
       }
 
+      this.emptyPollStartedAt = null;
+      this.emptyPollCount = 0;
+
       this.queue.push(...freshFrames);
       const lastQueuedTime = normalizeSampleTime(sampleTimeFromRecord(freshFrames.at(-1)));
       if (lastQueuedTime) {
@@ -2885,8 +2972,12 @@ class PreviewPollingDataSourceAdapter implements DataSourceAdapter {
       }
       this.drainQueue();
     } catch (error) {
-      if (controller.signal.aborted || this.closedByClient) return;
-      const message = error instanceof Error ? error.message : '未知错误';
+      if (this.closedByClient) return;
+      const timedOut = controller.signal.reason instanceof DOMException && controller.signal.reason.name === 'TimeoutError';
+      if (controller.signal.aborted && !timedOut) return;
+      const message = timedOut
+        ? `请求 ${Math.ceil(PREVIEW_REQUEST_TIMEOUT_MS / 1000)} 秒未响应`
+        : error instanceof Error ? error.message : '未知错误';
       this.previewErrorAttempt = Math.min(this.previewErrorAttempt + 1, 5);
       const retryDelay = Math.min(
         30_000,
@@ -2905,10 +2996,17 @@ class PreviewPollingDataSourceAdapter implements DataSourceAdapter {
       // one ECONNRESET/5xx leaves the browser waiting forever until refresh.
       this.scheduleFetch(retryDelay);
     } finally {
+      // A reconnect can start a new request before an aborted older one has
+      // settled. Only the owner of this request may clear its timer or mark
+      // the adapter idle, otherwise the older finally block races the new poll.
+      if (this.requestTimeoutTimer === requestTimeoutTimer) {
+        window.clearTimeout(requestTimeoutTimer);
+        this.requestTimeoutTimer = null;
+      }
       if (this.controller === controller) {
         this.controller = null;
+        this.fetching = false;
       }
-      this.fetching = false;
     }
   }
 
@@ -2978,6 +3076,8 @@ class ResilientRealtimeDataSourceAdapter implements DataSourceAdapter {
   private reconnectTimer: number | null = null;
   private reconnectAttempt = 0;
   private recentSseReconnectAt: number[] = [];
+  private consecutiveHandshakeFailures = 0;
+  private sseAttached = false;
   private lastStreamSequence: number | null = null;
   private lastSourceRowNo: number | undefined;
   private lastEventId = '';
@@ -3011,6 +3111,7 @@ class ResilientRealtimeDataSourceAdapter implements DataSourceAdapter {
     this.fallbackActivated = false;
     this.reconnectAttempt = 0;
     this.recentSseReconnectAt = [];
+    this.consecutiveHandshakeFailures = 0;
     this.lastStreamSequence = null;
     // Keep the persisted session cursor across reconnects; disconnect only closes this browser transport.
     this.lastEventId = '';
@@ -3088,6 +3189,7 @@ class ResilientRealtimeDataSourceAdapter implements DataSourceAdapter {
 
   private startSse() {
     if (!this.activeWell || !this.seedData) return;
+    this.sseAttached = false;
     const adapter = new SseDetectionDataSourceAdapter(this.endpoint, this.startTime, this.rateMs, this.sessionCode, this.lastSampleTime, this.lastSourceRowNo, this.lastEventId, this.mode);
     this.activeAdapter = adapter;
     this.bindAdapter(adapter, false);
@@ -3158,6 +3260,10 @@ class ResilientRealtimeDataSourceAdapter implements DataSourceAdapter {
       this.reconnectAttempt = 0;
       if (!isFallback) this.recentSseReconnectAt = [];
       this.totalRecordCount += 1;
+      if (!isFallback) {
+        this.sseAttached = true;
+        this.consecutiveHandshakeFailures = 0;
+      }
       this.armInactivityWatchdog();
       if (!isFallback && this.connectWatchdog !== null) {
         window.clearTimeout(this.connectWatchdog);
@@ -3182,7 +3288,39 @@ class ResilientRealtimeDataSourceAdapter implements DataSourceAdapter {
       };
       if (state.sessionCode) this.sessionCode = state.sessionCode;
 
+      if (isFallback && state.retryPrimaryStream) {
+        this.retryPrimaryStream(adjustedState, state.message || '预览回放未收到新点');
+        return;
+      }
+
       if (!isFallback && !this.fallbackActivated) {
+        // Do not consider response headers alone an attached stream: a proxy
+        // can open the HTTP response while failing to forward SSE events.
+        // `session.started` (or the first record below) confirms the backend
+        // subscription, after which an idle live source is healthy.
+        if (state.sessionAttached) {
+          this.sseAttached = true;
+          this.consecutiveHandshakeFailures = 0;
+          if (this.connectWatchdog !== null) {
+            window.clearTimeout(this.connectWatchdog);
+            this.connectWatchdog = null;
+          }
+        }
+        // Authentication and backend-session rejection are terminal for this
+        // attachment. Do not let the initial-attach watchdog turn a clear
+        // operator-facing error into an automatic reconnect/fallback loop.
+        if (state.status === 'error' || state.status === 'unauthorized') {
+          if (this.connectWatchdog !== null) {
+            window.clearTimeout(this.connectWatchdog);
+            this.connectWatchdog = null;
+          }
+          if (this.inactivityWatchdog !== null) {
+            window.clearTimeout(this.inactivityWatchdog);
+            this.inactivityWatchdog = null;
+          }
+          this.emitStatus(adjustedState);
+          return;
+        }
         // A backend session.error is authoritative (for example 409 because
         // the session does not exist or has the wrong mode), not a transient
         // transport failure. Only reconnectable statuses schedule another
@@ -3200,13 +3338,27 @@ class ResilientRealtimeDataSourceAdapter implements DataSourceAdapter {
 
   private scheduleSseReconnect(state: DataSourceState, reason: string) {
     if (this.closedByClient || this.fallbackActivated || !this.activeWell || !this.seedData || this.reconnectTimer !== null) return;
+    const hadAttached = this.sseAttached;
+    this.sseAttached = false;
+    if (this.connectWatchdog !== null) {
+      window.clearTimeout(this.connectWatchdog);
+      this.connectWatchdog = null;
+    }
     if (this.inactivityWatchdog !== null) {
       window.clearTimeout(this.inactivityWatchdog);
       this.inactivityWatchdog = null;
     }
     const reconnectsInWindow = this.noteSseReconnect();
-    if (this.mode === 'realtime' && reconnectsInWindow >= SSE_RECONNECT_FALLBACK_THRESHOLD) {
-      this.switchToPreview(`${reason}（${SSE_RECONNECT_FALLBACK_WINDOW_MS / 1000} 秒内连续 ${reconnectsInWindow} 次重连）`);
+    if (!hadAttached) this.consecutiveHandshakeFailures += 1;
+    const shouldFallback = this.mode === 'realtime' && (
+      reconnectsInWindow >= SSE_RECONNECT_FALLBACK_THRESHOLD
+      || this.consecutiveHandshakeFailures >= SSE_RECONNECT_FALLBACK_THRESHOLD
+    );
+    if (shouldFallback) {
+      const fallbackReason = this.consecutiveHandshakeFailures >= SSE_RECONNECT_FALLBACK_THRESHOLD
+        ? `${reason}（连续 ${this.consecutiveHandshakeFailures} 次未完成后端确认）`
+        : `${reason}（${SSE_RECONNECT_FALLBACK_WINDOW_MS / 1000} 秒内连续 ${reconnectsInWindow} 次重连）`;
+      this.switchToPreview(fallbackReason);
       return;
     }
     // Reconnect from the exact last tuple. `afterSourceRowNo` disambiguates
@@ -3255,7 +3407,7 @@ class ResilientRealtimeDataSourceAdapter implements DataSourceAdapter {
     }
     this.connectWatchdog = window.setTimeout(() => {
       this.connectWatchdog = null;
-      if (this.closedByClient || this.fallbackActivated || this.totalRecordCount > 0) return;
+      if (this.closedByClient || this.fallbackActivated || this.sseAttached) return;
       this.scheduleSseReconnect({ mode: this.mode, adapterName: 'V7 实时检测流', status: 'reconnecting', endpoint: this.endpoint, message: '检测流暂未返回事件，保持原 Session 重连', lastRecordAt: this.lastSampleTime, recordCount: this.totalRecordCount, sessionCode: this.sessionCode }, '检测流暂未返回事件');
     }, this.connectTimeoutMs);
   }
@@ -3264,7 +3416,10 @@ class ResilientRealtimeDataSourceAdapter implements DataSourceAdapter {
     if (this.inactivityWatchdog !== null) {
       window.clearTimeout(this.inactivityWatchdog);
     }
-    if (this.closedByClient || this.fallbackActivated || this.mode !== 'realtime') return;
+    // Do not treat a stream that has attached successfully but has not yet
+    // received its first source frame as inactive. The source can legitimately
+    // be quiet; the handshake watchdog above already covers a stuck attach.
+    if (this.closedByClient || this.fallbackActivated || this.mode !== 'realtime' || this.totalRecordCount === 0 || !this.sseAttached) return;
     this.inactivityWatchdog = window.setTimeout(() => {
       this.inactivityWatchdog = null;
       if (this.closedByClient || this.fallbackActivated) return;
@@ -3317,6 +3472,31 @@ class ResilientRealtimeDataSourceAdapter implements DataSourceAdapter {
     this.activeAdapter = previewAdapter;
     this.bindAdapter(previewAdapter, true);
     previewAdapter.connect(this.activeWell, this.seedData);
+  }
+
+  private retryPrimaryStream(state: DataSourceState, reason: string) {
+    if (this.closedByClient || !this.activeWell || !this.seedData) return;
+    // The preview reader is a degraded transport only. Once it has remained
+    // empty beyond a bounded interval, abandon it and give the primary SSE
+    // subscription a clean chance to attach again from the same durable cursor.
+    this.activeAdapter?.disconnect();
+    this.activeAdapter = null;
+    this.fallbackActivated = false;
+    this.sseAttached = false;
+    this.reconnectAttempt = 0;
+    this.recentSseReconnectAt = [];
+    this.consecutiveHandshakeFailures = 0;
+    this.emitStatus({
+      ...state,
+      status: 'reconnecting',
+      endpoint: this.endpoint,
+      message: `${reason}，正在重新建立检测流`,
+      streamSequence: this.lastStreamSequence ?? undefined,
+      sourceRowNo: this.lastSourceRowNo,
+      lifecycleRevision: this.lifecycleRevision,
+      retryPrimaryStream: undefined,
+    });
+    this.startSse();
   }
 
   private emitStatus(state: DataSourceState) {
@@ -3512,12 +3692,31 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
       rawDataSourceState.recordCount ?? 0,
     );
     const startedSampleTime = runtime?.startedSampleTime || snapshot?.startedSampleTime || '';
+    const terminalRuntimeStatus = runtime?.status === 'error'
+      || runtime?.status === 'unauthorized'
+      || runtime?.status === 'disconnected'
+      ? runtime.status
+      : null;
     const running = isRuntimeStreamActive(runtime) || hasActiveStream;
     const pausedWithResume = !running
       && runtime?.monitoringMode === 'historyReplay'
       && runtime?.shouldAutoRestore !== false
       && hasWellResumeProgress(runtime, snapshot);
     const pausedWithHistory = !running && !pausedWithResume && (recordCount > 0 || Boolean(lastRecordAt) || Boolean(startedSampleTime));
+
+    // A retrying adapter remains allocated while a request is failed. Its
+    // presence must not turn the terminal transport state back into “接入中”.
+    if (terminalRuntimeStatus) {
+      return {
+        mode,
+        adapterName: rawDataSourceState.adapterName || 'MySQL 实时数据接口',
+        status: terminalRuntimeStatus,
+        endpoint: rawDataSourceState.endpoint || realtimeEndpoint || null,
+        message: runtime?.message || rawDataSourceState.message,
+        lastRecordAt,
+        recordCount,
+      };
+    }
 
     if (running) {
       const status = runtime?.status === 'connected'
@@ -3575,7 +3774,7 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
         adapterName: rawDataSourceState.adapterName || 'MySQL 实时数据接口',
         status: 'paused',
         endpoint: rawDataSourceState.endpoint || realtimeEndpoint || null,
-        message: runtime?.message || (runtime?.monitoringMode === 'historyReplay' ? '已保留历史回放点，可按需继续回放' : '已停止实时监测，可重新监测'),
+        message: runtime?.message || (runtime?.monitoringMode === 'historyReplay' ? '已保留历史回放点，可按需继续回放' : '已停止实时监测，可点击开始监测'),
         lastRecordAt,
         recordCount,
       };
@@ -5190,6 +5389,11 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
           message: runtime.message || '正在建立实时监测会话',
         });
         setIsRunning(false);
+        // A persisted "connecting" state without a backend session is a
+        // stale/incomplete start (for example after an API restart). Do not
+        // leave the well permanently stuck in the connecting state; recreate
+        // the realtime session through the normal start path.
+        void startWellMonitoring(wellId);
         return;
       }
       if (
@@ -5220,7 +5424,7 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
           status: 'paused',
           isRunning: false,
           shouldAutoRestore: false,
-          message: runtime?.recordCount ? '已停止实时监测，可重新监测' : '待启动',
+          message: runtime?.recordCount ? '已停止实时监测，可点击开始监测' : '待启动',
         });
         setIsRunning(false);
       }
@@ -5295,10 +5499,37 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
     const requestController = new AbortController();
     startRequestControllersRef.current[wellId]?.abort();
     startRequestControllersRef.current[wellId] = requestController;
+    const requestTimeoutTimer = window.setTimeout(() => {
+      if (startRequestControllersRef.current[wellId] === requestController) {
+        requestController.abort(new DOMException('Monitoring session request timed out', 'TimeoutError'));
+      }
+    }, MONITORING_SESSION_REQUEST_TIMEOUT_MS);
     const releaseStartRequest = () => {
+      window.clearTimeout(requestTimeoutTimer);
       if (startRequestControllersRef.current[wellId] === requestController) {
         delete startRequestControllersRef.current[wellId];
       }
+    };
+    const requestTimedOut = () => requestController.signal.aborted
+      && requestController.signal.reason instanceof DOMException
+      && requestController.signal.reason.name === 'TimeoutError';
+    const markStartFailed = (message: string) => {
+      setManualStoppedWellIds((current) => current.includes(wellId) ? current : [...current, wellId]);
+      if (typeof window !== 'undefined') {
+        const currentStopped = getInitialManualStoppedWellIds();
+        if (!currentStopped.includes(wellId)) {
+          window.localStorage.setItem(STORAGE_MANUAL_STOPPED_WELLS, JSON.stringify([...currentStopped, wellId]));
+        }
+      }
+      updateWellRuntime(wellId, {
+        status: 'error',
+        connectionStatus: 'error',
+        isRunning: false,
+        isBackendRunning: false,
+        shouldAutoRestore: false,
+        message,
+      });
+      if (wellId === selectedWellIdRef.current) setIsRunning(false);
     };
 
     setManualStoppedWellIds((current) => current.includes(wellId) ? current.filter((item) => item !== wellId) : current);
@@ -5316,14 +5547,30 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
 
     if (options?.forceRestart) {
       stopBackgroundMonitoring(wellId);
+      updateWellRuntime(wellId, {
+        status: 'reconnecting',
+        connectionStatus: 'reconnecting',
+        isRunning: false,
+        shouldAutoRestore: false,
+        message: '正在终止旧连接并开始监测',
+      });
+      if (wellId === selectedWellIdRef.current) setIsRunning(false);
       if (priorRuntime?.sessionCode || priorRuntime?.isBackendRunning || priorRuntime?.backendRuntimeStatus === 'Running') {
         try {
           await authenticatedFetch(buildRealtimeApiUrl('', `/api/monitoring/sessions/${encodeURIComponent(wellId)}/stop`), {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
             body: '{}',
+            signal: requestController.signal,
           });
         } catch {
+          if (requestController.signal.aborted) {
+            if (requestTimedOut() && startRequestTokensRef.current[wellId] === startToken) {
+              markStartFailed(`开始监测请求 ${MONITORING_SESSION_REQUEST_TIMEOUT_MS / 1000} 秒未响应，请检查后端服务后重试`);
+            }
+            releaseStartRequest();
+            return;
+          }
           // Best effort: a stale or already-completed backend session should not block a fresh restart.
         }
         if (startRequestTokensRef.current[wellId] !== startToken) {
@@ -5378,6 +5625,9 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
         }
       } catch (error) {
         if (requestController.signal.aborted) {
+          if (requestTimedOut() && startRequestTokensRef.current[wellId] === startToken) {
+            markStartFailed(`开始监测请求 ${MONITORING_SESSION_REQUEST_TIMEOUT_MS / 1000} 秒未响应，请检查后端服务后重试`);
+          }
           releaseStartRequest();
           return;
         }
@@ -5450,7 +5700,7 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
         recordCount: 0,
         backendLevel: 0 as BackendLevel,
         lastRecordAt: null,
-        message: `正在从最新点重新接入实时监测 · 起点 ${formatRecordTime(directStartTime).timeStr}`,
+        message: `正在从最新点接入实时监测 · 起点 ${formatRecordTime(directStartTime).timeStr}`,
       });
       if (wellId === selectedWellIdRef.current) {
         setIsRunning(false);
@@ -5557,24 +5807,13 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
         autoRestoringWellIdsRef.current.delete(wellId);
         delete autoRestoreFailureAtRef.current[wellId];
       })
-      .catch((error: Error) => {
-        if (requestController.signal.aborted || startRequestTokensRef.current[wellId] !== startToken) return;
-        setManualStoppedWellIds((current) => current.includes(wellId) ? current : [...current, wellId]);
-        if (typeof window !== 'undefined') {
-          const currentStopped = getInitialManualStoppedWellIds();
-          if (!currentStopped.includes(wellId)) {
-            window.localStorage.setItem(STORAGE_MANUAL_STOPPED_WELLS, JSON.stringify([...currentStopped, wellId]));
-          }
-        }
-        updateWellRuntime(wellId, {
-          status: 'error',
-          connectionStatus: 'error',
-          isRunning: false,
-          isBackendRunning: false,
-          shouldAutoRestore: false,
-          message: `无法创建监测会话：${error.message}`,
-        });
-        if (wellId === selectedWellIdRef.current) setIsRunning(false);
+      .catch((error: unknown) => {
+        if (startRequestTokensRef.current[wellId] !== startToken) return;
+        if (requestController.signal.aborted && !requestTimedOut()) return;
+        const message = requestTimedOut()
+          ? `开始监测请求 ${MONITORING_SESSION_REQUEST_TIMEOUT_MS / 1000} 秒未响应，请检查后端服务后重试`
+          : `无法创建监测会话：${error instanceof Error ? error.message : '未知错误'}`;
+        markStartFailed(message);
       })
       .finally(() => {
         releaseStartRequest();

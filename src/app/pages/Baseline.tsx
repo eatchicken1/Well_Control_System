@@ -45,22 +45,37 @@ function formatNumber(value: number | null | undefined, digits = 2) {
   return value === null || value === undefined || !Number.isFinite(value) ? '--' : value.toFixed(digits);
 }
 
-function formatReferenceValue(channel: BaselineChannelSnapshot, value: number | null) {
+function normalizedUnit(value: string) {
+  return value.trim().toLowerCase().replace(/³/g, '3').replace(/\^/g, '');
+}
+
+function formatReferenceValue(channel: BaselineChannelSnapshot, value: number | null, outletUnit: string) {
   if (value === null || !Number.isFinite(value)) return '--';
   switch (channel.channel) {
     case 'standpipe_pressure':
     case 'casing_pressure':
       return `${formatNumber(value / 1_000_000, 3)} MPa`;
     case 'outlet_flow':
+      if (normalizedUnit(outletUnit) === '%') return `${formatNumber(value, 2)} %`;
+      if (['m3/s', 'm³/s'].includes(normalizedUnit(outletUnit))) return `${formatNumber(value, 4)} m³/s`;
+      if (['m3/h', 'm³/h'].includes(normalizedUnit(outletUnit))) return `${formatNumber(value * 3_600, 2)} m³/h`;
       return `${formatNumber(value * 1_000, 3)} L/s`;
     case 'outlet_density':
       return `${formatNumber(value / 1_000, 3)} g/cm³`;
+    case 'total_pit_volume':
+      return `${formatNumber(value, 2)} m³`;
+    case 'total_gas':
+      return formatNumber(value, 2);
     default:
       return formatNumber(value);
   }
 }
 
-function channelMeta(channel: BaselineChannelSnapshot) {
+function channelMeta(channel: BaselineChannelSnapshot, outletUnit: string, outletSemantic: string) {
+  if (channel.channel === 'outlet_flow') {
+    const proxy = normalizedUnit(outletUnit) === '%' || /proxy|valve|opening|代理|开度/i.test(outletSemantic);
+    return { ...CHANNEL_META.outlet_flow, label: proxy ? '出口流量（代理测量）' : '出口流量', unit: outletUnit || '原始单位', role: proxy ? '出口相对变化参考' : '核心流量参考' };
+  }
   return CHANNEL_META[channel.channel] || { label: channel.label || channel.channel, unit: 'SI', role: '算法参考', decimals: 2 };
 }
 
@@ -102,17 +117,17 @@ function BaselineMetric({ label, value, note }: { label: string; value: string; 
   );
 }
 
-function ChannelRow({ channel, minimum }: { channel: BaselineChannelSnapshot; minimum: number }) {
+function ChannelRow({ channel, minimum, outletUnit, outletSemantic }: { channel: BaselineChannelSnapshot; minimum: number; outletUnit: string; outletSemantic: string }) {
   const state = formatState(channel.state);
-  const meta = channelMeta(channel);
+  const meta = channelMeta(channel, outletUnit, outletSemantic);
   const count = channelSampleCount(channel);
   const isLocal = channel.state === 'LocalWindow' || channel.state === 'LocalAnchor';
   const progress = isLocal
     ? 100
     : Math.min(100, (count / Math.max(minimum, 1)) * 100);
-  const expected = formatReferenceValue(channel, channel.expectedSiValue);
+  const expected = formatReferenceValue(channel, channel.expectedSiValue, outletUnit);
   const interval = channel.lowerBoundSiValue !== null && channel.upperBoundSiValue !== null
-    ? `${formatReferenceValue(channel, channel.lowerBoundSiValue)} – ${formatReferenceValue(channel, channel.upperBoundSiValue)}`
+    ? `${formatReferenceValue(channel, channel.lowerBoundSiValue, outletUnit)} – ${formatReferenceValue(channel, channel.upperBoundSiValue, outletUnit)}`
     : '不提供长期预测';
   // Local windows/anchors are not long-term maturity: they get a distinct
   // pale bar so they never read as a "complete" reference.
@@ -142,7 +157,7 @@ function ChannelRow({ channel, minimum }: { channel: BaselineChannelSnapshot; mi
         </div>
       </td>
        <td>
-         <div className="tabular-nums text-slate-900 dark:text-slate-100">实时 {formatReferenceValue(channel, channel.currentSiValue)}</div>
+         <div className="tabular-nums text-slate-900 dark:text-slate-100">实时 {formatReferenceValue(channel, channel.currentSiValue, outletUnit)}</div>
          <div className="mt-0.5 text-xs text-slate-700 dark:text-slate-200">中心 {expected}</div>
          <div className="mt-0.5 text-[11px] ops-muted">范围 {interval}</div>
       </td>
@@ -294,7 +309,7 @@ export default function Baseline() {
                   </tr>
                 </thead>
                 <tbody>
-                  {channels.map((channel) => <ChannelRow key={channel.channel} channel={channel} minimum={baseline.minimumReferenceSamples} />)}
+                  {channels.map((channel) => <ChannelRow key={channel.channel} channel={channel} minimum={baseline.minimumReferenceSamples} outletUnit={outletUnit} outletSemantic={outletSemantic} />)}
                 </tbody>
               </table>
             </div>

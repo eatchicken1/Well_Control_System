@@ -5,12 +5,7 @@ import { MonitoringWellTabs } from '../components/MonitoringWellTabs';
 import { VerticalCurveDeck } from '../components/VerticalCurveDeck';
 import { WellboreStatusThumbnail } from '../components/WellboreStatusThumbnail';
 import { MonitoringEventStream } from '../components/MonitoringEventStream';
-import { PreprocessingDiagnosticsPanel } from '../components/PreprocessingDiagnosticsPanel';
-import { ReferenceExperimentPanel } from '../components/ReferenceExperimentPanel';
-import { PumpTopologyGatePanel } from '../components/PumpTopologyGatePanel';
-import { PrecursorEligibilityPanel } from '../components/PrecursorEligibilityPanel';
-import { OperationContextV2Panel } from '../components/OperationContextV2Panel';
-import { useWellControl } from '../context/WellControlContext';
+import { useWellControl, type BaselineChannelSnapshot } from '../context/WellControlContext';
 import { fetchWellboreProfile } from '../api/wellboreProfileApi';
 import { normalizeWellboreStructureSections, type WellboreStructureSection } from '../lib/wellboreSimulation';
 import { mergeMonitoringEvents, projectAlarmEvents, projectL1ObservationWindows } from '../lib/monitoringEventStream';
@@ -22,6 +17,47 @@ function formatMetric(value: number, digits: number) {
 function formatMetricOrPlaceholder(value: number | null, digits: number, active: boolean) {
   if (!active || value === null) return '--';
   return formatMetric(value, digits);
+}
+
+type BaselineMetric = 'outlet_flow' | 'total_pit_volume' | 'standpipe_pressure';
+
+const SIGNAL_MATCHERS: Record<BaselineMetric, RegExp> = {
+  outlet_flow: /Outlet(?:Increase|Decrease)Residual|outlet[_\s-]?flow|出口流量/i,
+  total_pit_volume: /Pit(?:Increase|Decrease)Residual|total[_\s-]?pit|pit[_\s-]?volume|总池体积|池体积/i,
+  standpipe_pressure: /Pressure(?:Drop|Rise)Residual|standpipe|spp|立压|立管压力/i,
+};
+
+function baselineChannel(channels: BaselineChannelSnapshot[], channel: BaselineMetric) {
+  return channels.find((item) => item.channel.toLowerCase() === channel);
+}
+
+function baselineToDisplayValue(channel: BaselineMetric, siValue: number, unit: string) {
+  if (channel === 'standpipe_pressure') return siValue / 1_000_000;
+  if (channel === 'total_pit_volume') return siValue;
+  const normalized = unit.trim().toLowerCase().replace(/³/g, '3').replace(/\^/g, '');
+  if (normalized === '%') return siValue;
+  if (normalized === 'm3/s') return siValue;
+  if (normalized === 'm3/h') return siValue * 3_600;
+  return siValue * 1_000;
+}
+
+function DiagonalBolt({ rising }: { rising: boolean }) {
+  return <svg className={`kpi-diagonal-bolt ${rising ? '' : 'is-falling'}`} viewBox="0 0 16 12" aria-hidden="true"><path d="M1 10 5.2 5.8 3.8 5.8 7.8 1.8 13 1.8" /><path d="m10.4 0 2.8 1.8-2.8 1.8" /></svg>;
+}
+
+function BaselineDeviation({ value, unit, digits, channel, baseline, activeSignals }: { value: number | null; unit: string; digits: number; channel: BaselineMetric; baseline?: BaselineChannelSnapshot; activeSignals: string[] }) {
+  if (value === null || !Number.isFinite(value)) return null;
+  const abnormal = activeSignals.some((signal) => SIGNAL_MATCHERS[channel].test(signal));
+  const expected = baseline?.expectedSiValue;
+  const deviation = expected != null && Number.isFinite(expected) ? value - baselineToDisplayValue(channel, expected, unit) : null;
+  if (!abnormal || deviation === null) return <span className="kpi-normal-wave" aria-label="基线范围内正常波动">∿</span>;
+  const rising = deviation >= 0;
+  const signed = `${rising ? '+' : '−'}${Math.abs(deviation).toFixed(digits)}`;
+  return <span className={`kpi-baseline-deviation ${rising ? 'is-positive' : 'is-negative'}`} aria-label={`相对基线${rising ? '升高' : '降低'} ${Math.abs(deviation).toFixed(digits)} ${unit}`}><DiagonalBolt rising={rising} /><span>{signed}</span><small>{unit}</small></span>;
+}
+
+function KpiValue({ value, unit, digits, active, channel, baseline, activeSignals }: { value: number | null; unit: string; digits: number; active: boolean; channel: BaselineMetric; baseline?: BaselineChannelSnapshot; activeSignals: string[] }) {
+  return <strong><span>{formatMetricOrPlaceholder(value, digits, active)}</span>{active && value !== null && <><span className="kpi-unit">{unit}</span><BaselineDeviation value={value} unit={unit} digits={digits} channel={channel} baseline={baseline} activeSignals={activeSignals} /></>}</strong>;
 }
 
 const EVENT_PANEL_WIDTH_KEY = 'wcs-monitoring-event-panel-width';
@@ -46,7 +82,6 @@ export default function Monitoring() {
     wellRuntimeStates,
     selectedWellView,
     selectedWellManuallyStopped,
-    realtimeEndpoint,
     buildRealtimeApiUrl,
   } = useWellControl();
   const [eventPanelWidth, setEventPanelWidth] = useState(getInitialEventPanelWidth);
@@ -88,6 +123,7 @@ export default function Monitoring() {
   const selectedRuntime = wellRuntimeStates[selectedWellId] || wellRuntimeStates[activeWell?.wellId || ''];
   const viewCurrentData = selectedWellView.currentData;
   const viewBackendDetection = selectedWellView.backendDetection;
+  const baselineChannels = viewBackendDetection.baselineSnapshot.channels;
   const viewCycleInfo = selectedWellView.cycleInfo;
   const trackFlowData = selectedWellView.flowHistory;
   const trackPressureData = selectedWellView.pressureHistory;
@@ -199,14 +235,13 @@ export default function Monitoring() {
           style={{ '--monitoring-event-width': `${eventPanelWidth}px` } as React.CSSProperties}
         >
           <section className="ops-panel monitoring-primary-panel monitoring-lane-panel flex min-h-0 flex-col overflow-hidden">
-            <div className="realtime-kpi-strip">
+            <div className="realtime-kpi-strip monitoring-kpi-strip">
               <div><span>当前井深</span><strong>{formatMetricOrPlaceholder(selectedWellView.latestWellDepth ?? viewCurrentData.wellDepth ?? null, 0, hasSamples)} m</strong></div>
               <div><span>钻头深度</span><strong>{formatMetricOrPlaceholder(viewCurrentData.bitDepth, 0, hasSamples)} m</strong></div>
               <div><span>工况</span><strong>{viewCurrentData.condition || '--'}</strong></div>
-              <div><span>出口流量</span><strong>{formatMetricOrPlaceholder(viewCurrentData.flowOut, 1, hasSamples)}{viewCurrentData.outletUnit ? ` ${viewCurrentData.outletUnit}` : ''}</strong></div>
-              <div><span>总池体积</span><strong>{formatMetricOrPlaceholder(viewCurrentData.pitVolume, 2, hasSamples)} m³</strong></div>
-              <div><span>立压</span><strong>{formatMetricOrPlaceholder(viewCurrentData.spp, 2, hasSamples)} MPa</strong></div>
-              <div><span>套压</span><strong>{formatMetricOrPlaceholder(viewCurrentData.casingPressure, 2, hasSamples)} MPa</strong></div>
+              <div><span>出口流量</span><KpiValue value={viewCurrentData.flowOut} unit={viewCurrentData.outletUnit || ''} digits={1} active={hasSamples} channel="outlet_flow" baseline={baselineChannel(baselineChannels, 'outlet_flow')} activeSignals={viewBackendDetection.activeSignals} /></div>
+              <div><span>总池体积</span><KpiValue value={viewCurrentData.pitVolume} unit="m³" digits={2} active={hasSamples} channel="total_pit_volume" baseline={baselineChannel(baselineChannels, 'total_pit_volume')} activeSignals={viewBackendDetection.activeSignals} /></div>
+              <div><span>立压</span><KpiValue value={viewCurrentData.spp} unit="MPa" digits={2} active={hasSamples} channel="standpipe_pressure" baseline={baselineChannel(baselineChannels, 'standpipe_pressure')} activeSignals={viewBackendDetection.activeSignals} /></div>
             </div>
             <div className="flex min-h-0 flex-1 flex-col p-1.5">
               <div className="min-h-0 flex-1">
@@ -279,29 +314,10 @@ export default function Monitoring() {
             <div className="monitoring-stream-slot min-h-0 overflow-hidden">
               <MonitoringEventStream
                 items={monitoringEvents}
-                alerts={currentWellAlerts}
                 wellName={activeWell.wellName}
                 wellKey={activeWell.wellId}
-                endpoint={realtimeEndpoint}
               />
             </div>
-            {/* Shadow diagnostics share one collapsed group: on short laptop
-                screens seven stacked side-panel children pushed the live
-                event stream out of the viewport entirely. Collapsed by
-                default, so the operator sees wellbore + events first. */}
-            <details className="monitoring-diagnostics-group ops-panel-soft shrink-0 overflow-hidden rounded-lg border border-slate-200 dark:border-slate-800">
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200">
-                <span>算法诊断（预处理 / 参考 / 泵拓扑 / 先兆 / V2 工况）</span>
-                <span className="text-[10px] font-normal ops-muted">展开</span>
-              </summary>
-              <div className="monitoring-diagnostics-body ops-scroll max-h-[46vh] space-y-2 overflow-y-auto p-2">
-                <PreprocessingDiagnosticsPanel snapshot={viewBackendDetection.preprocessing} />
-                <ReferenceExperimentPanel snapshot={viewBackendDetection.referenceExperiment} />
-                <PumpTopologyGatePanel snapshot={viewBackendDetection.pumpGate} />
-                <PrecursorEligibilityPanel snapshot={viewBackendDetection.precursorEligibility} />
-                <OperationContextV2Panel snapshot={viewBackendDetection.operationContextV2} v1FineLabel={viewCurrentData.condition} />
-              </div>
-            </details>
           </aside>
         </div>
       )}
