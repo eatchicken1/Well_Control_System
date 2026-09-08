@@ -1,12 +1,11 @@
 import { Activity, AlertTriangle, ArrowDown, Bell, CheckCircle2, Circle, Eye } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import {
   filterMonitoringEvents,
-  monitoringEventDisplayLevel,
   monitoringEventVisualTone,
   restoreFollowLatest,
-  updateFollowLatestForItems,
+  selectRecentMonitoringEvents,
   updateFollowLatestForScroll,
   type FollowLatestState,
   type MonitoringEventFilter,
@@ -23,7 +22,7 @@ const FILTERS: Array<{ value: MonitoringEventFilter; label: string }> = [
 // Live sessions accumulate events indefinitely; the stream viewport keeps a
 // bounded newest-window so long-running monitors cannot grow the DOM without
 // limit. The full history lives in 报警管理 (server-paged).
-const MAX_STREAM_ITEMS = 500;
+const MAX_STREAM_ITEMS = 8;
 
 const TONE_CLASSES = {
   neutral: 'border-l-slate-300 bg-white text-slate-700 dark:border-l-slate-600 dark:bg-slate-950/30 dark:text-slate-200',
@@ -75,7 +74,11 @@ function StatusIcon({ item }: { item: MonitoringEventStreamItem }) {
   return <Activity className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />;
 }
 
-function EventRow({ item, onOpen }: { item: MonitoringEventStreamItem; onOpen?: () => void }) {
+// Row identity (item.id + content reference) drives reconciliation: with
+// stable ids and bucketed durations an unchanged row renders exactly once.
+// onOpen is deliberately excluded from the comparator — it closes over stable
+// navigate/state and must not invalidate the row.
+const EventRow = memo(function EventRow({ item, onOpen }: { item: MonitoringEventStreamItem; onOpen?: () => void }) {
   const tone = monitoringEventVisualTone(item);
   const primaryBadgeLevel = item.kind === 'alarm' && !item.isActive ? item.peakLevel : item.currentLevel;
   const content = (
@@ -110,7 +113,7 @@ function EventRow({ item, onOpen }: { item: MonitoringEventStreamItem; onOpen?: 
       {content}
     </button>
   ) : <div className={classes} aria-label={`查看事件：${item.message}`}>{content}</div>;
-}
+}, (prev, next) => prev.item === next.item);
 
 export function MonitoringEventStream({
   items,
@@ -126,18 +129,25 @@ export function MonitoringEventStream({
   const viewportRef = useRef<HTMLDivElement>(null);
   const followRef = useRef<FollowLatestState>({ isFollowing: true, newEventCount: 0, itemCount: items.length });
   const [followState, setFollowState] = useState(followRef.current);
-  const overflowCount = Math.max(0, items.length - MAX_STREAM_ITEMS);
   const cappedItems = useMemo(
-    () => (overflowCount > 0 ? items.slice(overflowCount) : items),
-    [items, overflowCount],
+    () => selectRecentMonitoringEvents(items, MAX_STREAM_ITEMS),
+    [items],
   );
+  const overflowCount = Math.max(0, items.length - cappedItems.length);
   const visibleItems = useMemo(() => filterMonitoringEvents(cappedItems, filter), [filter, cappedItems]);
-  const counts = useMemo(() => ({
+  // Fixed-scope statistics for this well+session window: "进行中/待确认/累计"
+  // use the live incident state; the peak distribution is bucketed by
+  // peakLevel only, so a level change during recovery never reshuffles counts.
+  const alarmItems = useMemo(() => cappedItems.filter((item) => item.kind === 'alarm'), [cappedItems]);
+  const stats = useMemo(() => ({
+    active: alarmItems.filter((item) => item.isActive).length,
+    unacknowledged: alarmItems.filter((item) => item.isActive && item.ackStatus === 'unacknowledged').length,
+    total: alarmItems.length,
+    peak2: alarmItems.filter((item) => item.peakLevel === 2).length,
+    peak3: alarmItems.filter((item) => item.peakLevel === 3).length,
+    peak4: alarmItems.filter((item) => item.peakLevel >= 4).length,
     observation: cappedItems.filter((item) => item.kind === 'observation').length,
-    2: cappedItems.filter((item) => item.kind === 'alarm' && monitoringEventDisplayLevel(item) === 2).length,
-    3: cappedItems.filter((item) => item.kind === 'alarm' && monitoringEventDisplayLevel(item) === 3).length,
-    4: cappedItems.filter((item) => item.kind === 'alarm' && monitoringEventDisplayLevel(item) >= 4).length,
-  }), [cappedItems]);
+  }), [alarmItems, cappedItems]);
   const highestActiveLevel = cappedItems.reduce((highest, item) => item.kind === 'alarm' && item.isActive ? Math.max(highest, item.currentLevel) : highest, 0);
 
   const scrollToLatest = (behavior: ScrollBehavior = 'smooth') => {
@@ -145,12 +155,30 @@ export function MonitoringEventStream({
     if (viewport) viewport.scrollTo({ top: viewport.scrollHeight, behavior });
   };
 
+  // New-event detection by incident identity (not array length): only a new
+  // ACTIVE ALARM scrolls or raises the badge — observation spans appearing or
+  // sliding out of the lane window must never move the list.
+  const knownAlarmIdsRef = useRef<Set<string>>(new Set());
   useEffect(() => {
-    const update = updateFollowLatestForItems(followRef.current, cappedItems.length);
-    followRef.current = update.state;
-    setFollowState(update.state);
-    if (update.shouldScroll) requestAnimationFrame(() => scrollToLatest('auto'));
-  }, [cappedItems.length]);
+    const activeAlarmIds = new Set(
+      cappedItems
+        .filter((item) => item.kind === 'alarm' && item.isActive)
+        .map((item) => item.backendEventId || item.id),
+    );
+    let added = 0;
+    activeAlarmIds.forEach((id) => {
+      if (!knownAlarmIdsRef.current.has(id)) added += 1;
+    });
+    knownAlarmIdsRef.current = activeAlarmIds;
+    if (added === 0) return;
+    if (followRef.current.isFollowing) {
+      requestAnimationFrame(() => scrollToLatest('auto'));
+      return;
+    }
+    const next = { ...followRef.current, newEventCount: followRef.current.newEventCount + added };
+    followRef.current = next;
+    setFollowState(next);
+  }, [cappedItems]);
 
   useEffect(() => {
     if (followRef.current.isFollowing) requestAnimationFrame(() => scrollToLatest('auto'));
@@ -158,9 +186,30 @@ export function MonitoringEventStream({
 
   useEffect(() => {
     followRef.current = { isFollowing: true, newEventCount: 0, itemCount: cappedItems.length };
+    knownAlarmIdsRef.current = new Set();
     setFollowState(followRef.current);
     requestAnimationFrame(() => scrollToLatest('auto'));
   }, [wellKey]);
+
+  // Screen-reader announcements: only new L2+ alarms and escalations, never
+  // per-frame text churn (the scroll container itself must stay silent).
+  const [broadcast, setBroadcast] = useState('');
+  const broadcastLevelsRef = useRef<Map<string, number>>(new Map());
+  useEffect(() => {
+    const activeAlarms = cappedItems.filter((item) => item.kind === 'alarm' && item.isActive);
+    let message = '';
+    activeAlarms.forEach((item) => {
+      const key = item.backendEventId || item.id;
+      const previous = broadcastLevelsRef.current.get(key);
+      if (previous === undefined) {
+        message = message ? `${message};新告警 ${item.message},当前 L${item.currentLevel}` : `新告警:${item.message},当前 L${item.currentLevel}`;
+      } else if (item.currentLevel > previous) {
+        message = message ? `${message};${item.message} 升级至 L${item.currentLevel}` : `${item.message} 升级至 L${item.currentLevel}`;
+      }
+    });
+    broadcastLevelsRef.current = new Map(activeAlarms.map((item) => [item.backendEventId || item.id, item.currentLevel]));
+    if (message) setBroadcast(`${message} · ${new Date().toLocaleTimeString('zh-CN', { hour12: false })}`);
+  }, [cappedItems]);
 
   const handleScroll = () => {
     const viewport = viewportRef.current;
@@ -180,9 +229,14 @@ export function MonitoringEventStream({
     scrollToLatest();
   };
 
-  const countBadge = (level: 2 | 3 | 4, className: string) => (
-    <span className={`rounded border px-1.5 py-0.5 text-[9px] font-semibold ${counts[level] === 0 ? 'border-slate-200 bg-slate-50 text-slate-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-500' : className}`}>L{level} {counts[level]}</span>
-  );
+  const peakBadge = (level: 2 | 3 | 4, className: string) => {
+    const count = level === 2 ? stats.peak2 : level === 3 ? stats.peak3 : stats.peak4;
+    return (
+      <span className={`rounded border px-1.5 py-0.5 text-[9px] font-semibold ${count === 0 ? 'border-slate-200 bg-slate-50 text-slate-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-500' : className}`} aria-label={`峰值 L${level} ${count} 条`}>
+        L{level} {count}
+      </span>
+    );
+  };
 
   return (
     <section className="monitoring-alert-queue ops-panel-soft flex h-full min-h-0 flex-col overflow-hidden" aria-label={`${wellName} 实时事件流`}>
@@ -191,9 +245,9 @@ export function MonitoringEventStream({
           <Bell className={`h-4 w-4 shrink-0 ${highestActiveLevel >= 4 ? 'text-red-600 dark:text-red-400' : highestActiveLevel === 3 ? 'text-orange-600 dark:text-orange-400' : 'text-slate-500'}`} aria-hidden="true" />
           <h2 className="shrink-0 text-xs font-semibold text-slate-900 dark:text-slate-100">实时事件流</h2>
           <span className="min-w-0 flex-1 truncate text-[10px] text-slate-500 dark:text-slate-400">{wellName}</span>
-          {countBadge(2, 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200')}
-          {countBadge(3, 'border-orange-200 bg-orange-50 text-orange-800 dark:border-orange-900 dark:bg-orange-950/30 dark:text-orange-200')}
-          {countBadge(4, 'border-red-200 bg-red-50 text-red-800 dark:border-red-900 dark:bg-red-950/30 dark:text-red-200')}
+          {peakBadge(2, 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200')}
+          {peakBadge(3, 'border-orange-200 bg-orange-50 text-orange-800 dark:border-orange-900 dark:bg-orange-950/30 dark:text-orange-200')}
+          {peakBadge(4, 'border-red-200 bg-red-50 text-red-800 dark:border-red-900 dark:bg-red-950/30 dark:text-red-200')}
         </div>
         <div className="mt-1.5 flex items-center justify-between gap-2">
           <div className="flex rounded-md bg-slate-100 p-0.5 dark:bg-slate-900" role="group" aria-label="事件流筛选">
@@ -202,17 +256,26 @@ export function MonitoringEventStream({
             ))}
           </div>
           <div className="flex min-w-0 items-center gap-1 text-[9px] text-slate-500 dark:text-slate-400">
-            <span>观察 {counts.observation}</span>
+            <span>观察 {stats.observation}</span>
             <span aria-hidden="true">·</span>
             <span className={`truncate font-medium ${highestActiveLevel >= 4 ? 'text-red-700 dark:text-red-300' : highestActiveLevel === 3 ? 'text-orange-700 dark:text-orange-300' : highestActiveLevel === 2 ? 'text-amber-700 dark:text-amber-300' : ''}`}>
               {highestActiveLevel >= 2 ? `当前最高 L${highestActiveLevel}` : '当前无活动告警'}
             </span>
           </div>
         </div>
+        <div className="mt-1 flex items-center justify-between gap-2 text-[9px] text-slate-500 dark:text-slate-400" aria-label="本井本会话事件统计">
+          <span>
+            进行中 <strong className="font-semibold text-slate-800 dark:text-slate-100">{stats.active}</strong>
+            <span aria-hidden="true"> · </span>待确认 <strong className={`font-semibold ${stats.unacknowledged ? 'text-red-600 dark:text-red-300' : 'text-slate-800 dark:text-slate-100'}`}>{stats.unacknowledged}</strong>
+            <span aria-hidden="true"> · </span>累计 {stats.total}
+            <span aria-hidden="true"> · </span>观察 {stats.observation}
+          </span>
+          <span className="shrink-0 opacity-75">峰值口径 · 本井本会话</span>
+        </div>
       </header>
 
       <div className="relative min-h-0 flex-1">
-        <div ref={viewportRef} className="ops-scroll h-full overflow-y-auto" onScroll={handleScroll} aria-live="polite">
+        <div ref={viewportRef} className="ops-scroll h-full overflow-y-auto" onScroll={handleScroll}>
           {visibleItems.length === 0 ? (
             <div className="flex items-center justify-center gap-1.5 px-3 py-5 text-[11px] text-slate-500 dark:text-slate-400">
               {cappedItems.length === 0 ? <><Circle className="h-2 w-2 fill-emerald-500 text-emerald-500" aria-hidden="true" />暂无事件 · 持续监测中</> : '当前筛选无事件'}
@@ -233,6 +296,7 @@ export function MonitoringEventStream({
             <ArrowDown className="h-3 w-3" aria-hidden="true" />{followState.newEventCount} 条新事件
           </button>
         ) : null}
+        <div className="sr-only" role="status" aria-live="polite">{broadcast}</div>
       </div>
     </section>
   );

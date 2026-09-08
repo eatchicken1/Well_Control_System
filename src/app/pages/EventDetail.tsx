@@ -464,6 +464,13 @@ export default function EventDetail() {
     setAckError('');
     try {
       await acknowledgeWarningEvent(event.warningId, ackComment, action);
+      window.dispatchEvent(new CustomEvent('wcs:warning-acknowledged', {
+        detail: {
+          eventId: event.eventId,
+          warningId: event.warningId,
+          acknowledgedAt: new Date().toISOString(),
+        },
+      }));
       setAckComment('');
       await load('refresh');
     } catch (ackFailure) {

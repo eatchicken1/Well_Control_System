@@ -4,10 +4,29 @@ import {
   computeObservedFlowDelta,
   outletDisplayLabel,
   outletDisplayUnit,
+  wellMasterOutletProfile,
   isTrueFlowSemantic,
   isValveOpeningSemantic,
   readNullableNumber,
 } from './telemetryContract.ts';
+
+test('well_master outlet profile keeps each well own unit and semantic', () => {
+  assert.deepEqual(wellMasterOutletProfile({
+    outletSignalType: 'FLOW_PADDLE_OPENING',
+    outletSignalUnit: '%',
+    outletCalibrated: false,
+  }), { outletUnit: '%', outletSemantic: 'ValveOpeningProxy' });
+  assert.deepEqual(wellMasterOutletProfile({
+    outlet_signal_type: 'TRUE_FLOW_RATE',
+    outlet_signal_unit: 'L/s',
+    outlet_calibrated: true,
+  }), { outletUnit: 'L/s', outletSemantic: 'TrueVolumetricFlow' });
+  assert.deepEqual(wellMasterOutletProfile({
+    outletSignalType: 'TRUE_FLOW_RATE',
+    outletSignalUnit: 'L/s',
+    outletCalibrated: false,
+  }), { outletUnit: 'L/s', outletSemantic: 'UnknownProxy' });
+});
 
 test('Qout=null Qin=40 → flowDelta=null', () => {
   assert.equal(computeObservedFlowDelta(40, null, 'TrueVolumetricFlow'), null);

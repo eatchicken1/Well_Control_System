@@ -262,3 +262,29 @@ export function operatorEventPresentation(source: unknown, suppliedLevel?: unkno
     physicalFacts: facts,
   };
 }
+
+const GENERIC_SENSOR_SENTENCE = /立压、出口流量或总池体积测量异常/;
+
+/**
+ * L1 observation rows need a calm, specific label. The generic
+ * "发现…" fallback sentence (and the unspecific sensor sentence) must never
+ * become the visible title of an observation entry.
+ */
+export function operatorObservationPresentation(source: unknown) {
+  const presentation = operatorEventPresentation(source, 1);
+  const titleIsGeneric = !presentation.title
+    || presentation.title.startsWith('发现')
+    || GENERIC_SENSOR_SENTENCE.test(presentation.title)
+    || presentation.title === '当前未发现需提示的参数异常';
+  const parameters = presentation.abnormalParameters
+    .filter((item) => !GENERIC_SENSOR_SENTENCE.test(item));
+  const message = !titleIsGeneric
+    ? stripEmbeddedLevel(presentation.title)
+    : parameters.length > 0
+      ? `观察:${parameters.slice(0, 2).join('、')}`
+      : '参数轻微偏离，持续观察';
+  const description = FABRICATED_DESCRIPTION_PATTERN.test(presentation.description)
+    ? ''
+    : presentation.description;
+  return { message, description, parameters };
+}

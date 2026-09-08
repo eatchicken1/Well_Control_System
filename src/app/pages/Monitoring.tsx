@@ -1,5 +1,5 @@
 import { Clock3, LayoutDashboard, Square } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { MonitoringWellTabs } from '../components/MonitoringWellTabs';
 import { VerticalCurveDeck } from '../components/VerticalCurveDeck';
@@ -85,6 +85,9 @@ export default function Monitoring() {
     buildRealtimeApiUrl,
   } = useWellControl();
   const [eventPanelWidth, setEventPanelWidth] = useState(getInitialEventPanelWidth);
+  // Span anchors keep L1 observation row identity stable while the lane
+  // window slides; they also retain recently closed spans as ended rows.
+  const l1SpanAnchorsRef = useRef(new Map());
   const [thumbnailSections, setThumbnailSections] = useState<WellboreStructureSection[]>([]);
   const [thumbnailRegisteredDepth, setThumbnailRegisteredDepth] = useState(0);
   const activeWellIds = monitoredWellIds.length > 0
@@ -160,7 +163,7 @@ export default function Monitoring() {
     [alerts, selectedWellId],
   );
   const monitoringEvents = useMemo(() => mergeMonitoringEvents(
-    projectL1ObservationWindows(trackFlowData),
+    projectL1ObservationWindows(trackFlowData, l1SpanAnchorsRef.current, selectedWellId),
     projectAlarmEvents(currentWellAlerts),
   ), [currentWellAlerts, trackFlowData]);
   // "Recovering" is about the transport, not the chart window: a connected

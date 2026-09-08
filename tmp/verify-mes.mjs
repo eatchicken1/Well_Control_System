@@ -169,6 +169,15 @@ function operatorEventPresentation(source, suppliedLevel) {
     physicalFacts: facts
   };
 }
+var GENERIC_SENSOR_SENTENCE = /立压、出口流量或总池体积测量异常/;
+function operatorObservationPresentation(source) {
+  const presentation = operatorEventPresentation(source, 1);
+  const titleIsGeneric = !presentation.title || presentation.title.startsWith("\u53D1\u73B0") || GENERIC_SENSOR_SENTENCE.test(presentation.title) || presentation.title === "\u5F53\u524D\u672A\u53D1\u73B0\u9700\u63D0\u793A\u7684\u53C2\u6570\u5F02\u5E38";
+  const parameters = presentation.abnormalParameters.filter((item) => !GENERIC_SENSOR_SENTENCE.test(item));
+  const message = !titleIsGeneric ? stripEmbeddedLevel(presentation.title) : parameters.length > 0 ? `\u89C2\u5BDF:${parameters.slice(0, 2).join("\u3001")}` : "\u53C2\u6570\u8F7B\u5FAE\u504F\u79BB\uFF0C\u6301\u7EED\u89C2\u5BDF";
+  const description = FABRICATED_DESCRIPTION_PATTERN.test(presentation.description) ? "" : presentation.description;
+  return { message, description, parameters };
+}
 
 // src/app/lib/sourceTime.ts
 var SOURCE_TIME_OFFSET_MINUTES = 8 * 60;
@@ -193,6 +202,29 @@ function parseSourceDate(value) {
 }
 function parseSourceDateMs(value) {
   return parseSourceDate(value)?.getTime() ?? null;
+}
+function sourceParts(value) {
+  const millis = value instanceof Date ? value.getTime() : parseSourceDateMs(value);
+  if (millis === null || !Number.isFinite(millis)) return null;
+  const shifted = new Date(millis + SOURCE_TIME_OFFSET_MS);
+  return {
+    year: shifted.getUTCFullYear(),
+    month: shifted.getUTCMonth() + 1,
+    day: shifted.getUTCDate(),
+    hour: shifted.getUTCHours(),
+    minute: shifted.getUTCMinutes(),
+    second: shifted.getUTCSeconds(),
+    millisecond: shifted.getUTCMilliseconds()
+  };
+}
+function pad(value, width = 2) {
+  return String(value).padStart(width, "0");
+}
+function formatSourceDateTime(value) {
+  if (value === void 0 || value === null || value === "") return "";
+  const parts = sourceParts(value);
+  if (!parts) return "";
+  return `${parts.year}-${pad(parts.month)}-${pad(parts.day)} ${pad(parts.hour)}:${pad(parts.minute)}:${pad(parts.second)}`;
 }
 
 // src/app/lib/monitoringEventStream.ts
@@ -242,9 +274,37 @@ function alertLastTimestamp(alert, fallback) {
 function dateTimeLabel(date, time) {
   return date ? `${date} ${time || ""}`.trim() : String(time || "");
 }
-function projectL1ObservationWindows(flowHistory) {
+function readFrameIncident(record) {
+  if (!record || typeof record !== "object") return null;
+  const source = record;
+  const incident = source["Incident"] ?? source["incident"];
+  if (!incident || typeof incident !== "object") return null;
+  const readLevel = (...keys) => {
+    const raw = keys.map((key) => incident[key]).find((value) => value !== void 0 && value !== null);
+    const level2 = Math.round(Number(raw));
+    return Number.isFinite(level2) && level2 >= 0 && level2 <= 4 ? level2 : void 0;
+  };
+  const readTime = (...keys) => {
+    const raw = keys.map((key) => incident[key]).find((value) => value !== void 0 && value !== null && value !== "");
+    return formatSourceDateTime(raw) || void 0;
+  };
+  const state = String(incident["State"] ?? incident["state"] ?? "").trim();
+  return {
+    incidentId: Number(incident["IncidentId"] ?? incident["incidentId"]) || void 0,
+    state: state || void 0,
+    currentLevel: readLevel("CurrentLevel", "currentLevel") ?? 0,
+    highestLevel: readLevel("HighestLevel", "highestLevel") ?? 0,
+    openedAt: readTime("OpenedAt", "openedAt"),
+    firstFormalAlertAt: readTime("FirstFormalAlertAt", "firstFormalAlertAt"),
+    lastEvidenceAt: readTime("LastEvidenceAt", "lastEvidenceAt")
+  };
+}
+var L1_SPAN_RETENTION_MS = 10 * 60 * 1e3;
+function projectL1ObservationWindows(flowHistory, anchors, wellKey) {
   const ordered = flowHistory.map((value, index) => ({ value, index, timestamp: pointTimestamp(value, index) })).sort((a, b) => a.timestamp - b.timestamp || a.index - b.index);
   const projected = [];
+  const touchedAnchors = /* @__PURE__ */ new Set();
+  const frozenTerminalAnchors = /* @__PURE__ */ new Set();
   let current = null;
   const close = (isActive) => {
     if (!current) return;
@@ -252,11 +312,11 @@ function projectL1ObservationWindows(flowHistory) {
       current = null;
       return;
     }
-    const suffix = `${current.eventId || "local"}-${current.startTimestamp}-${projected.length}`;
-    projected.push({
-      id: `observation-${suffix}`,
+    const suffix = `${current.anchorKey}-${current.startTimestamp}`;
+    const item = {
+      id: `observation-${wellKey || "well"}-${suffix}`,
       kind: "observation",
-      level: 1,
+      level: isActive ? 1 : 0,
       currentLevel: isActive ? 1 : 0,
       peakLevel: 1,
       // The first source frame is the canonical start. It is never replaced
@@ -268,12 +328,21 @@ function projectL1ObservationWindows(flowHistory) {
       description: current.description,
       lifecycleStatus: isActive ? "active" : "ended",
       ackStatus: "not-required",
-      duration: durationMs(current.startTimestamp, current.lastTimestamp),
+      // Duration is bucketed so a same-span refresh produces an identical
+      // value for 30 seconds at a time — the row then skips re-rendering.
+      duration: Math.floor(durationMs(current.startTimestamp, current.lastTimestamp) / 3e4) * 3e4,
       sampleCount: current.sampleCount,
       backendEventId: current.eventId,
       isActive,
       sortTimestamp: current.startTimestamp
+    };
+    anchors?.set(current.anchorKey, {
+      firstTime: current.startTime,
+      firstTimestamp: current.startTimestamp,
+      lastTimestamp: current.lastTimestamp,
+      lastItem: item
     });
+    projected.push(item);
     current = null;
   };
   ordered.forEach(({ value, timestamp }, orderedIndex) => {
@@ -282,43 +351,84 @@ function projectL1ObservationWindows(flowHistory) {
     const eventChanged = Boolean(current && current.eventId && eventId && current.eventId !== eventId);
     if (!isL1 || eventChanged) close(false);
     if (!isL1) return;
+    const anchorKey = `${eventId || "local"}`;
+    const existingAnchor = anchors?.get(anchorKey);
+    if (existingAnchor && !existingAnchor.lastItem.isActive) {
+      if (!frozenTerminalAnchors.has(anchorKey)) {
+        projected.push(existingAnchor.lastItem);
+        frozenTerminalAnchors.add(anchorKey);
+      }
+      touchedAnchors.add(anchorKey);
+      return;
+    }
     if (!current) {
-      const presentation = operatorEventPresentation({
+      const anchor = existingAnchor;
+      const continuesSpan = anchor && timestamp - anchor.lastTimestamp <= 15e3;
+      const presentation = operatorObservationPresentation({
         publicLevel: 1,
         eventTitle: value.eventTitle,
         physicalDescription: value.eventDescription,
         abnormalParameters: value.abnormalParameters
-      }, 1);
+      });
       current = {
         eventId,
-        startTime: value.time,
+        anchorKey,
+        startTime: continuesSpan ? anchor.firstTime : value.time,
+        startTimestamp: continuesSpan ? anchor.firstTimestamp : timestamp,
         lastTime: value.time,
-        startTimestamp: timestamp,
         lastTimestamp: timestamp,
         sampleCount: 1,
-        message: presentation.title,
+        message: presentation.message,
         description: presentation.description
       };
+      touchedAnchors.add(anchorKey);
     } else {
-      const presentation = operatorEventPresentation({
+      const presentation = operatorObservationPresentation({
         publicLevel: 1,
         eventTitle: value.eventTitle,
         physicalDescription: value.eventDescription,
         abnormalParameters: value.abnormalParameters
-      }, 1);
+      });
       current.lastTime = value.time;
       current.lastTimestamp = timestamp;
       current.sampleCount += 1;
       current.eventId ||= eventId;
-      current.message = presentation.title || current.message;
-      current.description = presentation.description || current.description;
+      if (presentation.message) current.message = presentation.message;
+      if (presentation.description) current.description = presentation.description;
+      touchedAnchors.add(current.anchorKey);
     }
     if (orderedIndex === ordered.length - 1) close(true);
   });
   close(false);
+  if (anchors) {
+    const present = new Set(projected.map((item) => item.id));
+    const oldest = ordered.length ? ordered[0].timestamp : Number.NaN;
+    [...anchors.entries()].forEach(([key, anchor]) => {
+      if (!touchedAnchors.has(key)) {
+        if (Number.isFinite(oldest) && anchor.lastTimestamp < oldest - L1_SPAN_RETENTION_MS) {
+          anchors.delete(key);
+          return;
+        }
+        const retentionExpired = Date.now() - anchor.lastTimestamp > L1_SPAN_RETENTION_MS;
+        if (!retentionExpired && !present.has(anchor.lastItem.id)) {
+          projected.push({
+            ...anchor.lastItem,
+            lifecycleStatus: "ended",
+            isActive: false,
+            currentLevel: 0,
+            level: 0
+          });
+          present.add(anchor.lastItem.id);
+        }
+      }
+    });
+    projected.sort((a, b) => (a.sortTimestamp || 0) - (b.sortTimestamp || 0));
+  }
   return projected;
 }
+var alarmProjectionCache = null;
 function projectAlarmEvents(alerts) {
+  if (alarmProjectionCache && alarmProjectionCache.source === alerts) return alarmProjectionCache.result;
   const groups = /* @__PURE__ */ new Map();
   alerts.forEach((alert, index) => {
     const currentLevel = safeLevel(alert.currentBackendLevel ?? alert.backendLevel);
@@ -331,7 +441,7 @@ function projectAlarmEvents(alerts) {
     group.push(alert);
     groups.set(backendEventId, group);
   });
-  return [...groups.entries()].map(([backendEventId, group], groupIndex) => {
+  const items = [...groups.entries()].map(([backendEventId, group], groupIndex) => {
     const ordered = group.map((alert, index) => ({ alert, index, last: alertLastTimestamp(alert, index) })).sort((a, b) => a.last - b.last || a.index - b.index);
     const latest = ordered.at(-1).alert;
     const clientPrefix = latest.wellId ? `${latest.wellId}:` : "";
@@ -369,7 +479,7 @@ function projectAlarmEvents(alerts) {
       description: presentation.description,
       lifecycleStatus: normalizedLifecycle,
       ackStatus: ackStatus(latest),
-      duration: durationMs(startTimestamp, lastTimestamp),
+      duration: Math.floor(durationMs(startTimestamp, lastTimestamp) / 3e4) * 3e4,
       sampleCount: Math.max(1, ...group.map((alert) => Number(alert.count) || 1)),
       detailEventId,
       backendEventId,
@@ -379,6 +489,9 @@ function projectAlarmEvents(alerts) {
       sourceAlertId: latest.id
     };
   }).sort((a, b) => (a.sortTimestamp || 0) - (b.sortTimestamp || 0));
+  const result = items;
+  alarmProjectionCache = { source: alerts, result };
+  return result;
 }
 function mergeMonitoringEvents(observations, alarms) {
   const alarmEventIds = new Set(alarms.map((item) => item.backendEventId).filter(Boolean));
@@ -446,6 +559,7 @@ export {
   monitoringEventVisualTone,
   projectAlarmEvents,
   projectL1ObservationWindows,
+  readFrameIncident,
   restoreFollowLatest,
   updateFollowLatestForItems,
   updateFollowLatestForScroll

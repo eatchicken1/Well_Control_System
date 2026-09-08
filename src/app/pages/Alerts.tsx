@@ -77,7 +77,11 @@ function filteredEvents(
     .sort((a, b) => {
       if (a.isAcknowledged !== b.isAcknowledged) return a.isAcknowledged ? 1 : -1;
       if (eventLevel(a) !== eventLevel(b)) return eventLevel(b) - eventLevel(a);
-      return b.updatedAt.localeCompare(a.updatedAt);
+      // updatedAt advances with every live-frame persistence refresh. Using
+      // it as a tie-breaker makes otherwise unchanged rows continuously
+      // reshuffle in front of the operator. Event opening time is immutable;
+      // event id settles equal-time records deterministically.
+      return b.startTime.localeCompare(a.startTime) || a.eventId.localeCompare(b.eventId);
     });
 }
 

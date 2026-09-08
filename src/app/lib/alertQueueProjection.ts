@@ -5,6 +5,15 @@ export interface QueueAlertLike {
   peakBackendLevel?: number;
 }
 
+export interface AcknowledgementQueueAlertLike extends QueueAlertLike {
+  warningId?: number;
+  code?: string;
+  acknowledged?: boolean;
+  ackStatus?: string;
+  acknowledgedAt?: string;
+  acknowledgementCount?: number;
+}
+
 export interface FrameQueueCandidate {
   eventId: string;
   candidateId?: number;
@@ -43,6 +52,37 @@ export function mergeQueueAlertSnapshot<T extends QueueAlertLike>(
     ...localQueueAlerts,
     ...alertsForOtherWells,
   ].slice(0, limit);
+}
+
+/**
+ * Applies a successful detail-page acknowledgement to the already rendered
+ * realtime queue. The review API remains the durable authority; this avoids a
+ * stale SSE frame leaving the operator-facing row marked "未确认" until the
+ * next polling refresh.
+ */
+export function applyAcknowledgementToQueueAlerts<T extends AcknowledgementQueueAlertLike>(
+  alerts: T[],
+  eventId: string,
+  warningId?: number,
+  acknowledgedAt?: string,
+) {
+  const canonicalEventId = String(eventId || '').trim();
+  const numericWarningId = Number(warningId);
+  const hasWarningId = Number.isFinite(numericWarningId) && numericWarningId > 0;
+  if (!canonicalEventId && !hasWarningId) return alerts;
+
+  return alerts.map((alert) => {
+    const matchesEvent = Boolean(canonicalEventId) && String(alert.code || '').trim() === canonicalEventId;
+    const matchesWarning = hasWarningId && Number(alert.warningId) === numericWarningId;
+    if (!matchesEvent && !matchesWarning) return alert;
+    return {
+      ...alert,
+      acknowledged: true,
+      ackStatus: 'acknowledged',
+      acknowledgedAt: acknowledgedAt || alert.acknowledgedAt,
+      acknowledgementCount: Math.max(1, Number(alert.acknowledgementCount) || 0),
+    };
+  });
 }
 
 export function fallbackQueueCandidateFromFrame(candidate: FrameQueueCandidate): FrameQueueCandidate | null {

@@ -635,7 +635,9 @@ function MonitoredWellCard({
 
 function EventOverview({ selectedAlerts }: { selectedAlerts: Alert[] }) {
   const navigate = useNavigate();
-  const visible = selectedAlerts.slice(0, 8);
+  const visible = [...selectedAlerts]
+    .sort((a, b) => `${b.lastDate || b.date} ${b.lastTime || b.time}`.localeCompare(`${a.lastDate || a.date} ${a.lastTime || a.time}`))
+    .slice(0, 8);
   const level4 = selectedAlerts.filter((alert) => safeBackendLevel(alert.backendLevel) >= 4).length;
   const level23 = selectedAlerts.filter((alert) => safeBackendLevel(alert.backendLevel) >= 2 && safeBackendLevel(alert.backendLevel) < 4).length;
 

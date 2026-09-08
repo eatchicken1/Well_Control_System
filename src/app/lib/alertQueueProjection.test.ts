@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  applyAcknowledgementToQueueAlerts,
   fallbackQueueCandidateFromFrame,
   mergeQueueAlertSnapshot,
 } from './alertQueueProjection.ts';
@@ -20,7 +21,10 @@ const frameOnlyL2 = {
 };
 
 test('L2 frame without log_entries is converted into a queue candidate', () => {
-  assert.deepEqual(fallbackQueueCandidateFromFrame(frameOnlyL2), frameOnlyL2);
+  assert.deepEqual(fallbackQueueCandidateFromFrame(frameOnlyL2), {
+    ...frameOnlyL2,
+    advisoryLevel: 2,
+  });
 });
 
 test('an empty warning refresh does not remove the same well\'s local L2 queue event', () => {
@@ -50,4 +54,28 @@ test('raw live lifecycle frames retain the same event through L0 recovery and re
   assert.equal(recovery?.eventId, open?.eventId);
   assert.equal(resolved?.eventId, open?.eventId);
   assert.equal(resolved?.advisoryLevel, 0);
+});
+
+test('detail acknowledgement immediately updates the matching realtime queue event', () => {
+  const alerts = [{
+    wellId: 'rt_000004',
+    backendEventId: 'rt_000004:session-x:candidate-7',
+    code: 'session-x:candidate-7',
+    warningId: 71,
+    backendLevel: 3,
+    acknowledged: false,
+    ackStatus: 'unacknowledged',
+  }];
+
+  const updated = applyAcknowledgementToQueueAlerts(
+    alerts,
+    'session-x:candidate-7',
+    71,
+    '2026-09-09T02:00:00Z',
+  );
+
+  assert.equal(updated[0].acknowledged, true);
+  assert.equal(updated[0].ackStatus, 'acknowledged');
+  assert.equal(updated[0].acknowledgementCount, 1);
+  assert.equal(alerts[0].acknowledged, false);
 });

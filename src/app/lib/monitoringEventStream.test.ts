@@ -8,6 +8,7 @@ import {
   projectAlarmEvents,
   projectL1ObservationWindows,
   restoreFollowLatest,
+  selectRecentMonitoringEvents,
   updateFollowLatestForItems,
   updateFollowLatestForScroll,
   type MonitoringEventStreamItem,
@@ -229,6 +230,61 @@ test('consecutive L1 frames form one span and non-L1 closes it', () => {
   assert.equal(items.length, 1);
   assert.equal(items[0].sampleCount, 2);
   assert.equal(items[0].lifecycleStatus, 'ended');
+});
+
+test('ended L1 span keeps its frame count when the chart window slides', () => {
+  const anchors = new Map();
+  const firstWindow = projectL1ObservationWindows([
+    flow('2026-08-13 10:00:00', 1, 'terminal-observation'),
+    flow('2026-08-13 10:00:30', 1, 'terminal-observation'),
+    flow('2026-08-13 10:01:00', 1, 'terminal-observation'),
+    flow('2026-08-13 10:01:30', 0),
+  ], anchors, 'J001');
+  const slidWindow = projectL1ObservationWindows([
+    flow('2026-08-13 10:00:30', 1, 'terminal-observation'),
+    flow('2026-08-13 10:01:00', 1, 'terminal-observation'),
+    flow('2026-08-13 10:01:30', 0),
+    flow('2026-08-13 10:02:00', 0),
+  ], anchors, 'J001');
+
+  assert.equal(firstWindow[0].lifecycleStatus, 'ended');
+  assert.equal(firstWindow[0].sampleCount, 3);
+  assert.equal(slidWindow[0].lifecycleStatus, 'ended');
+  assert.equal(slidWindow[0].sampleCount, 3);
+});
+
+test('recent sidebar keeps active acknowledged incidents while older ended events are trimmed', () => {
+  const ended = Array.from({ length: 9 }, (_, index): MonitoringEventStreamItem => ({
+    id: `ended-${index}`,
+    kind: 'alarm',
+    level: 0,
+    currentLevel: 0,
+    peakLevel: 2,
+    startTime: `2026-08-13 10:${String(index).padStart(2, '0')}:00`,
+    endTime: `2026-08-13 10:${String(index).padStart(2, '0')}:30`,
+    lastTime: `2026-08-13 10:${String(index).padStart(2, '0')}:30`,
+    message: `ended ${index}`,
+    lifecycleStatus: 'ended',
+    ackStatus: 'acknowledged',
+    duration: 30_000,
+    sampleCount: 2,
+    isActive: false,
+  }));
+  const active = {
+    ...ended[0],
+    id: 'active-acknowledged',
+    message: 'active acknowledged',
+    lifecycleStatus: 'active' as const,
+    currentLevel: 2 as const,
+    level: 2 as const,
+    isActive: true,
+  };
+
+  const visible = selectRecentMonitoringEvents([active, ...ended], 8);
+  assert.equal(visible.length, 8);
+  assert.equal(visible.some((item) => item.id === active.id), true);
+  assert.equal(visible.some((item) => item.id === 'ended-0'), false);
+  assert.equal(visible.some((item) => item.id === 'ended-8'), true);
 });
 
 test('visual tones encode L3 and active L4 independently of peak history', () => {

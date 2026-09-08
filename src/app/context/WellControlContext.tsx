@@ -7,11 +7,12 @@ import { normalizeOperationContextV2, type OperationContextV2Snapshot } from '..
 import { authenticatedFetch, getAccessToken } from '../api/authToken';
 import { saveSelectedWells } from '../api/authApi';
 import { resetRealtimeBaseline } from '../api/realtimeBaselineApi';
-import { fallbackQueueCandidateFromFrame, mergeQueueAlertSnapshot } from '../lib/alertQueueProjection';
+import { applyAcknowledgementToQueueAlerts, fallbackQueueCandidateFromFrame, mergeQueueAlertSnapshot } from '../lib/alertQueueProjection';
 import { readFrameIncident } from '../lib/monitoringEventStream';
 import { markEventExplanationRevision } from '../lib/eventExplanationCache';
 import { operatorEventPresentation } from '../lib/operatorEventPresentation';
 import { withMonitoringModeQuery } from '../lib/realtimeStreamUrl';
+import { wellMasterOutletProfile } from '../lib/telemetryContract';
 import {
   formatSourceDate,
   formatSourceDateTime,
@@ -55,6 +56,8 @@ export interface WellInfo {
   sampleStartTime?: string;
   sampleEndTime?: string;
   lastRealtimeSampleTime?: string;
+  outletUnit?: string;
+  outletSemantic?: string;
 }
 
 export interface MonitoringData {
@@ -1818,6 +1821,8 @@ function makeInitialData(well: WellInfo): MonitoringData {
     pitVolume: null,
     flowIn: null,
     flowOut: null,
+    outletUnit: well.outletUnit || '',
+    outletSemantic: well.outletSemantic || '',
     casingPressure: null,
     drillPipePressure: null,
     spp: null,
@@ -2446,6 +2451,7 @@ function normalizeRealtimeWell(item: unknown): WellInfo | null {
     || row.layer_name
     || '',
   ).trim();
+  const outletProfile = wellMasterOutletProfile(row);
   return {
     wellId: key,
     wellName,
@@ -2471,6 +2477,7 @@ function normalizeRealtimeWell(item: unknown): WellInfo | null {
     sampleStartTime: String(row.sampleStartTime || row.sample_start_time || ''),
     sampleEndTime: String(row.sampleEndTime || row.sample_end_time || ''),
     lastRealtimeSampleTime: String(row.lastRealtimeSampleTime || row.last_realtime_sample_time || ''),
+    ...outletProfile,
   };
 }
 
@@ -3717,6 +3724,26 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  // Detail pages do not own this provider's in-memory queue.  Reflect their
+  // successful acknowledgement immediately, while the persisted review poll
+  // remains the cross-tab/reload source of truth.
+  useEffect(() => {
+    const applyAcknowledgement = (event: Event) => {
+      const detail = (event as CustomEvent<{ eventId?: unknown; warningId?: unknown; acknowledgedAt?: unknown }>).detail;
+      const eventId = String(detail?.eventId || '').trim();
+      const warningId = Number(detail?.warningId);
+      if (!eventId && !Number.isFinite(warningId)) return;
+      setAlerts((previous) => applyAcknowledgementToQueueAlerts(
+        previous,
+        eventId,
+        warningId,
+        String(detail?.acknowledgedAt || '') || undefined,
+      ));
+    };
+    window.addEventListener('wcs:warning-acknowledged', applyAcknowledgement);
+    return () => window.removeEventListener('wcs:warning-acknowledged', applyAcknowledgement);
+  }, []);
+
   const dataSourceState = useMemo<DataSourceState>(() => {
     if (!wellInfo?.wellId) return rawDataSourceState;
     const runtime = selectedWellRuntime;
@@ -3974,9 +4001,22 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
   const hydrateWellView = useCallback((well: WellInfo) => {
     const runtimeSessionCode = wellRuntimeStatesRef.current[well.wellId]?.sessionCode;
     const storedSnapshot = getWellSnapshot(well);
-    const snapshot = runtimeSessionCode && storedSnapshot.sessionCode !== runtimeSessionCode
+    let snapshot = runtimeSessionCode && storedSnapshot.sessionCode !== runtimeSessionCode
       ? createWellMonitoringSnapshot(well, runtimeSessionCode)
       : storedSnapshot;
+    if (
+      snapshot.currentData.outletUnit !== well.outletUnit
+      || snapshot.currentData.outletSemantic !== well.outletSemantic
+    ) {
+      snapshot = {
+        ...snapshot,
+        currentData: {
+          ...snapshot.currentData,
+          outletUnit: well.outletUnit || '',
+          outletSemantic: well.outletSemantic || '',
+        },
+      };
+    }
     if (snapshot !== storedSnapshot) wellSnapshotsRef.current[well.wellId] = snapshot;
     historyIdCounter.current = Math.max(historyIdCounter.current, (snapshot.historyRecords.at(-1)?.id || 0) + 1);
     currentDataRef.current = snapshot.currentData;
@@ -4015,7 +4055,7 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!wellInfo?.wellId) return;
     hydrateWellView(wellInfo);
-  }, [hydrateWellView, wellInfo?.wellId]);
+  }, [hydrateWellView, wellInfo?.wellId, wellInfo?.outletSemantic, wellInfo?.outletUnit]);
 
   const selectedWellView: SelectedWellViewState = (() => {
     const snapshot = wellInfo?.wellId ? wellSnapshotsRef.current[wellInfo.wellId] : undefined;
@@ -4168,8 +4208,14 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
             ...alert,
             warningId: entry.warningId ?? alert.warningId,
             lifecycleStatus: entry.lifecycleStatus || alert.lifecycleStatus,
-            ackStatus: entry.ackStatus || alert.ackStatus,
-            acknowledged: entry.ackStatus ? isAcknowledgedStatus(entry.ackStatus) : alert.acknowledged,
+            // A detail-page acknowledgement is durable and monotonic. A
+            // later SSE frame can carry an older unacknowledged snapshot, but
+            // must never turn the already-confirmed operator row back into
+            // "未确认".
+            ackStatus: alert.acknowledged || isAcknowledgedStatus(entry.ackStatus)
+              ? 'acknowledged'
+              : entry.ackStatus || alert.ackStatus,
+            acknowledged: alert.acknowledged || isAcknowledgedStatus(entry.ackStatus),
             acknowledgedBy: entry.acknowledgedBy || alert.acknowledgedBy,
             acknowledgedAt: entry.acknowledgedAt || alert.acknowledgedAt,
             acknowledgementCount: entry.acknowledgementCount ?? alert.acknowledgementCount,

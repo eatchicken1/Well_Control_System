@@ -1,5 +1,40 @@
 export type OutletSemanticKind = 'TrueVolumetricFlow' | 'TrueReturnFlow' | 'ValveOpeningProxy' | 'UnknownProxy' | string;
 
+export function wellMasterOutletProfile(record: Record<string, unknown>): {
+  outletUnit: string;
+  outletSemantic: OutletSemanticKind;
+} {
+  const value = (...keys: string[]) => {
+    for (const key of keys) {
+      if (record[key] !== undefined && record[key] !== null) return record[key];
+    }
+    return undefined;
+  };
+  const type = String(value('outletSignalType', 'outlet_signal_type', 'OutletSignalType') || '').trim().toUpperCase();
+  const unit = String(value('outletSignalUnit', 'outlet_signal_unit', 'OutletSignalUnit') || '').trim();
+  const calibratedValue = value('outletCalibrated', 'outlet_calibrated', 'OutletCalibrated');
+  const calibrated = calibratedValue === true || calibratedValue === 1 || String(calibratedValue).toLowerCase() === 'true';
+  const normalizedUnit = unit.toLowerCase().replace('³', '3').replace('^', '');
+  const configuredUnit = normalizedUnit === '%'
+    ? '%'
+    : normalizedUnit === 'l/s' || normalizedUnit === 'l/sec'
+      ? 'L/s'
+      : normalizedUnit === 'm3/s'
+        ? 'm3/s'
+        : unit || 'unknown';
+
+  if (type === 'FLOW_PADDLE_OPENING' && normalizedUnit === '%') {
+    return { outletUnit: '%', outletSemantic: 'ValveOpeningProxy' };
+  }
+  if (type === 'TRUE_FLOW_RATE' && calibrated && (normalizedUnit === 'l/s' || normalizedUnit === 'l/sec')) {
+    return { outletUnit: 'L/s', outletSemantic: 'TrueVolumetricFlow' };
+  }
+  if (type === 'TRUE_FLOW_RATE' && calibrated && normalizedUnit === 'm3/s') {
+    return { outletUnit: 'm3/s', outletSemantic: 'TrueVolumetricFlow' };
+  }
+  return { outletUnit: configuredUnit, outletSemantic: 'UnknownProxy' };
+}
+
 export function computeObservedFlowDelta(
   flowIn: number | null,
   flowOut: number | null,
