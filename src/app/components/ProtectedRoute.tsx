@@ -1,6 +1,7 @@
 import { Navigate, Outlet, useLocation } from 'react-router';
 import { ShieldCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { WellControlProvider } from '../context/WellControlContext';
 
 export function ProtectedRoute() {
   const { user, loading } = useAuth();
@@ -18,5 +19,9 @@ export function ProtectedRoute() {
   }
 
   if (!user) return <Navigate to="/login" replace state={{ from: `${location.pathname}${location.search}${location.hash}` }} />;
-  return <Outlet />;
+  return (
+    <WellControlProvider>
+      <Outlet />
+    </WellControlProvider>
+  );
 }

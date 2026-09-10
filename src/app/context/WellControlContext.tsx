@@ -5364,10 +5364,6 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
     const hasBackgroundStream = Boolean(backgroundAdaptersRef.current[wellId]);
     selectedWellIdRef.current = wellId;
     saveWellSelection(STORAGE_SELECTED_WELL, wellId);
-    if (user) {
-      const nextSelectedWells = Array.from(new Set([wellId, ...monitoredWellIds]));
-      if (!sameStringList(nextSelectedWells, monitoredWellIds)) void saveSelectedWells(nextSelectedWells);
-    }
     setSelectedWellId(wellId);
     hydrateWellView(nextWell);
     if (mode === 'historyReplay' && runtime?.startedSampleTime) {
@@ -5487,7 +5483,6 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
     const nextWell = wells.find((well) => well.wellId === wellId);
     if (!nextWell) return;
     const runtime = wellRuntimeStates[wellId];
-    addMonitoredWell(wellId);
     setRealtimeTabWellIds((prev) => {
       const next = prev.includes(wellId) ? prev : [...prev, wellId];
       saveWellListSelection(STORAGE_REALTIME_TABS, next);
@@ -5656,7 +5651,6 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
       window.localStorage.setItem(STORAGE_MANUAL_STOPPED_WELLS, JSON.stringify(currentStopped));
     }
 
-    addMonitoredWell(wellId);
     setRealtimeTabWellIds((prev) => {
       const next = prev.includes(wellId) ? prev : [...prev, wellId];
       saveWellListSelection(STORAGE_REALTIME_TABS, next);
@@ -5936,7 +5930,7 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
       .finally(() => {
         releaseStartRequest();
       });
-  }, [addMonitoredWell, hydrateWellView, manualStoppedWellIds, selectedStartTime, startBackgroundMonitoring, stopBackgroundMonitoring, updateWellRuntime, wells]);
+  }, [hydrateWellView, manualStoppedWellIds, selectedStartTime, startBackgroundMonitoring, stopBackgroundMonitoring, updateWellRuntime, wells]);
 
   useEffect(() => {
     if (!hasAccessToken || !realtimeWellsLoaded) return;

@@ -13,3 +13,5 @@ Build app UI in `src/`. Keep `.openai/hosting.json`, `worker/index.js`, `scripts
 - Primary monitoring MUST retain multi-curve vertical plots in six categories, overlay related signals inside each category; never use one lane per signal.
 - Categories: flow (inlet L/s and outlet proxy % have independent scales), pit volume, pressure, drilling load, rotary, gas.
 - Prioritize curve height and readable values at 1366 x 768. Keep source repo untouched. This is a synthetic-data design prototype.
+- Production page content must use a pure white background. Do not allow the legacy gray-blue application background to show through the precision-white workspace.
+- The operations overview must show only wells explicitly selected for monitoring in the well directory; the well directory is the source of truth for overview inclusion.
