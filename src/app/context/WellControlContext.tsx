@@ -11,7 +11,7 @@ import { applyAcknowledgementToQueueAlerts, fallbackQueueCandidateFromFrame, mer
 import { readFrameIncident } from '../lib/monitoringEventStream';
 import { markEventExplanationRevision } from '../lib/eventExplanationCache';
 import { operatorEventPresentation } from '../lib/operatorEventPresentation';
-import { withMonitoringModeQuery } from '../lib/realtimeStreamUrl';
+import { withMonitoringModeQuery, withMonitoringStreamContract } from '../lib/realtimeStreamUrl';
 import { wellMasterOutletProfile } from '../lib/telemetryContract';
 import {
   formatSourceDate,
@@ -2060,7 +2060,7 @@ function buildRealtimeStreamUrl(endpoint: string, wellId: string, startTime: str
   // Always declare the mode. Realtime must not depend on an API default: an
   // omitted value can otherwise be interpreted as a finite replay by older
   // servers, leaving the live UI at the current database tail.
-  url = withMonitoringModeQuery(url, mode);
+  url = withMonitoringStreamContract(url, mode);
   return url.toString();
 }
 

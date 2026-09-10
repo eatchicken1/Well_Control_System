@@ -1,4 +1,5 @@
 node_modules/
+*.temp
 dist/
 .playwright-cli/
 .playwright-mcp/

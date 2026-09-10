@@ -9,3 +9,14 @@ export function withMonitoringModeQuery(url: URL, mode: RealtimeStreamMode): URL
   next.searchParams.set('monitoringMode', mode === 'historyReplay' ? 'history_replay' : 'realtime');
   return next;
 }
+
+/**
+ * History events shown by the SSE stream must be durable so their canonical
+ * event ids can be opened by the warning-review detail endpoint.
+ */
+export function withMonitoringStreamContract(url: URL, mode: RealtimeStreamMode): URL {
+  const next = withMonitoringModeQuery(url, mode);
+  if (mode === 'historyReplay') next.searchParams.set('persistEvents', 'true');
+  else next.searchParams.delete('persistEvents');
+  return next;
+}

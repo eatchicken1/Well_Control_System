@@ -1,0 +1,142 @@
+[
+  {
+    "key": "01-overview",
+    "title": "多井作业总览",
+    "desc": "四口井各自保留关键趋势，优先暴露需要关注的井。",
+    "route": "overview",
+    "src": "images/01-overview.png"
+  },
+  {
+    "key": "02-monitoring",
+    "title": "实时监测 · 分类泳道",
+    "desc": "六组泳道、同组叠加、独立量程。顶部两条工具栏共 86 px，1366×768 下曲线绘图区高 521 px。",
+    "route": "monitoring",
+    "src": "images/02-monitoring.png"
+  },
+  {
+    "key": "03-alarms",
+    "title": "报警与事件",
+    "desc": "事件队列与趋势预览并排。L1 观察单独筛选，不计入正式报警。",
+    "route": "alarms",
+    "src": "images/03-alarms.png"
+  },
+  {
+    "key": "04-event-detail",
+    "title": "事件详情 · 概览",
+    "desc": "先看事件前后趋势，再看变化幅度、证据演进与人工确认。",
+    "route": "event",
+    "src": "images/04-event-detail.png"
+  },
+  {
+    "key": "04b-event-evidence",
+    "title": "事件详情 · 证据与参数",
+    "desc": "入口流量与出口代理分别使用 L/s 和 %，保留独立轴与口径说明。",
+    "route": "event",
+    "src": "images/04b-event-evidence.png"
+  },
+  {
+    "key": "04c-event-actions",
+    "title": "事件详情 · 处置记录",
+    "desc": "处置时间线、现场备注与误报复核入口。人工知悉与事件结束分开记录。",
+    "route": "event",
+    "src": "images/04c-event-actions.png"
+  },
+  {
+    "key": "05-history",
+    "title": "历史回放",
+    "desc": "沿用主监测六组曲线，增加时间窗口、播放位置与导出入口。",
+    "route": "history",
+    "src": "images/05-history.png"
+  },
+  {
+    "key": "06-baseline",
+    "title": "工况参考基线",
+    "desc": "参考线、通道参考中心、样本状态与质量隔离集中展示。",
+    "route": "baseline",
+    "src": "images/06-baseline.png"
+  },
+  {
+    "key": "07-wells",
+    "title": "井档案",
+    "desc": "搜索井号、区域和层位，集中查看工程资料完整度与实时数据关联。",
+    "route": "wells",
+    "src": "images/07-wells.png"
+  },
+  {
+    "key": "08-engineering",
+    "title": "工程资料 · 井身结构",
+    "desc": "通用井筒结构示意与单井套管、裸眼尺寸表对照。示意不用于比例量测。",
+    "route": "engineering",
+    "src": "images/08-engineering.png"
+  },
+  {
+    "key": "08b-survey",
+    "title": "工程资料 · 测斜",
+    "desc": "按井深同时对照井斜与方位；上下独立量程与右侧测点表保持一致。",
+    "route": "engineering",
+    "src": "images/08b-survey.png"
+  },
+  {
+    "key": "08c-bha",
+    "title": "工程资料 · BHA",
+    "desc": "组件、长度与外径按钻具组合组织。",
+    "route": "engineering",
+    "src": "images/08c-bha.png"
+  },
+  {
+    "key": "08d-association",
+    "title": "工程资料 · 数据关联",
+    "desc": "单井实时表关联及出口数据口径设置。",
+    "route": "engineering",
+    "src": "images/08d-association.png"
+  },
+  {
+    "key": "09-wellbore",
+    "title": "井筒状态",
+    "desc": "工程背景、当前井深、钻头位置、异常趋势和关联事件。",
+    "route": "wellbore",
+    "src": "images/09-wellbore.png"
+  },
+  {
+    "key": "10-display",
+    "title": "监测显示设置",
+    "desc": "以分组为单位选择曲线，每条信号独立设定显示量程；与算法阈值区分。",
+    "route": "display",
+    "src": "images/10-display.png"
+  },
+  {
+    "key": "11-settings",
+    "title": "系统设置 · 数据连接",
+    "desc": "连接地址、连接测试、出口口径与过期提示。",
+    "route": "settings",
+    "src": "images/11-settings.png"
+  },
+  {
+    "key": "11b-sound",
+    "title": "系统设置 · 报警提示",
+    "desc": "L2 视觉提示，L3 / L4 声音提示，音量与试听集中配置。",
+    "route": "settings",
+    "src": "images/11b-sound.png"
+  },
+  {
+    "key": "11c-account",
+    "title": "系统设置 · 账户安全",
+    "desc": "密码修改与退出登录的统一表单样式。",
+    "route": "settings",
+    "src": "images/11c-account.png"
+  },
+  {
+    "key": "12-research",
+    "title": "工况离线标注",
+    "desc": "盲标趋势、时间区间、工况、钻柱运动、置信度与备注；独立于现场报警。",
+    "route": "research",
+    "src": "images/12-research.png"
+  },
+  {
+    "key": "13-login",
+    "title": "工作站登录",
+    "desc": "简洁工作站入口，延续白底、深色文字与钴蓝操作色。",
+    "route": "login",
+    "src": "images/13-login.png"
+  }
+]
