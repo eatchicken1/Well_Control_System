@@ -721,6 +721,7 @@ function EventOverview({ selectedAlerts }: { selectedAlerts: Alert[] }) {
 }
 
 export default function Dashboard() {
+  const navigate = useNavigate();
   const { wells, monitoredWellIds, wellRuntimeStates, alerts, isWellManuallyStopped } = useWellControl();
   const monitoredSet = useMemo(() => new Set(monitoredWellIds), [monitoredWellIds]);
   const monitoredWells = useMemo(
@@ -746,6 +747,13 @@ export default function Dashboard() {
     () => new Set(selectedAlerts.map((alert) => alert.backendEventId || `local-${alert.id}`)).size,
     [selectedAlerts],
   );
+  const pendingAlerts = useMemo(
+    () => selectedAlerts
+      .filter((alert) => !alert.acknowledged && safeBackendLevel(alert.backendLevel) >= 2)
+      .sort((a, b) => safeBackendLevel(b.backendLevel) - safeBackendLevel(a.backendLevel)),
+    [selectedAlerts],
+  );
+  const leadAlert = pendingAlerts[0];
   // Cards must surface the most serious / newest event per well, not whichever
   // row happens to come first.
   const pickCardAlert = (wellId: string) => selectedAlerts
@@ -758,6 +766,24 @@ export default function Dashboard() {
 
   return (
     <div className="ops-page multiwell-dashboard space-y-3">
+      <div className="precision-page-heading">
+        <div>
+          <div className="ops-eyebrow">OPERATIONS OVERVIEW</div>
+          <h1>多井作业总览</h1>
+          <p>{wells.length} 口井已登记 · {pendingAlerts.length} 项预警待确认</p>
+        </div>
+        <button type="button" className="ops-button-secondary" onClick={() => navigate('/well-management')}>管理监测井</button>
+      </div>
+      <div className="precision-overview-ribbon">
+        <span><RadioTower />实时接入 {activeMonitoringCount} / {monitoredWells.length}</span>
+        {leadAlert ? (
+          <>
+            <span className={`dashboard-chip ${levelTone(leadAlert.backendLevel)}`}>{levelLabel(leadAlert.backendLevel)}</span>
+            <b>{leadAlert.wellName || leadAlert.wellId || '当前井'} {operatorEventPresentation(leadAlert).title}</b>
+            <button type="button" onClick={() => navigate(leadAlert.backendEventId ? `/alerts/${encodeURIComponent(leadAlert.backendEventId)}` : '/alerts')}>进入事件 <ArrowRight /></button>
+          </>
+        ) : <span className="precision-ribbon-muted">当前无待确认预警</span>}
+      </div>
       <WellSelector />
 
       <div className="multiwell-dashboard-grid">
