@@ -660,7 +660,7 @@ export default function EventDetail() {
                   </div>
                   <p className="mt-2 text-sm leading-6 text-slate-700 dark:text-slate-200">{descriptionText}</p>
                   {reasonText && <p className="mt-1.5 text-xs leading-5 ops-muted">判定依据:{reasonText}</p>}
-                  <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-300">当前状态:{plainEventState(event.candidateState || event.status)}。</p>
+                  <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-300">当前状态:{plainEventState(event.incidentState || event.candidateState || event.status)}。</p>
                   <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
                     {stats.map((stat) => (
                       <div key={stat.meta.key} className="ops-panel-soft border p-2.5">
@@ -846,7 +846,7 @@ export default function EventDetail() {
                     <div className="ops-inline-tile px-3 py-2"><div className="text-[11px]">事件编号</div><div className="mt-1 break-words text-slate-800 dark:text-slate-100">{event.eventId || '—'}</div></div>
                     <div className="ops-inline-tile px-3 py-2"><div className="text-[11px]">会话编号</div><div className="mt-1 break-words text-slate-800 dark:text-slate-100">{event.sessionCode || '—'}</div></div>
                     <div className="ops-inline-tile px-3 py-2"><div className="text-[11px]">后端帧号</div><div className="mt-1 break-words text-slate-800 dark:text-slate-100">{frame ? String(frame.frameId) : '—'}</div></div>
-                    <div className="ops-inline-tile px-3 py-2"><div className="text-[11px]">原始状态</div><div className="mt-1 break-words text-slate-800 dark:text-slate-100">{frame?.eventState || event.candidateState || event.status || '—'}</div></div>
+                    <div className="ops-inline-tile px-3 py-2"><div className="text-[11px]">原始状态</div><div className="mt-1 break-words text-slate-800 dark:text-slate-100">{frame?.eventState || event.incidentState || event.candidateState || event.status || '—'}</div></div>
                   </div>
                 </details>
               </div>

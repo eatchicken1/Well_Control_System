@@ -1,8 +1,15 @@
-import { authHeaders } from './authToken';
+import { authHeaders, authenticatedFetchWithRefresh } from './authToken';
 
 export interface WarningEventReviewItem {
   eventId: string;
+  /** Canonical backend incident id (WarningEventReviewItemResponse.IncidentId). */
+  incidentId?: number | null;
+  /** Canonical backend SafetyIncidentState (open/hold/recovery/resolved/closedunresolved...). */
+  incidentState?: string;
+  /** Legacy alias kept for older payloads; prefer incidentId. */
   candidateId?: number | null;
+  /** Legacy alias kept for older payloads; prefer incidentState. */
+  candidateState?: string;
   warningId: number;
   warningCode: string;
   sessionId: number;
@@ -15,7 +22,6 @@ export interface WarningEventReviewItem {
   highestLevel: number;
   currentLevel: number;
   status: string;
-  candidateState: string;
   needsManualReview: boolean;
   eventTitle: string;
   physicalDescription: string;
@@ -126,7 +132,9 @@ export interface WarningEventQuery {
 }
 
 async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, {
+  // Shared auth path: an expired access token is refreshed once and retried,
+  // like every other API module, instead of failing the review screen with 401.
+  const response = await authenticatedFetchWithRefresh(url, {
     ...init,
     credentials: 'same-origin',
     headers: {
@@ -176,6 +184,14 @@ export interface WarningEventTrendPoint {
   pitVolume?: number | null;
   standpipePressure?: number | null;
   casingPressure?: number | null;
+  /** 出口钻井液密度 (g/cm³)；密度类事件的主要证据通道。 */
+  outletDensity?: number | null;
+  inletDensity?: number | null;
+  wob?: number | null;
+  hookLoad?: number | null;
+  rotaryRpm?: number | null;
+  torque?: number | null;
+  totalGas?: number | null;
 }
 
 export async function acknowledgeWarningEvent(warningId: number, comment?: string, action: 'acknowledge' | 'false-positive' = 'acknowledge') {

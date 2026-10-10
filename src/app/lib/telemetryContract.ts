@@ -85,7 +85,11 @@ export function outletDisplayUnit(
 export function readNullableNumber(
   record: Record<string, unknown>,
   keys: string[],
+  previous: number | null = null,
 ): number | null {
+  const fallback = previous !== null && Number.isFinite(Number(previous))
+    ? Number(previous)
+    : null;
   for (const key of keys) {
     const value = record[key];
     if (value !== undefined && value !== null && value !== '') {
@@ -107,5 +111,5 @@ export function readNullableNumber(
       if (Number.isFinite(n)) return n;
     }
   }
-  return null;
+  return fallback;
 }

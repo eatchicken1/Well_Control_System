@@ -3,6 +3,9 @@ import react from "@vitejs/plugin-react";
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
+// 交互预览通过该代理直接使用后端真数据；VITE_API_TARGET 可覆盖默认地址。
+const apiTarget = process.env.VITE_API_TARGET || 'http://127.0.0.1:5007';
+
 export default defineConfig({
   build: {
     outDir: "dist/client",
@@ -15,6 +18,12 @@ export default defineConfig({
     allowedHosts: ["terminal.local"],
     warmup: {
       clientFiles: ["./src/main.jsx"],
+    },
+    proxy: {
+      "/api": {
+        target: apiTarget,
+        changeOrigin: true,
+      },
     },
   },
   plugins: [react(), {name:'local-design-export',configureServer(server){

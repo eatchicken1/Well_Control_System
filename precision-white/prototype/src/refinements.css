@@ -1,0 +1,919 @@
+/* Final layout layer: circulation-first overview and consistent working surfaces. */
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+button {
+  transition:
+    background-color 0.14s,
+    border-color 0.14s,
+    color 0.14s;
+}
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+}
+button:disabled {
+  cursor: default;
+}
+button:active:not(:disabled) {
+  filter: brightness(0.96);
+}
+.app > .page {
+  width: 100%;
+  max-width: 1600px;
+  margin: 0 auto;
+  padding: 24px 32px 36px;
+  box-sizing: border-box;
+}
+.app > .page.narrow {
+  max-width: 1080px;
+}
+.page .heading {
+  gap: 16px;
+  align-items: center;
+  margin-bottom: 20px;
+}
+.page h1 {
+  letter-spacing: -0.5px;
+}
+.page .eyebrow {
+  font-size: 10px;
+  letter-spacing: 1.6px;
+}
+.page .toolbar {
+  min-height: 48px;
+  gap: 12px;
+}
+.page .tabs button {
+  min-height: 40px;
+}
+.page table th {
+  font-weight: 500;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.page table td {
+  font-variant-numeric: tabular-nums;
+}
+.page .section {
+  min-width: 0;
+}
+.page .form-row {
+  padding-top: 15px;
+  padding-bottom: 15px;
+}
+.page .back {
+  margin-bottom: 14px;
+}
+.menu {
+  padding: 5px;
+  min-width: 180px;
+  box-shadow: 0 12px 30px #14263d18;
+}
+.menu button {
+  min-height: 38px;
+}
+.playback {
+  flex: 0 0 48px;
+  min-height: 48px;
+  gap: 14px;
+  padding: 0 20px;
+  box-sizing: border-box;
+  background: var(--soft);
+  border-top: 1px solid var(--line);
+}
+.playback input[type="range"] {
+  accent-color: var(--blue);
+  cursor: ew-resize;
+  min-width: 80px;
+}
+.playback select {
+  border: 1px solid var(--line);
+  padding: 5px 7px;
+  font-size: 12px;
+  background: var(--surface);
+}
+.history-start-control{display:flex;align-items:center;gap:8px;white-space:nowrap;min-width:0}
+.history-start-label{display:flex;flex-direction:column;gap:1px;line-height:1.15;min-width:92px}
+.history-start-label .muted{font-size:11px;color:var(--ink);font-weight:600}
+.history-start-label small{font-size:9px;color:var(--muted);font-weight:400}
+.history-start-select,.history-start-input{height:30px;padding:4px 8px!important;border:1px solid var(--line)!important;background:var(--surface)!important;font-size:11px!important}
+.history-start-select{width:132px}
+.history-start-input{width:174px}
+.history-start-clear{width:24px!important;min-width:24px!important;height:24px;padding:0!important;border:0!important;color:var(--muted);background:transparent!important}
+.history-start-clear:hover{color:var(--blue);background:var(--t-bg-f1f5fb,#f1f5fb)!important}
+.playback-status{color:var(--blue);font-size:11px;white-space:nowrap;padding:4px 8px;border-left:1px solid var(--line)}
+/* 左侧泳道：时间单独一行，井深与钻头位置在下一行。 */
+.time-axis>div{flex-direction:column;align-items:flex-start;gap:1px}
+.time-axis>div .time-axis-clock{font-variant-numeric:tabular-nums;white-space:nowrap;font-size:10px;line-height:13px}
+.time-axis>div .time-axis-depth{white-space:nowrap;font-size:9px;line-height:12px}
+.time-axis>div .time-axis-depth em{font-style:normal;color:var(--muted)}
+@media(min-width:1181px){.monitor-grid{grid-template-columns:118px 1.15fr .94fr 1.09fr 1.14fr 1.1fr .88fr 137px}}
+@media(min-width:1600px){.monitor-grid{grid-template-columns:126px 1.15fr .94fr 1.09fr 1.14fr 1.1fr .88fr 155px}}
+.playback button {
+  min-width: 76px;
+  justify-content: center;
+}
+.playback b {
+  font-variant-numeric: tabular-nums;
+  min-width: 60px;
+}
+.alarm-workspace {
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 24px;
+  align-items: start;
+}
+/* Uniform, compact rows: the narrative lives in the preview, never in the list. */
+.event-row {
+  min-height: 74px;
+  padding: 13px 16px;
+  border-left: 3px solid transparent;
+  gap: 18px;
+}
+.event-row-title > b {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.event-row p {
+  white-space: nowrap;
+  overflow: hidden;
+}
+.event-list {
+  max-height: calc(100vh - 306px);
+  overflow-y: auto;
+}
+.event-row.selected {
+  border-left-color: var(--blue);
+  background: var(--soft);
+}
+.event-preview {
+  padding: 24px;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  align-self: start;
+  position: sticky;
+  top: 16px;
+}
+.event-preview h2 {
+  font-size: 21px;
+  line-height: 1.45;
+  margin: 12px 0;
+}
+.event-preview .preview-number {
+  font-size: 28px;
+  line-height: 1.4;
+  margin-top: 20px;
+}
+.event-preview .preview-detail {
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--ink);
+  margin: 10px 0 0;
+}
+.event-preview dl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+}
+.event-preview dd {
+  margin: 0;
+  text-align: right;
+}
+.event-preview > button {
+  width: 100%;
+  justify-content: center;
+  min-height: 36px;
+}
+.event-preview .preview-chart {
+  height: 130px;
+}
+.engineering-unified {
+  grid-template-columns: minmax(600px, 1fr) 310px;
+  gap: 24px;
+}
+.paired-drawings {
+  padding: 0 20px 18px;
+}
+.realistic-casing,
+.realistic-bha {
+  height: 400px;
+  max-width: 460px;
+  margin: auto;
+}
+.realistic-casing > img {
+  left: 72%;
+}
+.casing-label {
+  width: 46%;
+  left: 6px;
+}
+.realistic-bha > img {
+  left: 42px;
+}
+.realistic-bha-label,
+.realistic-bha .bha-start {
+  left: 88px;
+}
+.realistic-bha .bha-start {
+  padding-left: 88px;
+}
+.engineering-schematic-head {
+  padding: 14px 20px;
+}
+.engineering-parameters table {
+  font-variant-numeric: tabular-nums;
+}
+.engineering-parameters th,
+.engineering-parameters td {
+  padding: 11px 6px;
+}
+.hydraulic-overview {
+  --well-col: 160px;
+  --event-col: 262px;
+}
+.hydraulic-toolbar {
+  min-height: 62px;
+  padding: 10px 20px;
+  gap: 12px;
+}
+.overview-heading {
+  gap: 12px;
+}
+.overview-heading h1 {
+  font-size: 20px;
+}
+.hydraulic-search {
+  height: 34px;
+  width: 178px;
+}
+.hydraulic-filters {
+  padding: 3px;
+  background: var(--soft);
+  border-radius: 4px;
+}
+.hydraulic-filters button {
+  min-height: 28px;
+  padding: 4px 9px;
+  border-radius: 3px;
+}
+.hydraulic-filters button.selected {
+  background: var(--surface);
+  box-shadow: 0 1px 3px #14263d12;
+}
+.hydraulic-columns {
+  height: 34px;
+  min-height: 34px;
+  font-size: 11px;
+}
+.hydraulic-columns > div,
+.circuit {
+  grid-template-columns: 0.94fr 1fr 1fr 1.04fr;
+}
+.hydraulic-columns > div > span {
+  padding-left: 12px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.hydraulic-columns small {
+  font-size: 9px;
+  color: var(--muted);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.hydraulic-row {
+  flex: 1 0 128px;
+  min-height: 128px;
+  overflow: visible;
+}
+.hydraulic-row:last-child {
+  border-bottom: 0;
+}
+.hydraulic-well {
+  padding-right: 10px;
+}
+.hydraulic-well-title h2 {
+  font-size: 20px;
+  line-height: 1.45;
+}
+.well-region {
+  margin: 2px 0 6px;
+}
+.hydraulic-well dl {
+  font-variant-numeric: tabular-nums;
+  line-height: 19px;
+}
+.circuit {
+  padding-right: 16px;
+}
+.process-station {
+  gap: 5px;
+  padding: 0 12px 12px;
+  /* Left-aligned inside its track so the column header ("01 循环池") sits
+     directly above the equipment instead of above the track centre. */
+  justify-content: flex-start;
+}
+.pump-asset {
+  width: 72px;
+  height: 52px;
+  object-fit: contain;
+  flex: 0 0 72px;
+  filter: none;
+}
+.tank-icon {
+  width: 32px;
+  height: 46px;
+}
+.well-asset-frame {
+  width: 26px;
+  height: 78px;
+  overflow: visible;
+}
+.well-asset-frame img {
+  object-fit: contain;
+  transform: none;
+}
+.hydro-reading {
+  padding: 2px 4px;
+  line-height: 1.3;
+}
+.hydro-reading > span {
+  font-size: 10px;
+  margin-bottom: 4px;
+}
+.hydro-reading strong {
+  font-size: 21px;
+  letter-spacing: -0.35px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.hydro-reading small {
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 0;
+  margin-left: 3px;
+}
+.hydro-reading.attention strong {
+  background: transparent;
+}
+.level-2 .tank-station .hydro-reading strong {
+  color: var(--amber);
+}
+.pit-delta {
+  font-size: 11px;
+  margin-top: 5px;
+}
+.pit-delta small {
+  font-size: 8px;
+}
+.return-station {
+  padding-top: 9px;
+  align-items: flex-start;
+  justify-content: flex-start;
+}
+.return-readings {
+  gap: 8px;
+  justify-content: center;
+}
+.return-instruments {
+  top: calc(50% - 11px);
+  left: 19%;
+  gap: 25px;
+  padding: 0 4px;
+}
+.return-instruments svg {
+  width: 18px;
+  height: 22px;
+  flex: none;
+}
+.shaker {
+  right: 3%;
+  bottom: 14%;
+  padding: 1px 3px;
+}
+.shaker img {
+  width: 47px;
+  height: 31px;
+  object-fit: contain;
+}
+.shaker span {
+  font-size: 8px;
+}
+.hydraulic-event {
+  margin: 10px 0;
+  padding: 0 0 0 16px;
+  align-content: center;
+  gap: 6px;
+  border-left: 1px solid var(--line);
+}
+.hydraulic-event:before {
+  top: 1px;
+  bottom: auto;
+  height: 34px;
+  width: 3px;
+  border-radius: 2px;
+}
+.event-summary {
+  grid-template-columns: 1fr;
+  gap: 3px;
+}
+.event-level-label {
+  display: none;
+}
+.event-summary strong {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+.event-summary p {
+  font-size: 10px;
+  line-height: 1.4;
+}
+.hydraulic-event .overview-event-action {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: auto;
+  max-width: 95px;
+  font-size: 10px;
+  padding: 4px 7px;
+  min-height: 27px;
+}
+.event-level-2 .event-summary {
+  padding-right: 97px;
+}
+.event-level-2 .event-summary strong {
+  white-space: normal;
+  font-size: 12px;
+}
+.well-entry-actions {
+  gap: 6px;
+}
+.well-entry-actions button {
+  font-size: 11px;
+  padding: 6px 7px;
+  min-height: 30px;
+  grid-template-columns: auto 1fr;
+  gap: 5px;
+  border-radius: 3px;
+}
+.well-entry-actions button svg:last-child {
+  display: none;
+}
+.well-entry-actions button:first-child {
+  color: var(--ink);
+}
+.event-footer {
+  font-size: 10px;
+  border-top: 0;
+  padding-top: 0;
+  gap: 6px;
+}
+.event-footer small {
+  font-size: 9px;
+}
+.event-footer button {
+  font-size: 10px;
+  min-height: 24px;
+  padding: 3px 5px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+}
+.event-footer button:hover {
+  border-color: var(--line);
+  color: var(--ink);
+  background: var(--soft);
+}
+.monitoring-paused .circuit {
+  opacity: 1;
+}
+.monitoring-paused .hydro-reading > span {
+  color: var(--muted);
+}
+.hydraulic-status {
+  border-top: 1px solid var(--line);
+  min-height: 34px;
+}
+.hydraulic-rows {
+  padding-bottom: 2px;
+}
+.hydraulic-scroll {
+  scrollbar-width: thin;
+}
+.tank-station .station-data {
+  width: 111px;
+  flex: none;
+}
+.pump-station > .hydro-reading {
+  width: 78px;
+  flex: none;
+}
+.pressure-station .station-data {
+  width: 87px;
+  flex: none;
+}
+.event-preview .preview-number {
+  font-size: 23px;
+}
+.hydraulic-pagination {
+  gap: 10px;
+}
+@media (min-width: 1600px) {
+  .hydraulic-overview {
+    --well-col: 190px;
+    --event-col: 300px;
+  }
+  .hydraulic-toolbar {
+    min-height: 66px;
+  }
+  .overview-heading h1 {
+    font-size: 22px;
+  }
+  .hydraulic-columns {
+    height: 38px;
+    min-height: 38px;
+    font-size: 12px;
+  }
+  .hydraulic-row {
+    min-height: 158px;
+  }
+  .hydraulic-well-title h2 {
+    font-size: 23px;
+  }
+  .well-region {
+    font-size: 11px;
+  }
+  .hydro-reading strong {
+    font-size: 25px;
+  }
+  .hydro-reading > span,
+  .hydro-reading small {
+    font-size: 12px;
+  }
+  .pump-asset {
+    width: 100px;
+    height: 65px;
+    flex-basis: 100px;
+  }
+  .tank-icon {
+    width: 43px;
+    height: 57px;
+  }
+  .well-asset-frame {
+    width: 33px;
+    height: 94px;
+  }
+  .pit-delta {
+    font-size: 12px;
+  }
+  .pit-delta small {
+    font-size: 10px;
+  }
+  .process-station {
+    gap: 8px;
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+  .return-station {
+    padding-top: 15px;
+  }
+  .return-readings {
+    gap: 16px;
+  }
+  .shaker img {
+    width: 58px;
+    height: 38px;
+  }
+  .shaker span {
+    font-size: 10px;
+  }
+  .event-summary strong {
+    font-size: 16px;
+  }
+  .event-summary p {
+    font-size: 12px;
+  }
+  .event-level-2 .event-summary strong {
+    font-size: 14px;
+  }
+  .hydraulic-event .overview-event-action {
+    font-size: 11px;
+    max-width: 104px;
+  }
+  .event-level-2 .event-summary {
+    padding-right: 108px;
+  }
+  .well-entry-actions button {
+    font-size: 12px;
+    min-height: 34px;
+  }
+  .event-footer,
+  .event-footer button {
+    font-size: 11px;
+  }
+  .event-footer small {
+    font-size: 10px;
+  }
+}
+@media (max-width: 1279px) {
+  .hydraulic-overview {
+    --well-col: 148px;
+    --event-col: 238px;
+  }
+  .pump-asset {
+    width: 58px;
+    flex-basis: 58px;
+  }
+  .process-station {
+    padding-left: 4px;
+    padding-right: 4px;
+    gap: 2px;
+  }
+  .hydro-reading strong {
+    font-size: 18px;
+  }
+  .hydro-reading > span {
+    font-size: 10px;
+  }
+  .hydraulic-event {
+    padding-left: 12px;
+  }
+  .well-entry-actions button {
+    font-size: 10px;
+  }
+  .app > .page {
+    padding: 20px 24px 30px;
+  }
+  .alarm-workspace {
+    grid-template-columns: minmax(0, 1fr) 290px;
+  }
+  .event-row {
+    padding: 16px 10px;
+    gap: 10px;
+  }
+}
+@media (max-width: 1023px) {
+  .hydraulic-row,
+  .hydraulic-columns {
+    min-width: 1000px;
+  }
+  .hydraulic-row {
+    min-height: 155px;
+  }
+  .hydraulic-overview {
+    min-width: 0;
+  }
+  .alarm-workspace {
+    grid-template-columns: 1fr;
+  }
+  .event-preview {
+    position: static;
+  }
+  .playback {
+    gap: 8px;
+  }
+  .playback > span {
+    display: none;
+  }
+}
+@media (max-width: 900px) {
+  .playback{height:auto;min-height:58px;flex-wrap:wrap;padding:8px 12px;gap:7px 10px}
+  .history-start-control{width:100%;order:-2;flex-wrap:wrap}
+  .history-start-select{flex:1;min-width:120px}
+  .history-start-input{flex:1;min-width:150px}
+  .playback-status{border-left:0;padding-left:0}
+}
+@media (prefers-reduced-motion: reduce) {
+  button {
+    transition: none;
+  }
+}
+
+/* 固定浏览器视口，但为超出内容保留轻量、可发现的内部滚动。轨道透明，
+   仅显示低对比细滑块，悬停时稍增强；鼠标滚轮/触控板始终可用。 */
+html,
+body,
+#root,
+.app {
+  overscroll-behavior: none;
+}
+
+.app {
+  min-height: 0;
+}
+
+.app > .page {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(144, 160, 179, 0.34) transparent;
+}
+
+.app > .page::-webkit-scrollbar,
+.hydraulic-scroll::-webkit-scrollbar,
+.event-list::-webkit-scrollbar,
+.param-scroll::-webkit-scrollbar,
+.monitor-grid::-webkit-scrollbar,
+.workstation-access::-webkit-scrollbar {
+  display: block;
+  width: 6px;
+  height: 6px;
+}
+
+.app > .page::-webkit-scrollbar-track,
+.hydraulic-scroll::-webkit-scrollbar-track,
+.event-list::-webkit-scrollbar-track,
+.param-scroll::-webkit-scrollbar-track,
+.monitor-grid::-webkit-scrollbar-track,
+.workstation-access::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.app > .page::-webkit-scrollbar-thumb,
+.hydraulic-scroll::-webkit-scrollbar-thumb,
+.event-list::-webkit-scrollbar-thumb,
+.param-scroll::-webkit-scrollbar-thumb,
+.monitor-grid::-webkit-scrollbar-thumb,
+.workstation-access::-webkit-scrollbar-thumb {
+  background: rgba(144, 160, 179, 0.34);
+  border-radius: 999px;
+}
+
+.app > .page::-webkit-scrollbar-thumb:hover,
+.hydraulic-scroll::-webkit-scrollbar-thumb:hover,
+.event-list::-webkit-scrollbar-thumb:hover,
+.param-scroll::-webkit-scrollbar-thumb:hover,
+.monitor-grid::-webkit-scrollbar-thumb:hover,
+.workstation-access::-webkit-scrollbar-thumb:hover {
+  background: rgba(103, 123, 148, 0.7);
+}
+
+.app > .page:hover {
+  scrollbar-color: rgba(144, 160, 179, 0.52) transparent;
+}
+
+.app > .page:hover::-webkit-scrollbar-thumb,
+.hydraulic-scroll:hover::-webkit-scrollbar-thumb,
+.event-list:hover::-webkit-scrollbar-thumb,
+.param-scroll:hover::-webkit-scrollbar-thumb,
+.monitor-grid:hover::-webkit-scrollbar-thumb,
+.workstation-access:hover::-webkit-scrollbar-thumb {
+  background: rgba(144, 160, 179, 0.52);
+}
+
+.hydraulic-scroll,
+.event-list,
+.param-scroll,
+.monitor-grid,
+.workstation-access {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(144, 160, 179, 0.34) transparent;
+  overscroll-behavior: contain;
+}
+
+/* 总览在小窗口仍由内部区域承担纵向/横向滚动，不能把应用高度撑出视口。 */
+.overview-app {
+  height: 100%;
+  min-height: 0;
+}
+
+.monitor-app {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.monitor-app .monitor-grid {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden auto;
+}
+
+.monitor-app .playback,
+.monitor-app .alarm-strip,
+.monitor-app > footer {
+  position: static;
+  flex-shrink: 0;
+  z-index: 1;
+}
+
+.workstation-access {
+  height: 100%;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+/* Event evidence workspace -------------------------------------------------
+   The persisted event window must fill the column: a fixed 210px strip left a
+   large empty area under a single abnormal channel, which is the curve the
+   operator actually opened the page to read. */
+.evidence-main {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.evidence-main .evidence-title,
+.evidence-main .evidence-status,
+.evidence-main .inline-note,
+.evidence-main .evidence-empty {
+  flex: none;
+}
+
+.evidence-main .evidence-plot {
+  flex: 1 1 0;
+  height: auto;
+  min-height: 170px;
+}
+
+.evidence-status {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 11px;
+  color: var(--t-text-718296, #718296);
+  padding: 0 0 10px;
+}
+
+.evidence-status > span {
+  flex: none;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 1px 9px;
+  font-size: 10px;
+  color: var(--muted);
+  background: var(--t-bg-ffffff, #fff);
+}
+
+.evidence-status.is-error {
+  color: #b3261e;
+}
+
+.evidence-status.is-error > span {
+  border-color: #e3b1ac;
+  color: #b3261e;
+}
+
+.evidence-empty {
+  border: 1px dashed var(--line);
+  background: var(--soft);
+  padding: 20px 22px;
+  margin: 2px 0 0;
+}
+
+.evidence-empty b {
+  display: block;
+  font-size: 13px;
+  margin-bottom: 8px;
+}
+
+.evidence-empty p {
+  margin: 0 0 6px;
+  font-size: 11px;
+  line-height: 1.9;
+  color: var(--t-text-718296, #718296);
+}
+
+.event-empty {
+  margin-top: 10px;
+}
+
+/* Backend prose must wrap inside its own column. With `1fr auto` the value
+   column claimed the full width and crushed the label to one glyph per line. */
+.evidence-side dl,
+.event-preview dl {
+  grid-template-columns: max-content minmax(0, 1fr);
+}
+
+.evidence-side dt,
+.event-preview dt {
+  white-space: nowrap;
+}
+
+.evidence-side dd,
+.event-preview dd {
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+}
+
+@media (max-width: 1023px) {
+  .overview-app {
+    height: 100%;
+    min-height: 0;
+  }
+}

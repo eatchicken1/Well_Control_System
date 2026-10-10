@@ -7,12 +7,14 @@ import { normalizeOperationContextV2, type OperationContextV2Snapshot } from '..
 import { authenticatedFetch, getAccessToken } from '../api/authToken';
 import { saveSelectedWells } from '../api/authApi';
 import { resetRealtimeBaseline } from '../api/realtimeBaselineApi';
-import { applyAcknowledgementToQueueAlerts, fallbackQueueCandidateFromFrame, mergeQueueAlertSnapshot } from '../lib/alertQueueProjection';
+import { acceptsRealtimeWarningScope, applyAcknowledgementToQueueAlerts, fallbackQueueCandidateFromFrame, matchesWarningResponseWell, mergeQueueAlertSnapshot } from '../lib/alertQueueProjection';
 import { readFrameIncident } from '../lib/monitoringEventStream';
 import { markEventExplanationRevision } from '../lib/eventExplanationCache';
 import { operatorEventPresentation } from '../lib/operatorEventPresentation';
+import { wellRemovalBlockReason } from '../lib/monitoringRemovalGuard';
+import { canReattachHistoryReplay } from '../lib/historyReplayLifecycle';
 import { withMonitoringModeQuery, withMonitoringStreamContract } from '../lib/realtimeStreamUrl';
-import { wellMasterOutletProfile } from '../lib/telemetryContract';
+import { readNullableNumber, wellMasterOutletProfile } from '../lib/telemetryContract';
 import {
   formatSourceDate,
   formatSourceDateTime,
@@ -29,6 +31,14 @@ export type CycleState = 0 | 1 | 2 | 3 | 4 | 5;
 export type OperationCycleState = 'Disturbance' | 'StableDrilling' | 'StableCirculation' | 'PumpStopped' | 'PumpRestarting' | 'Monitoring' | 'Unknown';
 export type HypothesisCycleState = 'None' | 'WatchingPostStop' | 'AwaitingRestartShortHold' | 'StaticDriftReview' | 'LongStopGuard' | 'Restarting' | 'ObservingStablePumping' | 'Resolved' | 'Unknown';
 export type MonitoringMode = 'realtime' | 'historyReplay';
+
+/**
+ * Whether the selected well owns a realtime session right now. `paused` means
+ * the session exists but is not streaming, so its last measurements are a
+ * resume view rather than live data. `none` means any stored realtime data is
+ * history and must never be presented as current monitoring.
+ */
+export type RealtimeSessionState = 'live' | 'paused' | 'none';
 export type ReplaySpeed = 1 | 2 | 5 | 10;
 export type DataSourceMode = MonitoringMode;
 export type DataSourceConnectionStatus = 'connecting' | 'connected' | 'reconnecting' | 'catchingUp' | 'unauthorized' | 'paused' | 'disconnected' | 'error';
@@ -226,6 +236,8 @@ export interface Alert {
   eventState: string;
   pumpState: string;
   count?: number;
+  /** Persisted resolution time. Frames use `lastTime` as a moving cursor. */
+  endTime?: string;
 }
 
 export interface BackendDetectionState {
@@ -459,7 +471,7 @@ export interface WellRuntimeState {
   updatedAt: string;
 }
 
-interface WellMonitoringSnapshot {
+export interface WellMonitoringSnapshot {
   sessionCode: string | null;
   currentData: MonitoringData;
   currentSampleTime: string;
@@ -611,6 +623,10 @@ interface WellControlContextType {
   baselineInfo: BaselineInfo;
   wells: WellInfo[];
   wellRuntimeStates: Record<string, WellRuntimeState>;
+  /** History replay owns an independent runtime channel; it never aliases realtime state. */
+  historyRuntimeStates: Record<string, WellRuntimeState>;
+  /** Latest per-well monitoring snapshots (live readings for overview tiles). */
+  wellMonitoringSnapshots: Record<string, WellMonitoringSnapshot>;
   monitoredWellIds: string[];
   realtimeTabWellIds: string[];
   wellInfo: WellInfo;
@@ -626,29 +642,39 @@ interface WellControlContextType {
   shutInActive: boolean;
   shutInStartedAt: string | null;
   selectedWellView: SelectedWellViewState;
+  realtimeWellView: SelectedWellViewState;
+  historyWellView: SelectedWellViewState;
   selectedWellManuallyStopped: boolean;
+  /** Provenance of the selected well's realtime lane: live, resume view, or none. */
+  selectedRealtimeSession: RealtimeSessionState;
   isWellManuallyStopped: (wellId: string) => boolean;
   buildRealtimeApiUrl: (path: string) => string;
   setIsRunning: (v: boolean) => void;
   handleReset: () => void;
   acknowledgeAlert: (id: number) => Promise<void>;
   acknowledgeAll: () => Promise<void>;
-  selectWell: (wellId: string) => void;
-  toggleMonitoredWell: (wellId: string) => void;
+  selectWell: (wellId: string, preferredMode?: MonitoringMode) => void;
+  toggleMonitoredWell: (wellId: string) => boolean;
   addMonitoredWell: (wellId: string) => void;
-  removeMonitoredWell: (wellId: string) => void;
+  removeMonitoredWell: (wellId: string) => boolean;
+  getWellRemovalBlockReason: (wellId: string) => string | null;
   openRealtimeWell: (wellId: string) => void;
   startWellMonitoring: (wellId: string) => void;
   restartWellMonitoring: (wellId: string) => void;
   restartHistoryReplay: (wellId: string) => void;
-  stopWellMonitoring: (wellId: string) => void;
+  stopWellMonitoring: (wellId: string, mode?: MonitoringMode, action?: 'pause' | 'stop') => void;
   pauseWellMonitoring: (wellId: string) => void;
   resumeWellMonitoring: (wellId: string) => void;
   updateWellMonitoringMode: (wellId: string, mode: MonitoringMode) => void;
   updateWellReplayStartTime: (wellId: string, value: string) => void;
   updateWellReplaySpeed: (wellId: string, speed: ReplaySpeed) => void;
+  activateViewMode: (mode: MonitoringMode) => void;
   selectStartFrame: (frame: number) => void;
   updateSelectedStartTime: (value: string) => void;
+  /** 总览行操作：为指定井启动后端实时监测（与当前工作区视图/回放模式无关）。 */
+  startRealtimeMonitoring: (wellId: string) => Promise<{ ok: boolean; message: string }>;
+  /** 总览行操作：停止指定井的后端实时监测会话。 */
+  pauseRealtimeMonitoring: (wellId: string) => void;
   startShutInProcedure: () => void;
   updateThresholds: (t: ThresholdSettings) => void;
   updateMonitoringWindowMinutes: (minutes: MonitoringWindowMinutes) => void;
@@ -923,13 +949,6 @@ function readNumber(record: RealTimeRecord, keys: string[], fallback: number) {
   if (raw === undefined || raw === null || raw === '') return fallback;
   const value = typeof raw === 'number' ? raw : Number(raw);
   return Number.isFinite(value) ? value : fallback;
-}
-
-function readNullableNumber(record: RealTimeRecord, keys: string[]): number | null {
-  const raw = readValue(record as Record<string, unknown>, keys);
-  if (raw === undefined || raw === null || raw === '') return null;
-  const value = typeof raw === 'number' ? raw : Number(raw);
-  return Number.isFinite(value) ? value : null;
 }
 
 function finite(value: unknown, fallback = 0) {
@@ -1313,6 +1332,9 @@ function getInitialWellRuntimeStates() {
   Object.entries(stored).forEach(([key, value]) => {
     const runtime = sanitizeWellRuntimeState(value);
     if (!runtime) return;
+    // Older builds stored replay state in the live slot. Do not migrate that
+    // corruption into the realtime channel; replay starts only by user action.
+    if (runtime.monitoringMode === 'historyReplay') return;
     const snapshot = snapshots[runtime.wellId] || snapshots[key];
     sanitized[runtime.wellId] = {
       ...runtime,
@@ -1877,15 +1899,16 @@ function createWellMonitoringSnapshot(well: WellInfo, sessionCode: string | null
 
 function normalizeRealTimeRecord(record: RealTimeRecord, previous: MonitoringData): MonitoringData {
   const operation = readObject(record, ['operation', 'Operation']);
-  const flowIn = readNullableNumber(record, ['flowIn', 'inletSmooth', 'inletRaw', 'InletSmooth', 'InletRaw', 'inlet_smooth', 'inlet_raw', 'inlet_flow_raw', 'inletFlow', 'inlet_flow', 'pump_flow_in']);
-  const flowOut = readNullableNumber(record, ['flowOut', 'outletSmooth', 'outletRaw', 'OutletSmooth', 'OutletRaw', 'outlet_smooth', 'outlet_raw', 'outlet_flow_raw', 'outletFlow', 'outlet_flow', 'return_flow']);
-  const spp = readNullableNumber(record, ['spp', 'standpipe_pressure_mpa', 'spp_mpa', 'standpipePressureMpa']);
-  const sppPredicted = readNullableNumber(record, ['sppPredicted', 'spp_predicted_mpa', 'spp_model_mpa', 'predicted_spp_mpa']);
-  const pitVolume = readNullableNumber(record, ['pitVolume', 'poolSmooth', 'poolRaw', 'PoolSmooth', 'PoolRaw', 'pool_smooth', 'pool_raw', 'total_pit_volume_m3', 'pit_volume', 'totalPitVolumeM3']);
-  const pitGain = readNullableNumber(record, ['pitGain', 'pitGainM3', 'PitGainM3', 'pool_delta_abs', 'gain_loss_raw', 'pit_gain_m3']);
+  const flowIn = readNullableNumber(record, ['flowIn', 'inletSmooth', 'inletRaw', 'InletSmooth', 'InletRaw', 'inlet_smooth', 'inlet_raw', 'inlet_flow_raw', 'inletFlow', 'inlet_flow', 'pump_flow_in'], previous.flowIn);
+  const flowOut = readNullableNumber(record, ['flowOut', 'outletSmooth', 'outletRaw', 'OutletSmooth', 'OutletRaw', 'outlet_smooth', 'outlet_raw', 'outlet_flow_raw', 'outletFlow', 'outlet_flow', 'return_flow'], previous.flowOut);
+  const spp = readNullableNumber(record, ['spp', 'standpipe_pressure_mpa', 'spp_mpa', 'standpipePressureMpa'], previous.spp);
+  const sppPredicted = readNullableNumber(record, ['sppPredicted', 'spp_predicted_mpa', 'spp_model_mpa', 'predicted_spp_mpa'], previous.sppPredicted);
+  const pitVolume = readNullableNumber(record, ['pitVolume', 'poolSmooth', 'poolRaw', 'PoolSmooth', 'PoolRaw', 'pool_smooth', 'pool_raw', 'total_pit_volume_m3', 'pit_volume', 'totalPitVolumeM3'], previous.pitVolume);
+  const pitGain = readNullableNumber(record, ['pitGain', 'pitGainM3', 'PitGainM3', 'pool_delta_abs', 'gain_loss_raw', 'pit_gain_m3'], previous.pitGain);
   const casingPressure = readNullableNumber(
     record,
     ['casingPressure', 'cp', 'casing_pressure_mpa', 'casingPressureMpa', 'logging_casing_pressure_mpa', 'measured_casing_pressure_mpa'],
+    previous.casingPressure,
   );
   const operationCategory = readString(operation || {}, ['category', 'Category'], previous.operationCategory || '');
   const operationLabel = readString(operation || {}, ['categoryLabel', 'CategoryLabel'], '');
@@ -1908,27 +1931,27 @@ function normalizeRealTimeRecord(record: RealTimeRecord, previous: MonitoringDat
     outletUnit: readString(record, ['outletUnit', 'outlet_unit', 'OutletUnit'], previous.outletUnit || ''),
     outletSemantic: readString(record, ['outletSemantic', 'outlet_semantic', 'OutletSemantic'], previous.outletSemantic || ''),
     casingPressure,
-    drillPipePressure: readNullableNumber(record, ['drillPipePressure', 'standpipe_pressure_mpa', 'spp_mpa']),
+    drillPipePressure: readNullableNumber(record, ['drillPipePressure', 'standpipe_pressure_mpa', 'spp_mpa'], previous.drillPipePressure),
     spp,
     sppPredicted,
-    spm1: readNullableNumber(record, ['spm1', 'Spm1', 'pump_spm_1']),
-    spm2: readNullableNumber(record, ['spm2', 'Spm2', 'pump_spm_2']),
-    spm3: readNullableNumber(record, ['spm3', 'Spm3', 'pump_spm_3']),
-    totalSpm: readNullableNumber(record, ['totalSpm', 'TotalSpm', 'spm', 'pump_spm_total']),
+    spm1: readNullableNumber(record, ['spm1', 'Spm1', 'pump_spm_1'], previous.spm1),
+    spm2: readNullableNumber(record, ['spm2', 'Spm2', 'pump_spm_2'], previous.spm2),
+    spm3: readNullableNumber(record, ['spm3', 'Spm3', 'pump_spm_3'], previous.spm3),
+    totalSpm: readNullableNumber(record, ['totalSpm', 'TotalSpm', 'spm', 'pump_spm_total'], previous.totalSpm),
     totalSpmComplete: readBoolean(
       readValue(record as Record<string, unknown>, ['totalSpmComplete', 'TotalSpmComplete']),
-      false,
+      previous.totalSpmComplete,
     ),
-    mudWeight: readNullableNumber(record, ['mudWeight', 'inlet_density_g_cm3', 'mud_weight']),
-    mudTemp: readNullableNumber(record, ['mudTemp', 'inlet_temperature_c', 'outlet_temperature_c']),
-    rop: readNullableNumber(record, ['rop', 'Rop', 'rop_m_per_min', 'rate_of_penetration']),
-    hookLoad: readNullableNumber(record, ['hookLoad', 'hookLoadKn', 'hook_load_kn']),
-    wob: readNullableNumber(record, ['wob', 'wobKn', 'wob_kn', 'weightOnBit', 'weight_on_bit_kn', 'WOBX']),
-    totalGas: readNullableNumber(record, ['totalGas', 'gas', 'total_gas_pct', 'gas_pct']),
-    torque: readNullableNumber(record, ['torque', 'torque_knm']),
-    wellDepth: readNullableNumber(record, ['wellDepth', 'well_depth', 'well_depth_m', 'holeDepth', 'hole_depth', 'hole_depth_m', 'measuredDepth', 'measured_depth', 'measured_depth_m', 'currentDepth', 'current_depth', 'depth', '井深']),
-    bitDepth: readNullableNumber(record, ['bitDepth', 'bit_depth', 'bit_depth_m', 'bitPosition', 'bit_position', 'bit_position_m', '钻头位置']),
-    rpm: readNullableNumber(record, ['rpm', 'rotaryRpm', 'rotary_rpm', 'rotary_speed_rpm']),
+    mudWeight: readNullableNumber(record, ['mudWeight', 'inlet_density_g_cm3', 'mud_weight'], previous.mudWeight),
+    mudTemp: readNullableNumber(record, ['mudTemp', 'inlet_temperature_c', 'outlet_temperature_c'], previous.mudTemp),
+    rop: readNullableNumber(record, ['rop', 'Rop', 'rop_m_per_min', 'rate_of_penetration'], previous.rop),
+    hookLoad: readNullableNumber(record, ['hookLoad', 'hookLoadKn', 'hook_load_kn'], previous.hookLoad),
+    wob: readNullableNumber(record, ['wob', 'wobKn', 'wob_kn', 'weightOnBit', 'weight_on_bit_kn', 'WOBX'], previous.wob),
+    totalGas: readNullableNumber(record, ['totalGas', 'gas', 'total_gas_pct', 'gas_pct'], previous.totalGas),
+    torque: readNullableNumber(record, ['torque', 'torque_knm'], previous.torque),
+    wellDepth: readNullableNumber(record, ['wellDepth', 'well_depth', 'well_depth_m', 'holeDepth', 'hole_depth', 'hole_depth_m', 'measuredDepth', 'measured_depth', 'measured_depth_m', 'currentDepth', 'current_depth', 'depth', '井深'], previous.wellDepth ?? null),
+    bitDepth: readNullableNumber(record, ['bitDepth', 'bit_depth', 'bit_depth_m', 'bitPosition', 'bit_position', 'bit_position_m', '钻头位置'], previous.bitDepth),
+    rpm: readNullableNumber(record, ['rpm', 'rotaryRpm', 'rotary_rpm', 'rotary_speed_rpm'], previous.rpm),
     confidenceLevel: readNumber(record, ['confidenceLevel', 'formal_eval_level', 'public_level', 'confidence_level'], previous.confidenceLevel),
     pumpState,
     condition,
@@ -2030,7 +2053,6 @@ function buildRealtimeApiUrl(endpoint: string, path: string) {
 }
 
 const HISTORY_REPLAY_MAX_FRAMES = 2_000;
-const MAX_BUFFERED_REPLAY_FRAMES = 600;
 const MAX_TRACKED_BACKEND_EVENTS = 4_096;
 
 const INITIAL_BASELINE_SNAPSHOT: BaselineSnapshot = {
@@ -2103,7 +2125,7 @@ function normalizeEventSpan(value: unknown): EventSpan | null {
   const endValue = readValue(row, ['end_time', 'endTime']);
   return {
     eventId,
-    candidateId: Math.max(0, Math.round(finite(readValue(row, ['candidate_id', 'candidateId']), 0))),
+    candidateId: Math.max(0, Math.round(finite(readValue(row, ['candidate_id', 'candidateId', 'incident_id', 'incidentId']), 0))),
     startTime,
     endTime: endValue ? String(endValue) : null,
     currentLevel: normalizeBackendLevel(readValue(row, ['current_level', 'currentLevel', 'public_level', 'publicLevel'])),
@@ -2122,7 +2144,7 @@ function normalizeLifecycleNode(value: unknown): LifecycleNode | null {
   if (!eventId || !timestamp) return null;
   return {
     eventId,
-    candidateId: Math.max(0, Math.round(finite(readValue(row, ['candidate_id', 'candidateId']), 0))),
+    candidateId: Math.max(0, Math.round(finite(readValue(row, ['candidate_id', 'candidateId', 'incident_id', 'incidentId']), 0))),
     timestamp,
     eventName: String(readValue(row, ['event_name', 'eventName', 'name']) || 'Lifecycle'),
     reason: displayAlarmText(readValue(row, ['reason']) || ''),
@@ -2210,8 +2232,9 @@ function normalizeBackendLogEntries(record: RealTimeRecord): BackendLogEntry[] {
     const publicLevel = normalizeBackendLevel(
       readValue(row, ['public_level', 'publicLevel', 'level', 'formal_eval_level', 'formalEvalLevel']),
     );
-    const timestamp = String(readValue(row, ['timestamp']) ?? record.timestamp ?? record.sampleTime ?? record.sample_time ?? '');
-    const candidateIdValue = Number(readValue(row, ['lifecycle_candidate_id', 'lifecycleCandidateId', 'candidate_id', 'candidateId']));
+    const recordRow = record as Record<string, unknown>;
+    const timestamp = String(readValue(row, ['timestamp']) ?? readValue(recordRow, ['timestamp', 'sample_time', 'sampleTime']) ?? '');
+    const candidateIdValue = Number(readValue(row, ['lifecycle_candidate_id', 'lifecycleCandidateId', 'candidate_id', 'candidateId', 'incident_id', 'incidentId']));
     const candidateId = Number.isFinite(candidateIdValue) && candidateIdValue > 0 ? Math.round(candidateIdValue) : undefined;
     const sessionCode = String(readValue(row, ['session_code', 'sessionCode']) ?? readValue(record as Record<string, unknown>, ['session_code', 'sessionCode']) ?? '').trim() || undefined;
     const rawEventId = String(readValue(row, ['event_id', 'eventId']) ?? '').trim();
@@ -2243,7 +2266,7 @@ function normalizeBackendLogEntries(record: RealTimeRecord): BackendLogEntry[] {
       reason: presentation.description,
       activeSignals: presentation.abnormalParameters,
       eventState,
-      pumpState: String(readValue(row, ['pump_state', 'pumpState']) || record.pump_state || record.pumpState || 'Unknown'),
+      pumpState: String(readValue(row, ['pump_state', 'pumpState']) || readValue(recordRow, ['pump_state', 'pumpState']) || 'Unknown'),
       timestamp,
       startTime: String(readValue(row, ['start_time', 'startTime']) || ''),
       endTime: String(readValue(row, ['end_time', 'endTime']) || ''),
@@ -2264,7 +2287,7 @@ function fallbackQueueLogEntryFromFrame(record: RealTimeRecord): BackendLogEntry
   const publicLevel = normalizeBackendLevel(
     readValue(source, ['public_level', 'publicLevel', 'formal_eval_level', 'formalEvalLevel', 'confidence_level', 'confidenceLevel']),
   );
-  const candidateIdValue = Number(readValue(source, ['lifecycle_candidate_id', 'lifecycleCandidateId', 'candidate_id', 'candidateId']));
+  const candidateIdValue = Number(readValue(source, ['lifecycle_candidate_id', 'lifecycleCandidateId', 'candidate_id', 'candidateId', 'incident_id', 'incidentId']));
   const candidateId = Number.isFinite(candidateIdValue) && candidateIdValue > 0 ? Math.round(candidateIdValue) : undefined;
   const sessionCode = String(readValue(source, ['session_code', 'sessionCode']) || '').trim() || undefined;
   const rawEventId = String(readValue(source, ['event_id', 'eventId']) || '').trim();
@@ -2418,8 +2441,11 @@ function normalizeBackendDetection(record: RealTimeRecord): BackendDetectionStat
 }
 
 function isMonitorableEventRecord(record: RealTimeRecord, data: MonitoringData) {
-  if (record.monitoring_ready === false || record.monitoringReady === false) return false;
-  if (record.baseline_warmup === true || record.baselineWarmup === true) return false;
+  // Frames may arrive camelCase (MVC projections) or PascalCase (SSE publisher
+  // defaults), so both spellings are read through the tolerant lookup.
+  const source = record as Record<string, unknown>;
+  if (readValue(source, ['monitoring_ready', 'monitoringReady']) === false) return false;
+  if (readValue(source, ['baseline_warmup', 'baselineWarmup']) === true) return false;
   return true;
 }
 
@@ -2490,8 +2516,6 @@ class SseDetectionDataSourceAdapter implements DataSourceAdapter {
   private closedByClient = false;
   private completed = false;
   private terminalError = false;
-  private replayQueue: RealTimeRecord[] = [];
-  private replayTimer: number | null = null;
 
   constructor(private endpoint: string, private startTime: string, private rateMs = REALTIME_FRAME_INTERVAL_MS, private sessionCode?: string, initialSampleTime?: string | null, private lastSourceRowNo?: number, private lastEventId?: string, private mode: DataSourceMode = 'realtime') {
     this.lastSampleTime = normalizeSampleTime(initialSampleTime || '') || null;
@@ -2504,11 +2528,6 @@ class SseDetectionDataSourceAdapter implements DataSourceAdapter {
     this.lastSampleTime = normalizeSampleTime(this.lastSampleTime || '') || null;
     this.completed = false;
     this.terminalError = false;
-    this.replayQueue = [];
-    if (this.replayTimer !== null) {
-      window.clearTimeout(this.replayTimer);
-      this.replayTimer = null;
-    }
     const controller = new AbortController();
     this.controller = controller;
     const url = buildRealtimeStreamUrl(this.endpoint, well.wellId, this.startTime || well.discoveryTime || well.startTime || '', this.rateMs, this.sessionCode, this.lastSampleTime, this.lastSourceRowNo, this.lastEventId, this.mode);
@@ -2600,7 +2619,7 @@ class SseDetectionDataSourceAdapter implements DataSourceAdapter {
       const status = String(data.status || '').toLowerCase();
       if (status === 'completed' || status === 'complete') {
         this.completed = true;
-        if (this.replayQueue.length === 0) this.emitReplayCompleted();
+        this.emitReplayCompleted();
       }
       return;
     }
@@ -2642,18 +2661,10 @@ class SseDetectionDataSourceAdapter implements DataSourceAdapter {
       this.emitStatus({ mode: this.mode, adapterName: 'V7 实时检测流', status: 'catchingUp', endpoint: this.endpoint, message: '正在补齐断线期间帧', lastRecordAt: this.lastSampleTime, recordCount: this.recordCount, sessionCode: this.sessionCode });
     }
     if (eventName === 'frame' || eventName === 'frame.updated' || eventName === 'catchup_frame' || eventName === 'message') {
-      if (this.mode === 'historyReplay') {
-        if (this.replayQueue.length >= MAX_BUFFERED_REPLAY_FRAMES) {
-          // The backend still evaluates every frame.  The browser renderer is
-          // allowed to coalesce only when it cannot keep up, otherwise a fast
-          // replay would retain an unbounded client-side queue and freeze the UI.
-          this.replayQueue.splice(0, this.replayQueue.length - MAX_BUFFERED_REPLAY_FRAMES + 1);
-        }
-        this.replayQueue.push(data);
-        this.scheduleReplayDrain(well);
-      } else {
-        this.deliverFrame(data, well);
-      }
+      // The monitoring Session already applies rateMs before emitting SSE
+      // frames. Deliver directly so browser timer throttling cannot pause a
+      // replay merely because the tab lost focus or another page is visible.
+      this.deliverFrame(data, well);
       return;
     }
     if (eventName === 'candidate.transition') return;
@@ -2665,11 +2676,6 @@ class SseDetectionDataSourceAdapter implements DataSourceAdapter {
     this.closedByClient = true;
     this.controller?.abort();
     this.controller = null;
-    if (this.replayTimer !== null) {
-      window.clearTimeout(this.replayTimer);
-      this.replayTimer = null;
-    }
-    this.replayQueue = [];
   }
   onRecord(callback: (record: RealTimeRecord) => void) { this.recordCallback = callback; }
   onStatus(callback: (state: DataSourceState) => void) { this.statusCallback = callback; }
@@ -2680,22 +2686,6 @@ class SseDetectionDataSourceAdapter implements DataSourceAdapter {
 
   getReplayCursor() {
     return { sampleTime: this.lastSampleTime, sourceRowNo: this.lastSourceRowNo };
-  }
-
-  private scheduleReplayDrain(well: WellInfo) {
-    if (this.closedByClient || this.replayTimer !== null) return;
-    const delay = this.recordCount === 0 || this.replayQueue.length > MAX_BUFFERED_REPLAY_FRAMES ? 0 : this.rateMs;
-    this.replayTimer = window.setTimeout(() => {
-      this.replayTimer = null;
-      if (this.closedByClient) return;
-      const next = this.replayQueue.shift();
-      if (next) this.deliverFrame(next, well);
-      if (this.replayQueue.length > 0) {
-        this.scheduleReplayDrain(well);
-      } else if (this.completed) {
-        this.emitReplayCompleted();
-      }
-    }, delay);
   }
 
   private deliverFrame(data: RealTimeRecord, well: WellInfo) {
@@ -3614,10 +3604,20 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
   const [realtimeEndpoint, setRealtimeEndpoint] = useState(getInitialRealtimeEndpoint);
   const [rawDataSourceState, setRawDataSourceState] = useState<DataSourceState>(() => createInitialDataSourceState(getInitialRealtimeEndpoint()));
   const [wellRuntimeStates, setWellRuntimeStates] = useState<Record<string, WellRuntimeState>>(getInitialWellRuntimeStates);
+  // Replays are a separate product flow. Keep their lifecycle independent from
+  // the live-tail runtime even when both refer to the same well.
+  const [historyRuntimeStates, setHistoryRuntimeStates] = useState<Record<string, WellRuntimeState>>({});
+  const [activeViewMode, setActiveViewMode] = useState<MonitoringMode>(() => (
+    typeof window !== 'undefined' && window.location.hash === '#history' ? 'historyReplay' : 'realtime'
+  ));
+  const activeViewModeRef = useRef<MonitoringMode>(activeViewMode);
   const [realtimeWellsLoaded, setRealtimeWellsLoaded] = useState(false);
   const wellSnapshotsRef = useRef<Record<string, WellMonitoringSnapshot>>(getInitialWellSnapshots());
+  const historySnapshotsRef = useRef<Record<string, WellMonitoringSnapshot>>({});
   const wellInfo = wells.find((well) => well.wellId === selectedWellId) || wells[0] || EMPTY_WELL_INFO;
-  const selectedWellRuntime = wellRuntimeStates[wellInfo?.wellId];
+  const selectedWellRuntime = activeViewMode === 'historyReplay'
+    ? historyRuntimeStates[wellInfo?.wellId]
+    : wellRuntimeStates[wellInfo?.wellId];
   const [currentData, setCurrentData] = useState<MonitoringData>(() => createInitialSelectedViewState(selectedWellId).currentData);
   const currentDataRef = useRef<MonitoringData>(currentData);
   const [flowHistory, setFlowHistory] = useState<FlowDataPoint[]>(() => createInitialSelectedViewState(selectedWellId).flowHistory);
@@ -3636,6 +3636,7 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
   const backgroundStreamTokensRef = useRef<Record<string, number>>({});
   const startRequestControllersRef = useRef<Record<string, AbortController>>({});
   const startRequestTokensRef = useRef<Record<string, number>>({});
+  const modeTransitionStopsRef = useRef<Record<string, Promise<void>>>({});
   const autoRestoringWellIdsRef = useRef<Set<string>>(new Set());
   const autoRestoreFailureAtRef = useRef<Record<string, number>>({});
   const timeIndexRequestKeyRef = useRef('');
@@ -3644,8 +3645,10 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
   const snapshotPersistTimerRef = useRef<number | null>(null);
   const snapshotCacheLoadedRef = useRef(false);
   const selectedUiFlushTimerRef = useRef<number | null>(null);
-  const pendingSelectedUiSnapshotRef = useRef<WellMonitoringSnapshot | null>(null);
+  const pendingSelectedUiSnapshotRef = useRef<{ snapshot: WellMonitoringSnapshot; mode: MonitoringMode } | null>(null);
   const wellRuntimeStatesRef = useRef(wellRuntimeStates);
+  const historyRuntimeStatesRef = useRef(historyRuntimeStates);
+  const monitoredWellIdsRef = useRef(monitoredWellIds);
   const backendEventIdsRef = useRef<Set<string>>(new Set());
   const backendEventKeysRef = useRef<Set<string>>(new Set());
   const backendEventOrderRef = useRef<Array<[string, string]>>([]);
@@ -3748,9 +3751,11 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
     if (!wellInfo?.wellId) return rawDataSourceState;
     const runtime = selectedWellRuntime;
     const mode = runtime?.monitoringMode || rawDataSourceState.mode || 'realtime';
-    const snapshot = wellSnapshotsRef.current[wellInfo.wellId];
+    const snapshot = activeViewMode === 'historyReplay'
+      ? historySnapshotsRef.current[wellInfo.wellId]
+      : wellSnapshotsRef.current[wellInfo.wellId];
     const isManuallyStopped = manualStoppedWellIds.includes(wellInfo.wellId);
-    const hasActiveStream = Boolean(backgroundAdaptersRef.current[wellInfo.wellId] || (selectedWellIdRef.current === wellInfo.wellId && adapterRef.current));
+    const hasActiveStream = Boolean(backgroundAdaptersRef.current[`${wellInfo.wellId}:${mode}`] || (selectedWellIdRef.current === wellInfo.wellId && adapterRef.current));
     const visibleRecordCount = Math.max(flowHistory.length, historyRecords.length);
     const visibleLastRecordAt = currentSampleTime || flowHistory.at(-1)?.time || historyRecords.at(-1)?.time || null;
     const lastRecordAt = runtime?.lastRecordAt || visibleLastRecordAt || snapshot?.lastRecordAt || snapshot?.currentSampleTime || rawDataSourceState.lastRecordAt || null;
@@ -3852,11 +3857,23 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
     }
 
     return rawDataSourceState;
-  }, [currentSampleTime, flowHistory, historyRecords, manualStoppedWellIds, rawDataSourceState, realtimeEndpoint, selectedWellRuntime, wellInfo?.wellId]);
+  }, [activeViewMode, currentSampleTime, flowHistory, historyRecords, manualStoppedWellIds, rawDataSourceState, realtimeEndpoint, selectedWellRuntime, wellInfo?.wellId]);
 
   useEffect(() => {
     wellRuntimeStatesRef.current = wellRuntimeStates;
   }, [wellRuntimeStates]);
+
+  useEffect(() => {
+    monitoredWellIdsRef.current = monitoredWellIds;
+  }, [monitoredWellIds]);
+
+  useEffect(() => {
+    historyRuntimeStatesRef.current = historyRuntimeStates;
+  }, [historyRuntimeStates]);
+
+  useEffect(() => {
+    activeViewModeRef.current = activeViewMode;
+  }, [activeViewMode]);
 
   useEffect(() => {
     acknowledgedEventsRef.current = acknowledgedEvents;
@@ -3971,16 +3988,26 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
     Array.from(new Set([...runningWellIdsFromUser, ...locallyRunningWellIds, ...snapshotRecoverableWellIds]))
   ), [locallyRunningWellIds, runningWellIdsFromUser, snapshotRecoverableWellIds]);
 
-  const getWellSnapshot = useCallback((well: WellInfo) => {
-    const existing = wellSnapshotsRef.current[well.wellId];
+  const snapshotsForMode = useCallback((mode: MonitoringMode) => (
+    mode === 'historyReplay' ? historySnapshotsRef.current : wellSnapshotsRef.current
+  ), []);
+
+  const runtimeForMode = useCallback((wellId: string, mode: MonitoringMode) => (
+    mode === 'historyReplay' ? historyRuntimeStatesRef.current[wellId] : wellRuntimeStatesRef.current[wellId]
+  ), []);
+
+  const getWellSnapshot = useCallback((well: WellInfo, mode: MonitoringMode = 'realtime') => {
+    const snapshots = snapshotsForMode(mode);
+    const existing = snapshots[well.wellId];
     if (existing) return existing;
     const created = createWellMonitoringSnapshot(well);
-    wellSnapshotsRef.current[well.wellId] = created;
+    snapshots[well.wellId] = created;
     return created;
-  }, []);
+  }, [snapshotsForMode]);
 
   const getResumeSampleTime = useCallback((well: WellInfo, runtime?: WellRuntimeState) => {
-    const snapshot = getWellSnapshot(well);
+    const mode = runtime?.monitoringMode || 'realtime';
+    const snapshot = getWellSnapshot(well, mode);
     if (runtime?.monitoringMode === 'realtime') {
       const pausedCursor = runtime.pausedSampleTime || runtime.lastRecordAt || snapshot.lastRecordAt || snapshot.currentSampleTime || '';
       // Resume at the exact source-civil cursor; source_row_no is carried by
@@ -3991,16 +4018,18 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
     return runtime?.lastRecordAt || snapshot.lastRecordAt || snapshot.currentSampleTime || runtime?.startedSampleTime || snapshot.startedSampleTime || well.discoveryTime || well.startTime || '';
   }, [getWellSnapshot]);
 
-  const setWellSnapshot = useCallback((wellId: string, patch: Partial<WellMonitoringSnapshot>) => {
+  const setWellSnapshot = useCallback((wellId: string, patch: Partial<WellMonitoringSnapshot>, mode: MonitoringMode = 'realtime') => {
     const nextWell = wells.find((well) => well.wellId === wellId) || wellInfo;
-    const previous = wellSnapshotsRef.current[wellId] || createWellMonitoringSnapshot(nextWell);
-    wellSnapshotsRef.current[wellId] = { ...previous, ...patch };
-    schedulePersistWellSnapshots();
-  }, [schedulePersistWellSnapshots, wellInfo, wells]);
+    const snapshots = snapshotsForMode(mode);
+    const previous = snapshots[wellId] || createWellMonitoringSnapshot(nextWell);
+    snapshots[wellId] = { ...previous, ...patch };
+    if (mode === 'realtime') schedulePersistWellSnapshots();
+  }, [schedulePersistWellSnapshots, snapshotsForMode, wellInfo, wells]);
 
-  const hydrateWellView = useCallback((well: WellInfo) => {
-    const runtimeSessionCode = wellRuntimeStatesRef.current[well.wellId]?.sessionCode;
-    const storedSnapshot = getWellSnapshot(well);
+  const hydrateWellView = useCallback((well: WellInfo, mode: MonitoringMode = 'realtime') => {
+    const runtimeSessionCode = runtimeForMode(well.wellId, mode)?.sessionCode;
+    const snapshots = snapshotsForMode(mode);
+    const storedSnapshot = getWellSnapshot(well, mode);
     let snapshot = runtimeSessionCode && storedSnapshot.sessionCode !== runtimeSessionCode
       ? createWellMonitoringSnapshot(well, runtimeSessionCode)
       : storedSnapshot;
@@ -4017,19 +4046,38 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
         },
       };
     }
-    if (snapshot !== storedSnapshot) wellSnapshotsRef.current[well.wellId] = snapshot;
+    if (snapshot !== storedSnapshot) snapshots[well.wellId] = snapshot;
     historyIdCounter.current = Math.max(historyIdCounter.current, (snapshot.historyRecords.at(-1)?.id || 0) + 1);
-    currentDataRef.current = snapshot.currentData;
-    setCurrentData(snapshot.currentData);
-    setCurrentSampleTime(snapshot.currentSampleTime);
-    setFlowHistory(snapshot.flowHistory);
-    setPressureHistory(snapshot.pressureHistory);
-    setBackendDetection(snapshot.backendDetection);
-    setHistoryRecords(snapshot.historyRecords);
-    setCycleInfo(snapshot.cycleInfo);
-    setShutInActive(snapshot.shutInActive);
-    setShutInStartedAt(snapshot.shutInStartedAt);
-  }, [getWellSnapshot]);
+    // Hydrating a well that owns no realtime session must start from an empty
+    // live lane. The stored snapshot stays in the ref so an explicit resume can
+    // still use its cursor, but its measurements are history — not current
+    // monitoring — and must not be painted as if they were live.
+    const realtimeRuntime = mode === 'realtime' ? runtimeForMode(well.wellId, 'realtime') : undefined;
+    const ownsRealtimeSession = mode !== 'realtime'
+      || Boolean(realtimeRuntime?.sessionCode || realtimeRuntime?.pausedSampleTime || realtimeRuntime?.isRunning);
+    const view = ownsRealtimeSession ? snapshot : {
+      ...snapshot,
+      currentSampleTime: '',
+      lastRecordAt: null,
+      flowHistory: [],
+      pressureHistory: [],
+      historyRecords: [],
+      backendDetection: INITIAL_BACKEND_DETECTION,
+      cycleInfo: getCycleInfo(0),
+      shutInActive: false,
+      shutInStartedAt: null,
+    };
+    currentDataRef.current = view.currentData;
+    setCurrentData(view.currentData);
+    setCurrentSampleTime(view.currentSampleTime);
+    setFlowHistory(view.flowHistory);
+    setPressureHistory(view.pressureHistory);
+    setBackendDetection(view.backendDetection);
+    setHistoryRecords(view.historyRecords);
+    setCycleInfo(view.cycleInfo);
+    setShutInActive(view.shutInActive);
+    setShutInStartedAt(view.shutInStartedAt);
+  }, [getWellSnapshot, runtimeForMode, snapshotsForMode]);
 
   useEffect(() => {
     if (snapshotCacheLoadedRef.current) return;
@@ -4054,14 +4102,33 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!wellInfo?.wellId) return;
-    hydrateWellView(wellInfo);
-  }, [hydrateWellView, wellInfo?.wellId, wellInfo?.outletSemantic, wellInfo?.outletUnit]);
+    hydrateWellView(wellInfo, activeViewMode);
+  }, [activeViewMode, hydrateWellView, wellInfo?.wellId, wellInfo?.outletSemantic, wellInfo?.outletUnit]);
+
+  // True while the selected well owns a realtime session (running, or paused by
+  // the operator). The live lane may only present stored realtime data while
+  // that session exists; otherwise the snapshot is history.
+  const selectedRealtimeSessionOwned = Boolean(
+    wellRuntimeStates[wellInfo?.wellId]?.sessionCode
+    || wellRuntimeStates[wellInfo?.wellId]?.pausedSampleTime
+    || wellRuntimeStates[wellInfo?.wellId]?.isRunning,
+  );
+  const selectedRealtimeSession: RealtimeSessionState = wellRuntimeStates[wellInfo?.wellId]?.isRunning
+    ? 'live'
+    : selectedRealtimeSessionOwned
+      ? 'paused'
+      : 'none';
 
   const selectedWellView: SelectedWellViewState = (() => {
-    const snapshot = wellInfo?.wellId ? wellSnapshotsRef.current[wellInfo.wellId] : undefined;
+    const snapshot = wellInfo?.wellId ? snapshotsForMode(activeViewMode)[wellInfo.wellId] : undefined;
     const snapshotMatchesSession = !selectedWellRuntime?.sessionCode
       || snapshot?.sessionCode === selectedWellRuntime.sessionCode;
-    const usableSnapshot = snapshotMatchesSession ? snapshot : undefined;
+    // A stored snapshot is the *resume* view of a session this browser still
+    // owns. With no realtime session it is history, and painting it into the
+    // live lane made the monitoring page show old measurements as if they were
+    // current — most visibly right after a history replay.
+    const snapshotIsResumable = activeViewMode !== 'realtime' || selectedRealtimeSessionOwned;
+    const usableSnapshot = snapshotMatchesSession && snapshotIsResumable ? snapshot : undefined;
     const visibleHasSeries = flowHistory.length > 0 || pressureHistory.length > 0 || historyRecords.length > 0;
     const visibleHasProgress = visibleHasSeries || Boolean(currentSampleTime);
     const snapshotHasProgress = hasSnapshotResumeProgress(usableSnapshot);
@@ -4082,6 +4149,27 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
       fromSnapshotFallback,
     };
   })();
+  const snapshotToView = (snapshot?: WellMonitoringSnapshot): SelectedWellViewState => ({
+    currentData: snapshot?.currentData || makeInitialData(wellInfo),
+    currentSampleTime: snapshot?.currentSampleTime || snapshot?.lastRecordAt || '',
+    flowHistory: snapshot?.flowHistory || [],
+    pressureHistory: snapshot?.pressureHistory || [],
+    backendDetection: snapshot?.backendDetection || INITIAL_BACKEND_DETECTION,
+    historyRecords: snapshot?.historyRecords || [],
+    cycleInfo: snapshot?.cycleInfo || getCycleInfo(0),
+    shutInActive: snapshot?.shutInActive || false,
+    shutInStartedAt: snapshot?.shutInStartedAt || null,
+    latestWellDepth: snapshot?.latestWellDepth,
+    latestBitDepth: snapshot?.latestBitDepth,
+    latestFormation: snapshot?.latestFormation,
+    fromSnapshotFallback: true,
+  });
+  const realtimeWellView = activeViewMode === 'realtime'
+    ? selectedWellView
+    : snapshotToView(wellSnapshotsRef.current[wellInfo?.wellId]);
+  const historyWellView = activeViewMode === 'historyReplay'
+    ? selectedWellView
+    : snapshotToView(historySnapshotsRef.current[wellInfo?.wellId]);
   const selectedWellManuallyStopped = selectedWellId ? suppressedAutoRestoreWellIds.has(selectedWellId) : false;
   const isWellManuallyStopped = useCallback((wellId: string) => suppressedAutoRestoreWellIds.has(wellId), [suppressedAutoRestoreWellIds]);
 
@@ -4124,38 +4212,54 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
   }, [backendDetection, historyRecords]);
 
   const updateWellRuntime = useCallback((wellId: string, patch: Partial<WellRuntimeState>) => {
-    setWellRuntimeStates((prev) => {
-      const now = new Date().toISOString();
-      const defaults: WellRuntimeState = {
-        wellId,
-        monitoringMode: 'realtime',
-        status: 'paused',
-        isRunning: false,
-        recordCount: 0,
-        lastRecordAt: null,
-        backendLevel: 0,
-        latestWellDepth: undefined,
-        latestBitDepth: undefined,
-        latestFormation: undefined,
-        monitoringStartedAt: null,
-        startedSampleTime: null,
-        selectedReplayStartTime: null,
-        replaySpeed: 1,
-        pausedSampleTime: null,
-        message: '待启动',
+    const now = new Date().toISOString();
+    const defaults: WellRuntimeState = {
+      wellId,
+      monitoringMode: 'realtime',
+      status: 'paused',
+      isRunning: false,
+      recordCount: 0,
+      lastRecordAt: null,
+      backendLevel: 0,
+      latestWellDepth: undefined,
+      latestBitDepth: undefined,
+      latestFormation: undefined,
+      monitoringStartedAt: null,
+      startedSampleTime: null,
+      selectedReplayStartTime: null,
+      replaySpeed: 1,
+      pausedSampleTime: null,
+      message: '待启动',
+      updatedAt: now,
+    };
+    // Keep the imperative ref in lockstep with the queued React update. This
+    // matters when a mode switch is immediately followed by startWellMonitoring
+    // in the same click handler: the start request must not read the old mode.
+    const targetMode = patch.monitoringMode === 'historyReplay' ? 'historyReplay' : 'realtime';
+    const targetRef = targetMode === 'historyReplay' ? historyRuntimeStatesRef : wellRuntimeStatesRef;
+    const current = targetRef.current[wellId];
+    const next = {
+      ...defaults,
+      ...current,
+      ...patch,
+      updatedAt: now,
+      shouldAutoRestore: patch.shouldAutoRestore ?? current?.shouldAutoRestore,
+    };
+    targetRef.current = {
+      ...targetRef.current,
+      [wellId]: next,
+    };
+    const setTargetStates = targetMode === 'historyReplay' ? setHistoryRuntimeStates : setWellRuntimeStates;
+    setTargetStates((prev) => ({
+      ...prev,
+      [wellId]: {
+        ...defaults,
+        ...prev[wellId],
+        ...patch,
         updatedAt: now,
-      };
-      return {
-        ...prev,
-        [wellId]: {
-          ...defaults,
-          ...prev[wellId],
-          ...patch,
-          updatedAt: now,
-          shouldAutoRestore: patch.shouldAutoRestore ?? prev[wellId]?.shouldAutoRestore,
-        },
-      };
-    });
+        shouldAutoRestore: patch.shouldAutoRestore ?? prev[wellId]?.shouldAutoRestore,
+      },
+    }));
   }, []);
 
   const clearWellAlertState = useCallback((wellId: string) => {
@@ -4180,7 +4284,32 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  const appendAlertsFromRecord = useCallback((well: WellInfo, record: RealTimeRecord, data: MonitoringData) => {
+  const appendAlertsFromRecord = useCallback((
+    well: WellInfo,
+    record: RealTimeRecord,
+    data: MonitoringData,
+    mode: MonitoringMode = 'realtime',
+    streamSessionCode?: string,
+  ) => {
+    // Alert state is a selected-well, live-only projection. Background
+    // adapters still collect snapshots for other monitored wells, but their
+    // frames must never leak into the current event list (and replay frames
+    // must never become new realtime incidents).
+    if (
+      mode !== 'realtime'
+      || activeViewModeRef.current !== 'realtime'
+      || selectedWellIdRef.current !== well.wellId
+      || !monitoredWellIdsRef.current.includes(well.wellId)
+    ) return;
+    const scopedRuntime = wellRuntimeStatesRef.current[well.wellId];
+    if (
+      !scopedRuntime
+      || scopedRuntime.monitoringMode !== 'realtime'
+      || scopedRuntime.shouldAutoRestore === false
+      || scopedRuntime.isBackendRunning === false
+      || !isRuntimeStreamActive(scopedRuntime)
+      || (streamSessionCode && scopedRuntime.sessionCode && scopedRuntime.sessionCode !== streamSessionCode)
+    ) return;
     const backendLogs = queueLogEntriesFromRecord(record);
     if (backendLogs.length === 0) return;
     // The SSE frame carries the authoritative Incident block. Frame timestamps
@@ -4297,24 +4426,26 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  const scheduleSelectedUiSnapshot = useCallback((snapshot: WellMonitoringSnapshot) => {
-    pendingSelectedUiSnapshotRef.current = snapshot;
+  const scheduleSelectedUiSnapshot = useCallback((snapshot: WellMonitoringSnapshot, mode: MonitoringMode) => {
+    if (activeViewModeRef.current !== mode) return;
+    pendingSelectedUiSnapshotRef.current = { snapshot, mode };
     if (selectedUiFlushTimerRef.current !== null) return;
     selectedUiFlushTimerRef.current = window.setTimeout(() => {
       selectedUiFlushTimerRef.current = null;
       const pending = pendingSelectedUiSnapshotRef.current;
       pendingSelectedUiSnapshotRef.current = null;
-      if (!pending) return;
-      currentDataRef.current = pending.currentData;
-      setCurrentData(pending.currentData);
-      setCurrentSampleTime(pending.currentSampleTime);
-      setFlowHistory([...pending.flowHistory]);
-      setPressureHistory([...pending.pressureHistory]);
-      setBackendDetection(pending.backendDetection);
-      setHistoryRecords([...pending.historyRecords]);
-      setCycleInfo(pending.cycleInfo);
-      setShutInActive(pending.shutInActive);
-      setShutInStartedAt(pending.shutInStartedAt);
+      if (!pending || activeViewModeRef.current !== pending.mode) return;
+      const snapshot = pending.snapshot;
+      currentDataRef.current = snapshot.currentData;
+      setCurrentData(snapshot.currentData);
+      setCurrentSampleTime(snapshot.currentSampleTime);
+      setFlowHistory([...snapshot.flowHistory]);
+      setPressureHistory([...snapshot.pressureHistory]);
+      setBackendDetection(snapshot.backendDetection);
+      setHistoryRecords([...snapshot.historyRecords]);
+      setCycleInfo(snapshot.cycleInfo);
+      setShutInActive(snapshot.shutInActive);
+      setShutInStartedAt(snapshot.shutInStartedAt);
     }, 250);
   }, []);
 
@@ -4328,15 +4459,17 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
     pressureHistoryItems: PressureDataPoint[],
     historyItems: HistoryRecord[],
     shutInState?: { active: boolean; startedAt: string | null },
+    mode: MonitoringMode = 'realtime',
   ) => {
-    const runtimeBeforeSync = wellRuntimeStatesRef.current[well.wellId];
-    const storedSnapshot = wellSnapshotsRef.current[well.wellId] || createWellMonitoringSnapshot(well);
+    const snapshots = snapshotsForMode(mode);
+    const runtimeBeforeSync = runtimeForMode(well.wellId, mode);
+    const storedSnapshot = snapshots[well.wellId] || createWellMonitoringSnapshot(well);
     const previous = runtimeBeforeSync?.sessionCode
       && storedSnapshot.sessionCode !== runtimeBeforeSync.sessionCode
       ? createWellMonitoringSnapshot(well, runtimeBeforeSync.sessionCode)
       : storedSnapshot;
-    const runtimeStartedSampleTime = wellRuntimeStatesRef.current[well.wellId]?.startedSampleTime;
-    wellSnapshotsRef.current[well.wellId] = {
+    const runtimeStartedSampleTime = runtimeBeforeSync?.startedSampleTime;
+    snapshots[well.wellId] = {
       ...previous,
       sessionCode: runtimeBeforeSync?.sessionCode || previous.sessionCode || null,
       currentData: nextData,
@@ -4360,9 +4493,9 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
       latestBitDepth: nextData.bitDepth,
       latestFormation: nextData.formation,
     };
-    schedulePersistWellSnapshots();
-    if (well.wellId === selectedWellIdRef.current) scheduleSelectedUiSnapshot(wellSnapshotsRef.current[well.wellId]);
-  }, [schedulePersistWellSnapshots, scheduleSelectedUiSnapshot]);
+    if (mode === 'realtime') schedulePersistWellSnapshots();
+    if (well.wellId === selectedWellIdRef.current) scheduleSelectedUiSnapshot(snapshots[well.wellId], mode);
+  }, [runtimeForMode, schedulePersistWellSnapshots, scheduleSelectedUiSnapshot, snapshotsForMode]);
 
   const resetSelectedWellView = useCallback((well: WellInfo, startTime = '') => {
     const nextInitial = makeInitialData(well);
@@ -4388,41 +4521,50 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
     setRawDataSourceState(createInitialDataSourceState(realtimeEndpoint, startTime));
   }, [clearWellAlertState, realtimeEndpoint]);
 
-  const resetWellSnapshot = useCallback((well: WellInfo, sessionCode: string | null = null) => {
+  const resetWellSnapshot = useCallback((well: WellInfo, sessionCode: string | null = null, mode: MonitoringMode = 'realtime') => {
     const snapshot = createWellMonitoringSnapshot(well, sessionCode);
-    wellSnapshotsRef.current[well.wellId] = snapshot;
-    void writeWellSnapshotsToIndexedDb({ [well.wellId]: serializeWellMonitoringSnapshot(snapshot) });
-    schedulePersistWellSnapshots();
-  }, [schedulePersistWellSnapshots]);
+    snapshotsForMode(mode)[well.wellId] = snapshot;
+    if (mode === 'realtime') schedulePersistWellSnapshots();
+  }, [schedulePersistWellSnapshots, snapshotsForMode]);
 
-  const stopBackgroundMonitoring = useCallback((wellId: string) => {
+  const stopBackgroundMonitoring = useCallback((wellId: string, mode?: MonitoringMode) => {
     flushAllPersistence();
-    backgroundStreamTokensRef.current[wellId] = (backgroundStreamTokensRef.current[wellId] || 0) + 1;
-    const adapter = backgroundAdaptersRef.current[wellId];
-    if (!adapter) return;
-    adapter.disconnect();
-    delete backgroundAdaptersRef.current[wellId];
+    const modes: MonitoringMode[] = mode ? [mode] : ['realtime', 'historyReplay'];
+    modes.forEach((targetMode) => {
+      const key = `${wellId}:${targetMode}`;
+      backgroundStreamTokensRef.current[key] = (backgroundStreamTokensRef.current[key] || 0) + 1;
+      const adapter = backgroundAdaptersRef.current[key];
+      if (!adapter) return;
+      adapter.disconnect();
+      delete backgroundAdaptersRef.current[key];
+    });
   }, [flushAllPersistence]);
 
   const startBackgroundMonitoring = useCallback((well: WellInfo, startTime: string, preserveSnapshot = false, mode: MonitoringMode = 'realtime', sessionCode?: string, lastSampleTime?: string | null, lastSourceRowNo?: number) => {
-    if (well.wellId === selectedWellIdRef.current) {
+    const streamKey = `${well.wellId}:${mode}`;
+    if (well.wellId === selectedWellIdRef.current && activeViewModeRef.current === mode) {
       adapterRef.current?.disconnect();
       adapterRef.current = null;
     }
-    stopBackgroundMonitoring(well.wellId);
-    const priorRuntime = wellRuntimeStatesRef.current[well.wellId];
+    stopBackgroundMonitoring(well.wellId, mode);
+    const priorRuntime = runtimeForMode(well.wellId, mode);
     const effectiveSessionCode = sessionCode || priorRuntime?.sessionCode || '';
-    const existingSnapshot = getWellSnapshot(well);
+    const existingSnapshot = getWellSnapshot(well, mode);
     const canPreserveSnapshot = preserveSnapshot
       && Boolean(effectiveSessionCode)
       && existingSnapshot.sessionCode === effectiveSessionCode;
     if (!canPreserveSnapshot) {
-      resetWellSnapshot(well, effectiveSessionCode || null);
-      clearWellAlertState(well.wellId);
-      void deleteEventProjectionFromIndexedDb(well.wellId);
-      if (well.wellId === selectedWellIdRef.current) resetSelectedWellView(well, startTime);
+      resetWellSnapshot(well, effectiveSessionCode || null, mode);
+      // Replay owns an independent snapshot/projection. Starting or
+      // restarting it must not clear the live warning queue or its cached
+      // projection for the same well.
+      if (mode === 'realtime') {
+        clearWellAlertState(well.wellId);
+        void deleteEventProjectionFromIndexedDb(well.wellId);
+      }
+      if (well.wellId === selectedWellIdRef.current && activeViewModeRef.current === mode) resetSelectedWellView(well, startTime);
     }
-    const initialSnapshot = canPreserveSnapshot ? existingSnapshot : getWellSnapshot(well);
+    const initialSnapshot = canPreserveSnapshot ? existingSnapshot : getWellSnapshot(well, mode);
     let lastData = initialSnapshot.currentData;
     let flowItems = dedupeMonitoringPoints(sortMonitoringPoints([...initialSnapshot.flowHistory]));
     let pressureItems = dedupeMonitoringPoints(sortMonitoringPoints([...initialSnapshot.pressureHistory]));
@@ -4435,7 +4577,7 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
       startedAt: initialSnapshot.shutInStartedAt,
     };
     let recordCount = Math.max(0, initialSnapshot.historyRecords.length);
-    const streamToken = (backgroundStreamTokensRef.current[well.wellId] || 0) + 1;
+    const streamToken = (backgroundStreamTokensRef.current[streamKey] || 0) + 1;
     const isNewBackendSession = Boolean(effectiveSessionCode && effectiveSessionCode !== priorRuntime?.sessionCode);
     const streamCursor = isNewBackendSession
       ? (canPreserveSnapshot ? lastSourceRowNo : undefined)
@@ -4461,13 +4603,13 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
       backendRuntimeStatus: 'Running',
       isBackendRunning: true,
     });
-    backgroundStreamTokensRef.current[well.wellId] = streamToken;
-    const isActiveStream = () => backgroundStreamTokensRef.current[well.wellId] === streamToken && backgroundAdaptersRef.current[well.wellId] === adapter;
-    backgroundAdaptersRef.current[well.wellId] = adapter;
+    backgroundStreamTokensRef.current[streamKey] = streamToken;
+    const isActiveStream = () => backgroundStreamTokensRef.current[streamKey] === streamToken && backgroundAdaptersRef.current[streamKey] === adapter;
+    backgroundAdaptersRef.current[streamKey] = adapter;
     adapter.onStatus((state) => {
       if (!isActiveStream()) return;
-      const previousRuntime = wellRuntimeStatesRef.current[well.wellId];
-      const snapshotCount = wellSnapshotsRef.current[well.wellId]?.historyRecords.length ?? 0;
+      const previousRuntime = runtimeForMode(well.wellId, mode);
+      const snapshotCount = snapshotsForMode(mode)[well.wellId]?.historyRecords.length ?? 0;
       const nextRecordCount = Math.max(previousRuntime?.recordCount ?? 0, snapshotCount, state.recordCount || 0);
       const streamActive = state.status === 'connected' || state.status === 'connecting' || state.status === 'reconnecting' || state.status === 'catchingUp';
       const hasBackendSession = Boolean(effectiveSessionCode || previousRuntime?.sessionCode || priorRuntime?.sessionCode);
@@ -4586,7 +4728,7 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
         connectionStatus: 'connected',
         isBackendRunning: true,
         isSubscriberConnected: true,
-        lastSeenSourceRowNo: finite(readValue(record as Record<string, unknown>, ['source_row_no', 'sourceRowNo']), wellRuntimeStatesRef.current[well.wellId]?.lastSeenSourceRowNo ?? NaN),
+        lastSeenSourceRowNo: finite(readValue(record as Record<string, unknown>, ['source_row_no', 'sourceRowNo']), runtimeForMode(well.wellId, mode)?.lastSeenSourceRowNo ?? NaN),
         lastSeenSampleTime: sampleTime || null,
         backendLevel: nextDetection.advisoryLevel,
         latestWellDepth: lastData.wellDepth,
@@ -4596,11 +4738,11 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
         lastRecordAt: sampleTime || `${recordTime.dateStr} ${recordTime.timeStr}`,
         message: `检测流推送中 · ${well.wellName} · ${recordCount} 帧`,
       });
-      syncWellSnapshotFromSample(well, lastData, sampleTime, backendState, cycleState, flowItems, pressureItems, historyItems, shutInState);
-      appendAlertsFromRecord(well, record, lastData);
+      syncWellSnapshotFromSample(well, lastData, sampleTime, backendState, cycleState, flowItems, pressureItems, historyItems, shutInState, mode);
+      if (activeViewModeRef.current === mode) appendAlertsFromRecord(well, record, lastData, mode, effectiveSessionCode);
     });
     adapter.connect(well, lastData);
-  }, [appendAlertsFromRecord, clearWellAlertState, getWellSnapshot, realtimeEndpoint, resetSelectedWellView, resetWellSnapshot, stopBackgroundMonitoring, syncWellSnapshotFromSample, updateWellRuntime]);
+  }, [appendAlertsFromRecord, clearWellAlertState, getWellSnapshot, realtimeEndpoint, resetSelectedWellView, resetWellSnapshot, runtimeForMode, snapshotsForMode, stopBackgroundMonitoring, syncWellSnapshotFromSample, updateWellRuntime]);
 
   useEffect(() => () => {
     Object.values(backgroundAdaptersRef.current).forEach((adapter) => adapter.disconnect());
@@ -4841,12 +4983,37 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
     if (!hasAccessToken) return undefined;
     const controller = new AbortController();
     const currentWellId = wellInfo?.wellId || '';
-    const requestSessionCode = selectedWellRuntime?.sessionCode || '';
+    const liveRuntime = runtimeForMode(currentWellId, 'realtime');
+    const liveSessionCode = liveRuntime?.sessionCode || '';
+    const isLiveMonitoring = acceptsRealtimeWarningScope({
+      activeViewMode,
+      currentWellId,
+      monitoredWellIds,
+      monitoringMode: liveRuntime?.monitoringMode,
+      sessionCode: liveSessionCode,
+      runtimeActive: isRuntimeStreamActive(liveRuntime),
+      backendRunning: liveRuntime?.isBackendRunning,
+    });
+    if (!isLiveMonitoring) {
+      // No realtime session means the backend is not currently monitoring this
+      // well.  Drop stale rows instead of merging them with a global/old
+      // projection, which made stopped wells keep showing active incidents.
+      // Keep the live queue intact while the operator is viewing history;
+      // switching pages must not erase events that belong to the realtime
+      // session and will be shown again when returning to monitoring.
+      if (activeViewMode === 'realtime') {
+        setAlerts((previous) => previous.filter((alert) => alert.wellId !== currentWellId));
+      }
+      return undefined;
+    }
     const requestStartToken = startRequestTokensRef.current[currentWellId] || 0;
     let inFlight = false;
     const loadWarnings = async () => {
-      const runtimeNow = wellRuntimeStatesRef.current[currentWellId];
-      if (!requestSessionCode && runtimeNow?.status === 'connecting') return;
+      const runtimeNow = runtimeForMode(currentWellId, 'realtime');
+      if (!runtimeNow || runtimeNow.monitoringMode !== 'realtime' || !runtimeNow.sessionCode || !isRuntimeStreamActive(runtimeNow)) {
+        setAlerts((previous) => previous.filter((alert) => alert.wellId !== currentWellId));
+        return;
+      }
       // One in-flight request per scope: a new sample must not stack a second
       // identical query on top of a pending one.
       if (inFlight) return;
@@ -4854,7 +5021,7 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
       try {
         const url = new URL('/api/warnings/events', window.location.origin);
         if (wellInfo?.wellId) url.searchParams.set('wellId', wellInfo.wellId);
-        if (selectedWellRuntime?.sessionCode) url.searchParams.set('sessionCode', selectedWellRuntime.sessionCode);
+        url.searchParams.set('sessionCode', liveSessionCode);
         const response = await authenticatedFetch(url.toString(), { cache: 'no-store', signal: controller.signal });
         if (!response.ok) return;
         const payload = await response.json();
@@ -4862,6 +5029,28 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
         const next = rows.flatMap((value, index) => {
           if (!value || typeof value !== 'object') return [];
           const row = value as Record<string, unknown>;
+          // The query is scoped by well/session, but older backend versions
+          // occasionally returned rows from the global review table anyway.
+          // Never relabel such a row as the selected well: that makes a
+          // different well's event appear to belong to the operator's well.
+          const responseWellKey = String(readValue(row, ['well_key', 'wellKey', 'well_code', 'wellCode']) || '').trim();
+          const responseWellName = String(readValue(row, ['well_name', 'wellName']) || '').trim();
+          const responseSessionCode = String(readValue(row, ['session_code', 'sessionCode']) || '').trim();
+          const expectedWellName = String(wellInfo?.wellName || '').trim();
+          if ((responseWellKey || responseWellName) && !matchesWarningResponseWell(
+            { wellKey: responseWellKey, wellName: responseWellName, wellId: readValue(row, ['well_id', 'wellId']) },
+            { wellId: currentWellId, wellName: expectedWellName },
+          )) return [];
+          if (!responseSessionCode || !acceptsRealtimeWarningScope({
+            activeViewMode: 'realtime',
+            currentWellId,
+            monitoredWellIds: monitoredWellIdsRef.current,
+            monitoringMode: runtimeNow.monitoringMode,
+            sessionCode: liveSessionCode,
+            responseSessionCode,
+            runtimeActive: isRuntimeStreamActive(runtimeNow),
+            backendRunning: runtimeNow.isBackendRunning,
+          })) return [];
           const warningId = Number(readValue(row, ['warning_id', 'warningId', 'id']));
           const eventId = String(readValue(row, ['event_id', 'eventId']) || warningId || '').trim();
           if (!eventId || !Number.isFinite(warningId)) return [];
@@ -4870,7 +5059,7 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
           // (for example rt_000004).  Keep the client-side key consistent so the queue does not
           // filter out a warning that the API just returned.
           const realtimeWellId = currentWellId;
-          const sessionCode = String(readValue(row, ['session_code', 'sessionCode']) || requestSessionCode || '').trim();
+          const sessionCode = responseSessionCode;
           const startTimeValue = readValue(row, ['start_time', 'startTime', 'timestamp']) as string | number | undefined;
           const endTimeValue = readValue(row, ['end_time', 'endTime']) as string | number | undefined;
           const eventTime = formatRecordTime(startTimeValue);
@@ -4883,9 +5072,13 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
           const endTime = formatRecordTime(endTimeValue || latestKnownSample || startTimeValue);
           const level = normalizeBackendLevel(readValue(row, ['current_level', 'currentLevel', 'public_level', 'publicLevel', 'level']));
           const highestLevel = normalizeBackendLevel(readValue(row, ['highest_level', 'highestLevel', 'peak_level', 'peakLevel']) ?? level);
-          // Current advisory level drives the list presentation; peak is
-          // retained separately as historical context.
-          const displayLevel = level;
+          const incidentState = String(readValue(row, ['event_state', 'eventState', 'incident_state', 'incidentState', 'lifecycle_status', 'lifecycleStatus']) || '').trim().toLowerCase();
+          // Recovery/Hold incidents remain active until an explicit terminal
+          // lifecycle.  Their current engine level may be L0 while the
+          // incident still carries a meaningful L2+ peak and must remain
+          // visible in the operator event stream.
+          const liveRecovery = ['open', 'hold', 'recovery', 'recovering', 'watch'].includes(incidentState);
+          const displayLevel = level >= 2 ? level : (liveRecovery && highestLevel >= 2 ? highestLevel : level);
           const presentation = operatorEventPresentation(row, displayLevel);
           const ackStatus = String(readValue(row, ['ack_status', 'ackStatus']) || 'unacknowledged');
           const eventKey = eventId;
@@ -4914,9 +5107,11 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
             formalEvalLevel: normalizeBackendLevel(readValue(row, ['formal_eval_level', 'formalEvalLevel']) ?? level),
             peakFormalEvalLevel: normalizeBackendLevel(readValue(row, ['peak_formal_eval_level', 'peakFormalEvalLevel']) ?? level),
             activeSignals: presentation.abnormalParameters,
-            eventState: String(readValue(row, ['event_state', 'eventState', 'lifecycle_status', 'lifecycleStatus']) || 'tracking'),
+            // The review API exposes the incident lifecycle as `incidentState`;
+            // `eventState`/`lifecycleStatus` remain for frame-derived payloads.
+            eventState: incidentState || 'tracking',
             pumpState: String(readValue(row, ['pump_state', 'pumpState']) || 'Unknown'),
-            lifecycleStatus: String(readValue(row, ['lifecycle_status', 'lifecycleStatus']) || ''),
+            lifecycleStatus: String(readValue(row, ['lifecycle_status', 'lifecycleStatus', 'incident_state', 'incidentState']) || ''),
             ackStatus,
             acknowledgedBy: String(readValue(row, ['acknowledged_by', 'acknowledgedBy']) || '') || undefined,
             acknowledgedAt: String(readValue(row, ['acknowledged_at', 'acknowledgedAt']) || '') || undefined,
@@ -4924,9 +5119,13 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
             count: Math.max(1, Math.round(finite(readValue(row, ['sample_count', 'sampleCount']), 1))),
           } as Alert];
         });
-        const currentRuntime = wellRuntimeStatesRef.current[currentWellId];
+        const currentRuntime = runtimeForMode(currentWellId, 'realtime');
         const isSameSession = selectedWellIdRef.current === currentWellId
-          && (currentRuntime?.sessionCode || '') === requestSessionCode
+          && activeViewModeRef.current === 'realtime'
+          && monitoredWellIdsRef.current.includes(currentWellId)
+          && currentRuntime?.monitoringMode === 'realtime'
+          && (currentRuntime?.sessionCode || '') === liveSessionCode
+          && isRuntimeStreamActive(currentRuntime)
           && (startRequestTokensRef.current[currentWellId] || 0) === requestStartToken;
         if (!controller.signal.aborted && isSameSession) {
           setAlerts((previous) => mergeQueueAlertSnapshot(previous, next, currentWellId));
@@ -4940,7 +5139,7 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
     void loadWarnings();
     const timer = window.setInterval(() => void loadWarnings(), 15000);
     return () => { controller.abort(); window.clearInterval(timer); };
-  }, [hasAccessToken, wellInfo?.wellId, wellInfo?.wellName, selectedWellRuntime?.sessionCode]);
+  }, [activeViewMode, hasAccessToken, monitoredWellIds, runtimeForMode, selectedWellRuntime?.sessionCode, wellInfo?.wellId, wellInfo?.wellName]);
   useEffect(() => {
     const selectedWellId = wellInfo?.wellId;
     const sessionCode = selectedWellRuntime?.sessionCode || '';
@@ -4964,7 +5163,7 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
       return () => controller.abort();
     }
     const applyCachedProjection = (projection: CachedEventProjection, message: string, status: EventProjectionState['status']) => {
-      const currentRuntime = wellRuntimeStatesRef.current[selectedWellId];
+      const currentRuntime = runtimeForMode(selectedWellId, activeViewMode);
       if (
         controller.signal.aborted
         || selectedWellIdRef.current !== selectedWellId
@@ -5004,7 +5203,7 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
         }
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const payload = await response.json() as Record<string, unknown>;
-        const currentRuntime = wellRuntimeStatesRef.current[selectedWellId];
+        const currentRuntime = runtimeForMode(selectedWellId, activeViewMode);
         if (
           controller.signal.aborted
           || selectedWellIdRef.current !== selectedWellId
@@ -5036,7 +5235,7 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
       controller.abort();
       if (timer) window.clearInterval(timer);
     };
-  }, [hasAccessToken, realtimeEndpoint, selectedWellRuntime?.monitoringMode, selectedWellRuntime?.monitoringStartedAt, selectedWellRuntime?.sessionCode, selectedWellRuntime?.startedSampleTime, wellInfo?.wellId]);
+  }, [activeViewMode, hasAccessToken, realtimeEndpoint, runtimeForMode, selectedWellRuntime?.monitoringMode, selectedWellRuntime?.monitoringStartedAt, selectedWellRuntime?.sessionCode, selectedWellRuntime?.startedSampleTime, wellInfo?.wellId]);
 
   useEffect(() => {
     if (!hasAccessToken) return;
@@ -5118,8 +5317,34 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
   }, [hasAccessToken, realtimeEndpoint, realtimeWellsLoaded, selectedWellRuntime?.startedSampleTime, wellInfo?.wellId]);
 
   useEffect(() => {
+    if (activeViewMode === 'historyReplay') {
+      // A replay is owned by its Session, not by the history page. Keep it in
+      // the background registry so changing pages cannot run an effect cleanup
+      // that aborts the only subscriber.
+      adapterRef.current?.disconnect();
+      adapterRef.current = null;
+      const replayRuntime = runtimeForMode(wellInfo.wellId, 'historyReplay');
+      const streamKey = `${wellInfo.wellId}:historyReplay`;
+      if (
+        isRunning
+        && !backgroundAdaptersRef.current[streamKey]
+        && replayRuntime?.sessionCode
+        && canReattachHistoryReplay(replayRuntime, replayRuntime.sessionCode)
+      ) {
+        startBackgroundMonitoring(
+          wellInfo,
+          replayRuntime.startedSampleTime || replayRuntime.selectedReplayStartTime || wellInfo.discoveryTime || wellInfo.startTime || '',
+          true,
+          'historyReplay',
+          replayRuntime.sessionCode,
+          replayRuntime.lastSeenSampleTime || replayRuntime.lastRecordAt,
+          replayRuntime.lastSeenSourceRowNo,
+        );
+      }
+      return;
+    }
     adapterRef.current?.disconnect();
-    if (backgroundAdaptersRef.current[wellInfo.wellId]) return;
+    if (backgroundAdaptersRef.current[`${wellInfo.wellId}:${activeViewMode}`]) return;
     if (!isRunning) {
       setRawDataSourceState((prev) => ({
         ...prev,
@@ -5154,8 +5379,8 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
     );
     adapterRef.current = adapter;
     adapter.onStatus((state) => {
-      const previousRuntime = wellRuntimeStatesRef.current[wellInfo.wellId];
-      const snapshotCount = wellSnapshotsRef.current[wellInfo.wellId]?.historyRecords.length ?? 0;
+      const previousRuntime = runtimeForMode(wellInfo.wellId, mode);
+      const snapshotCount = snapshotsForMode(mode)[wellInfo.wellId]?.historyRecords.length ?? 0;
       const nextRecordCount = Math.max(previousRuntime?.recordCount ?? 0, snapshotCount, state.recordCount || 0);
       const streamActive = state.status === 'connected' || state.status === 'connecting' || state.status === 'reconnecting' || state.status === 'catchingUp';
       setRawDataSourceState(state);
@@ -5181,7 +5406,7 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
       }
     });
     adapter.onRecord((record) => {
-      const previousSnapshot = getWellSnapshot(wellInfo);
+      const previousSnapshot = getWellSnapshot(wellInfo, mode);
       const sampleTimeText = sampleTimeFromRecord(record);
       const recordTime = formatRecordTime(sampleTimeText);
       const timestampMs = recordMillis(sampleTimeText);
@@ -5277,7 +5502,7 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
         connectionStatus: 'connected',
         isBackendRunning: true,
         isSubscriberConnected: true,
-        lastSeenSourceRowNo: finite(readValue(record as Record<string, unknown>, ['source_row_no', 'sourceRowNo']), wellRuntimeStatesRef.current[wellInfo.wellId]?.lastSeenSourceRowNo ?? NaN),
+        lastSeenSourceRowNo: finite(readValue(record as Record<string, unknown>, ['source_row_no', 'sourceRowNo']), runtimeForMode(wellInfo.wellId, mode)?.lastSeenSourceRowNo ?? NaN),
         lastSeenSampleTime: sampleTimeText ? (formatRecordDateTime(sampleTimeText) || sampleTimeText.replace('T', ' ')) : `${recordTime.dateStr} ${recordTime.timeStr}`,
         latestWellDepth: nextData.wellDepth,
         latestBitDepth: nextData.bitDepth,
@@ -5286,7 +5511,9 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
         lastRecordAt: sampleTimeText ? (formatRecordDateTime(sampleTimeText) || sampleTimeText.replace('T', ' ')) : `${recordTime.dateStr} ${recordTime.timeStr}`,
         message: `检测流推送中 · ${historyIdCounter.current} 帧`,
       });
-      appendAlertsFromRecord(wellInfo, record, nextData);
+      if (activeViewModeRef.current === mode) {
+        appendAlertsFromRecord(wellInfo, record, nextData, mode, runtimeForMode(wellInfo.wellId, mode)?.sessionCode);
+      }
       syncWellSnapshotFromSample(
         wellInfo,
         nextData,
@@ -5297,6 +5524,7 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
         nextPressureHistory,
         nextHistoryRecords,
         { active: shutInActive, startedAt: shutInStartedAt },
+        mode,
       );
     });
     adapter.connect(wellInfo, seed);
@@ -5304,7 +5532,7 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
     return () => {
       adapter.disconnect();
     };
-  }, [appendAlertsFromRecord, getWellSnapshot, isRunning, realtimeEndpoint, selectedStartTime, selectedWellRuntime?.monitoringMode, selectedWellRuntime?.selectedReplayStartTime, selectedWellRuntime?.startedSampleTime, wellInfo?.wellId]);
+  }, [activeViewMode, appendAlertsFromRecord, getWellSnapshot, isRunning, realtimeEndpoint, runtimeForMode, selectedStartTime, selectedWellRuntime?.monitoringMode, selectedWellRuntime?.selectedReplayStartTime, selectedWellRuntime?.startedSampleTime, snapshotsForMode, startBackgroundMonitoring, syncWellSnapshotFromSample, updateWellRuntime, wellInfo?.wellId]);
 
   const resetForWell = (well: WellInfo, startTime = selectedStartTime, clearEvents = false) => {
     const nextInitial = makeInitialData(well);
@@ -5356,16 +5584,41 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const selectWell = (wellId: string) => {
+  const activateViewMode = useCallback((mode: MonitoringMode) => {
+    const nextMode = normalizeMonitoringMode(mode);
+    // App.jsx receives a freshly composed runtime object on every provider
+    // render. Its page effect therefore invokes this repeatedly; make the
+    // mode activation strictly idempotent to avoid a render loop.
+    if (activeViewModeRef.current === nextMode) return;
+    activeViewModeRef.current = nextMode;
+    setActiveViewMode(nextMode);
+    const selectedWell = wells.find((well) => well.wellId === selectedWellIdRef.current) || wellInfo;
+    if (!selectedWell?.wellId) return;
+    hydrateWellView(selectedWell, nextMode);
+      setEventSpans([]);
+    setLifecycleNodes([]);
+    const runtime = runtimeForMode(selectedWell.wellId, nextMode);
+    if (nextMode === 'historyReplay') {
+      setSelectedStartTime(runtime?.selectedReplayStartTime ? toDatetimeLocalValue(runtime.selectedReplayStartTime) : '');
+      setIsRunning(Boolean(runtime?.isRunning));
+    } else {
+      setSelectedStartTime('');
+      setIsRunning(Boolean(runtime?.isRunning));
+    }
+  }, [clearWellAlertState, hydrateWellView, runtimeForMode, wellInfo, wells]);
+
+  const selectWell = (wellId: string, preferredMode?: MonitoringMode) => {
     const nextWell = wells.find((well) => well.wellId === wellId);
     if (!nextWell) return;
-    const runtime = wellRuntimeStates[wellId];
-    const mode = runtime?.monitoringMode || 'realtime';
-    const hasBackgroundStream = Boolean(backgroundAdaptersRef.current[wellId]);
+    const mode = preferredMode || activeViewModeRef.current;
+    const runtime = runtimeForMode(wellId, mode);
+    const hasBackgroundStream = Boolean(backgroundAdaptersRef.current[`${wellId}:${mode}`]);
     selectedWellIdRef.current = wellId;
     saveWellSelection(STORAGE_SELECTED_WELL, wellId);
     setSelectedWellId(wellId);
-    hydrateWellView(nextWell);
+    activeViewModeRef.current = mode;
+    setActiveViewMode(mode);
+    hydrateWellView(nextWell, mode);
     if (mode === 'historyReplay' && runtime?.startedSampleTime) {
       const nextStartTime = toDatetimeLocalValue(runtime.startedSampleTime);
       setSelectedStartTime(nextStartTime);
@@ -5374,7 +5627,7 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
       setSelectedStartTime('');
       setSelectedStartFrame(0);
     }
-    const hasResumeProgress = hasWellResumeProgress(runtime, wellSnapshotsRef.current[wellId]);
+    const hasResumeProgress = hasWellResumeProgress(runtime, snapshotsForMode(mode)[wellId]);
     if (mode === 'realtime') {
       if (
         runtime?.shouldAutoRestore !== false
@@ -5406,77 +5659,70 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
       setIsRunning(false);
       return;
     }
-    if (
-      runtime?.shouldAutoRestore !== false
-      && (
-        hasBackgroundStream
-        || (hasResumeProgress && isRuntimeStreamActive(runtime))
-      )
-    ) {
-      setIsRunning(true);
-      updateWellRuntime(wellId, {
-        status: runtime?.status === 'paused' ? 'connecting' : (runtime?.status || 'connecting'),
-        isRunning: true,
-        shouldAutoRestore: true,
-        message: runtime.message || '正在切换监测井',
-      });
-      if (!hasBackgroundStream) {
-        startBackgroundMonitoring(
-          nextWell,
-          getResumeSampleTime(nextWell, runtime),
-           true,
-           'historyReplay',
-           runtime.sessionCode,
-           runtime.lastSeenSampleTime,
-           runtime.lastSeenSourceRowNo);
-      }
-      return;
-    }
-    setIsRunning(false);
+    // Switching wells in replay is display-only. An existing explicit replay
+    // may continue, but selection must never create or reattach one.
+    setIsRunning(Boolean(hasBackgroundStream && runtime?.isRunning));
   };
 
   const addMonitoredWell = useCallback((wellId: string) => {
     if (!wells.some((well) => well.wellId === wellId)) return;
-    setMonitoredWellIds((prev) => {
-      if (prev.includes(wellId)) return prev;
-      const next = prev.includes(wellId) ? prev : [...prev, wellId];
-      saveWellListSelection(STORAGE_MONITORED_WELLS, next);
-      if (user && !sameStringList(prev, next)) void saveSelectedWells(next);
-      return next;
-    });
+    const previous = monitoredWellIdsRef.current;
+    if (previous.includes(wellId)) return;
+    const next = [...previous, wellId];
+    // Keep async polling guards current in the same tick as the operator
+    // action; waiting for the React effect leaves one interval where an old
+    // response can be accepted against the previous selection.
+    monitoredWellIdsRef.current = next;
+    setMonitoredWellIds(next);
+    saveWellListSelection(STORAGE_MONITORED_WELLS, next);
+    if (user) void saveSelectedWells(next);
   }, [user, wells]);
 
+  const getWellRemovalBlockReason = (wellId: string) => wellRemovalBlockReason(
+    wellRuntimeStatesRef.current[wellId],
+    historyRuntimeStatesRef.current[wellId],
+    Boolean(startRequestControllersRef.current[wellId]),
+  );
+
   const removeMonitoredWell = (wellId: string) => {
-    stopBackgroundMonitoring(wellId);
-    setManualStoppedWellIds((current) => current.includes(wellId) ? current : [...current, wellId]);
-    setMonitoredWellIds((prev) => {
-      const next = prev.filter((item) => item !== wellId);
-      if (sameStringList(prev, next)) return prev;
+    if (getWellRemovalBlockReason(wellId)) return false;
+    const previous = monitoredWellIdsRef.current;
+    const next = previous.filter((item) => item !== wellId);
+    if (!sameStringList(previous, next)) {
+      // Close the warning-poll race before issuing the asynchronous backend
+      // stop request: a response already in flight must see this well as
+      // unmonitored and be discarded.
+      monitoredWellIdsRef.current = next;
+      setMonitoredWellIds(next);
       saveWellListSelection(STORAGE_MONITORED_WELLS, next);
       if (user) void saveSelectedWells(next);
-      return next;
-    });
+    }
+    // Removal is display/selection state only. Running sessions are rejected
+    // above; this path must never become an implicit backend stop action.
+    clearWellAlertState(wellId);
     setRealtimeTabWellIds((prev) => {
       const next = prev.filter((item) => item !== wellId);
       saveWellListSelection(STORAGE_REALTIME_TABS, next);
       return next;
     });
     if (wellId === selectedWellId) setIsRunning(false);
+    // Removing a well is a presentation preference only. Preserve any
+    // durable runtime/session state so a running backend cannot be changed by
+    // an unrelated checkbox operation; the guard above blocks active removal.
     updateWellRuntime(wellId, { status: 'paused', isRunning: false, shouldAutoRestore: false, message: '待启动' });
+    return true;
   };
 
   const toggleMonitoredWell = (wellId: string) => {
-    setMonitoredWellIds((prev) => {
-      const next = prev.includes(wellId)
-        ? prev.filter((item) => item !== wellId)
-        : wells.some((well) => well.wellId === wellId)
-          ? [...prev, wellId]
-          : prev;
-      if (sameStringList(prev, next)) return prev;
-      saveWellListSelection(STORAGE_MONITORED_WELLS, next);
-      if (user) void saveSelectedWells(next);
-      return next;
-    });
+    // The well-management switch is the primary uncheck entry point. Route it
+    // through the same authoritative stop flow as every other removal so the
+    // durable backend session cannot keep detecting after the UI says the well
+    // is unmonitored.
+    if (monitoredWellIdsRef.current.includes(wellId)) {
+      return removeMonitoredWell(wellId);
+    }
+    addMonitoredWell(wellId);
+    return true;
   };
 
   const openRealtimeWell = (wellId: string) => {
@@ -5488,30 +5734,27 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
       saveWellListSelection(STORAGE_REALTIME_TABS, next);
       return next;
     });
-    hydrateWellView(nextWell);
+    activeViewModeRef.current = 'realtime';
+    setActiveViewMode('realtime');
+    hydrateWellView(nextWell, 'realtime');
     selectedWellIdRef.current = wellId;
-    if (runtime?.monitoringMode === 'realtime') {
+    {
       setSelectedWellId(wellId);
       setSelectedStartTime('');
       if (runtime?.status === 'connecting' && !runtime?.sessionCode) {
         updateWellRuntime(wellId, {
           monitoringMode: 'realtime',
-          status: 'connecting',
+          status: 'paused',
           isRunning: false,
           shouldAutoRestore: false,
-          message: runtime.message || '正在建立实时监测会话',
+          message: '尚未开始实时监测，请点击开始监测',
         });
         setIsRunning(false);
-        // A persisted "connecting" state without a backend session is a
-        // stale/incomplete start (for example after an API restart). Do not
-        // leave the well permanently stuck in the connecting state; recreate
-        // the realtime session through the normal start path.
-        void startWellMonitoring(wellId);
         return;
       }
       if (
         runtime?.shouldAutoRestore !== false
-        && (isRuntimeStreamActive(runtime) || backgroundAdaptersRef.current[wellId])
+        && (isRuntimeStreamActive(runtime) || backgroundAdaptersRef.current[`${wellId}:realtime`])
       ) {
         updateWellRuntime(wellId, {
           status: runtime?.status === 'paused' ? 'connecting' : (runtime?.status || 'connecting'),
@@ -5520,7 +5763,7 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
           message: runtime?.message || '正在进入实时监测',
         });
         setIsRunning(true);
-        if (!backgroundAdaptersRef.current[wellId]) {
+        if (!backgroundAdaptersRef.current[`${wellId}:realtime`]) {
           startBackgroundMonitoring(
             nextWell,
             runtime?.lastSeenSampleTime || runtime?.lastRecordAt || wellLatestSampleTime(nextWell),
@@ -5543,63 +5786,25 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
       }
       return;
     }
-    const nextStartTime = runtime?.startedSampleTime ? toDatetimeLocalValue(runtime.startedSampleTime) : '';
-    if (nextStartTime) {
-      setSelectedWellId(wellId);
-      setSelectedStartTime(nextStartTime);
-      if (runtime?.shouldAutoRestore !== false && (isRuntimeStreamActive(runtime) || backgroundAdaptersRef.current[wellId])) {
-        const hasResumeProgress = hasWellResumeProgress(runtime, wellSnapshotsRef.current[wellId]);
-        if (hasResumeProgress || backgroundAdaptersRef.current[wellId]) {
-          updateWellRuntime(wellId, {
-            status: runtime?.status === 'paused' ? 'connecting' : (runtime?.status || 'connecting'),
-            isRunning: true,
-            shouldAutoRestore: true,
-            message: runtime?.message || '正在进入历史回放',
-          });
-          setIsRunning(true);
-        } else {
-          updateWellRuntime(wellId, {
-            status: 'paused',
-            isRunning: false,
-            message: '已恢复上次回放起点，点击继续回放',
-          });
-          setIsRunning(false);
-        }
-      } else {
-        updateWellRuntime(wellId, {
-          status: 'paused',
-          isRunning: false,
-          message: '已恢复上次回放起点，点击继续回放',
-        });
-        setIsRunning(false);
-      }
-      if (
-        runtime?.shouldAutoRestore !== false
-        && hasWellResumeProgress(runtime, wellSnapshotsRef.current[wellId])
-        && isRuntimeStreamActive(runtime)
-        && !backgroundAdaptersRef.current[wellId]
-      ) {
-        startBackgroundMonitoring(
-          nextWell,
-          getResumeSampleTime(nextWell, runtime),
-          true,
-          runtime?.monitoringMode || 'realtime',
-          runtime?.sessionCode,
-          runtime?.lastSeenSampleTime,
-          runtime?.lastSeenSourceRowNo);
-      }
-      return;
-    }
-    setSelectedWellId(wellId);
-    startWellMonitoring(wellId);
   };
 
-  const startWellMonitoring = useCallback(async (wellId: string, options?: { resumeFrom?: string; restartFrom?: string; preserveSnapshot?: boolean; restoreOnly?: boolean; forceRestart?: boolean; action?: 'start' | 'restart' | 'continue' }) => {
+  const startWellMonitoring = useCallback(async (wellId: string, options?: { resumeFrom?: string; restartFrom?: string; preserveSnapshot?: boolean; restoreOnly?: boolean; forceRestart?: boolean; action?: 'start' | 'restart' | 'continue'; mode?: MonitoringMode }) => {
     const nextWell = wells.find((well) => well.wellId === wellId);
     if (!nextWell) return;
-    const priorRuntime = wellRuntimeStatesRef.current[wellId];
-    const snapshotBeforeStart = wellSnapshotsRef.current[wellId] || createWellMonitoringSnapshot(nextWell);
-    const monitoringMode = priorRuntime?.monitoringMode || 'realtime';
+    const pendingModeStop = modeTransitionStopsRef.current[wellId];
+    if (pendingModeStop) {
+      await pendingModeStop;
+      if (modeTransitionStopsRef.current[wellId] === pendingModeStop) {
+        delete modeTransitionStopsRef.current[wellId];
+      }
+    }
+    // A start normally follows the open workspace view, but callers outside the
+    // workspace pages (the 总览 row actions) must be able to pin one mode: a
+    // start resolved from the view began a replay for a well the operator had
+    // asked to monitor in realtime.
+    const monitoringMode = normalizeMonitoringMode(options?.mode || activeViewModeRef.current);
+    const priorRuntime = runtimeForMode(wellId, monitoringMode);
+    const snapshotBeforeStart = snapshotsForMode(monitoringMode)[wellId] || createWellMonitoringSnapshot(nextWell);
     const requestedAction = options?.action || 'start';
     const isHistoryContinue = monitoringMode === 'historyReplay' && requestedAction === 'continue';
     const isRestoreOnly = monitoringMode === 'historyReplay' && Boolean(options?.restoreOnly);
@@ -5627,14 +5832,15 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
       && requestController.signal.reason instanceof DOMException
       && requestController.signal.reason.name === 'TimeoutError';
     const markStartFailed = (message: string) => {
-      setManualStoppedWellIds((current) => current.includes(wellId) ? current : [...current, wellId]);
-      if (typeof window !== 'undefined') {
+      if (monitoringMode === 'realtime') setManualStoppedWellIds((current) => current.includes(wellId) ? current : [...current, wellId]);
+      if (monitoringMode === 'realtime' && typeof window !== 'undefined') {
         const currentStopped = getInitialManualStoppedWellIds();
         if (!currentStopped.includes(wellId)) {
           window.localStorage.setItem(STORAGE_MANUAL_STOPPED_WELLS, JSON.stringify([...currentStopped, wellId]));
         }
       }
       updateWellRuntime(wellId, {
+        monitoringMode,
         status: 'error',
         connectionStatus: 'error',
         isRunning: false,
@@ -5645,8 +5851,8 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
       if (wellId === selectedWellIdRef.current) setIsRunning(false);
     };
 
-    setManualStoppedWellIds((current) => current.includes(wellId) ? current.filter((item) => item !== wellId) : current);
-    if (typeof window !== 'undefined') {
+    if (monitoringMode === 'realtime') setManualStoppedWellIds((current) => current.includes(wellId) ? current.filter((item) => item !== wellId) : current);
+    if (monitoringMode === 'realtime' && typeof window !== 'undefined') {
       const currentStopped = getInitialManualStoppedWellIds().filter((item) => item !== wellId);
       window.localStorage.setItem(STORAGE_MANUAL_STOPPED_WELLS, JSON.stringify(currentStopped));
     }
@@ -5691,7 +5897,7 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
         }
       }
     }
-    if (!options?.forceRestart && (wellRuntimeStatesRef.current[wellId]?.isRunning || backgroundAdaptersRef.current[wellId])) {
+    if (!options?.forceRestart && (runtimeForMode(wellId, monitoringMode)?.isRunning || backgroundAdaptersRef.current[`${wellId}:${monitoringMode}`])) {
       autoRestoringWellIdsRef.current.delete(wellId);
       releaseStartRequest();
       return;
@@ -5872,7 +6078,10 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
       }
     }
 
-    void authenticatedFetch(buildRealtimeApiUrl('', '/api/monitoring/sessions'), {
+    // Return the request so callers that need the outcome (the 总览 row actions)
+    // can await it; the existing fire-and-forget callers are unaffected, and the
+    // chain still handles its own failures.
+    return authenticatedFetch(buildRealtimeApiUrl('', '/api/monitoring/sessions'), {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       signal: requestController.signal,
@@ -5902,6 +6111,7 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
           ? normalizeSampleTime(String(payload.currentSampleTime || payload.current_sample_time || ''))
           : '';
         updateWellRuntime(wellId, {
+          monitoringMode,
           sessionCode,
           runtimeId: runtimeId || undefined,
           backendRuntimeStatus: 'Running',
@@ -5930,7 +6140,7 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
       .finally(() => {
         releaseStartRequest();
       });
-  }, [hydrateWellView, manualStoppedWellIds, selectedStartTime, startBackgroundMonitoring, stopBackgroundMonitoring, updateWellRuntime, wells]);
+  }, [hydrateWellView, manualStoppedWellIds, runtimeForMode, selectedStartTime, snapshotsForMode, startBackgroundMonitoring, stopBackgroundMonitoring, updateWellRuntime, wells]);
 
   useEffect(() => {
     if (!hasAccessToken || !realtimeWellsLoaded) return;
@@ -5956,18 +6166,43 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
             || String(item.wellName ?? '') === sessionWellRef);
           if (!well) continue;
           const wellId = well.wellId;
-          if (backgroundAdaptersRef.current[wellId]) continue;
+          // The井管理 selection is the display authority. A backend session
+          // discovered from another tab/operator may remain running, but it
+          // must not silently re-check the well and make it appear in 总览.
+          // Once the operator checks it again, this already-reconciled runtime
+          // can be rendered without creating a second backend session.
           // An explicit start/restart owns this transition. Attaching an active
           // session here would race the requested replay origin and make a
           // restart behave like a continuation from the old backend cursor.
           if (startRequestControllersRef.current[wellId]) continue;
-          const prior = wellRuntimeStatesRef.current[wellId];
-          const manuallyStopped = manualStoppedWellIds.includes(wellId) || getInitialManualStoppedWellIds().includes(wellId);
-          if (manuallyStopped || prior?.shouldAutoRestore === false || prior?.runtimeStopReason === 'ManualBackendStop') continue;
-          const sessionCode = String(session.sessionCode || session.session_code || prior?.sessionCode || '');
-          const sessionMode = String(session.mode || '').trim().toLowerCase().replace('-', '_') === 'history_replay'
+          const sessionMode: MonitoringMode = String(session.mode || '').trim().toLowerCase().replace('-', '_') === 'history_replay'
             ? 'historyReplay'
             : 'realtime';
+          if (backgroundAdaptersRef.current[`${wellId}:${sessionMode}`]) continue;
+          const prior = runtimeForMode(wellId, sessionMode);
+          const sessionCode = String(session.sessionCode || session.session_code || prior?.sessionCode || '');
+          if (sessionMode === 'historyReplay') {
+            // Never attach an orphan replay discovered from another tab or
+            // operator. Reattach only the exact Session that this browser
+            // explicitly started and has not manually paused or stopped.
+            if (!canReattachHistoryReplay(prior, sessionCode)) continue;
+          } else {
+            const manuallyStopped = manualStoppedWellIds.includes(wellId) || getInitialManualStoppedWellIds().includes(wellId);
+            if (manuallyStopped || prior?.shouldAutoRestore === false || prior?.runtimeStopReason === 'ManualBackendStop') continue;
+          }
+          // The active-session poll can briefly return the old realtime
+          // session while a user is switching this well into replay. Do not
+          // let that stale row overwrite the explicit history mode or attach
+          // the live tail again.
+          if (
+            sessionMode === 'realtime'
+            && prior?.monitoringMode === 'historyReplay'
+            && (
+              prior?.selectedReplayStartTime
+              || prior?.startedSampleTime
+              || startRequestControllersRef.current[wellId]
+            )
+          ) continue;
           const backendRequestedStartTime = String(
             session.startTime
             || session.start_time
@@ -5978,20 +6213,15 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
             || session.started_at
             || '',
           ).replace('T', ' ').trim();
-          const hasStableReplayStart = sessionMode !== 'historyReplay'
-            || Boolean(backendRequestedStartTime || prior?.selectedReplayStartTime || prior?.startedSampleTime);
-          const backendStartTime = sessionMode === 'historyReplay'
-            ? backendRequestedStartTime
-              || prior?.selectedReplayStartTime
-              || prior?.startedSampleTime
-              || wellEarliestSampleTime(well)
-            : backendRequestedStartTime || backendSessionStartedAt;
+          const backendStartTime = backendRequestedStartTime || backendSessionStartedAt;
           const currentSampleTime = String(session.currentSampleTime || session.current_sample_time || '').replace('T', ' ').trim();
-          const resumeSampleTime = hasStableReplayStart
-            ? currentSampleTime || prior?.lastSeenSampleTime
-            : '';
           const sourceRowValue = finite(session.currentSourceRowNo ?? session.current_source_row_no, NaN);
-          const sourceRowNo = Number.isFinite(sourceRowValue) && sourceRowValue > 0 ? sourceRowValue : undefined;
+          const backendSourceRowNo = Number.isFinite(sourceRowValue) && sourceRowValue > 0 ? sourceRowValue : undefined;
+          // Reattach from the browser's durable cursor so the stream can send
+          // every frame produced while another page was open. The backend's
+          // current cursor is only a fallback when no local frame was received.
+          const resumeSampleTime = prior?.lastSeenSampleTime || prior?.lastRecordAt || currentSampleTime;
+          const sourceRowNo = prior?.lastSeenSourceRowNo ?? backendSourceRowNo;
           updateWellRuntime(wellId, {
             monitoringMode: sessionMode,
             sessionCode,
@@ -6003,15 +6233,15 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
             isRunning: true,
             shouldAutoRestore: true,
             startedSampleTime: backendStartTime || prior?.startedSampleTime || currentSampleTime || null,
-            selectedReplayStartTime: sessionMode === 'historyReplay'
-              ? (backendStartTime || prior?.selectedReplayStartTime || prior?.startedSampleTime || null)
-              : prior?.selectedReplayStartTime || null,
+            selectedReplayStartTime: prior?.selectedReplayStartTime || null,
             lastSeenSourceRowNo: sourceRowNo,
             lastSeenSampleTime: resumeSampleTime || prior?.lastSeenSampleTime,
             lastRecordAt: resumeSampleTime || prior?.lastRecordAt || null,
             backendCurrentSourceRowNo: sourceRowNo,
             backendCurrentSampleTime: resumeSampleTime || null,
-            message: '已发现后端持续监测 Session，正在附着并补齐数据',
+            message: sessionMode === 'historyReplay'
+              ? '历史回放 Session 仍在运行，正在重新附着并补齐离页期间数据'
+              : '已发现后端持续监测 Session，正在附着并补齐数据',
           });
           startBackgroundMonitoring(
             well,
@@ -6037,7 +6267,7 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
       controller.abort();
       window.clearInterval(refreshTimer);
     };
-  }, [hasAccessToken, manualStoppedWellIds, realtimeWellsLoaded, startBackgroundMonitoring, updateWellRuntime, wells]);
+  }, [hasAccessToken, manualStoppedWellIds, realtimeWellsLoaded, runtimeForMode, startBackgroundMonitoring, updateWellRuntime, wells]);
 
   useEffect(() => {
     if (!hasAccessToken || !realtimeWellsLoaded) return;
@@ -6048,7 +6278,7 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
         || String(item.wellName ?? '') === wellId);
       if (!well) return;
       const registryWellId = well.wellId;
-      if (backgroundAdaptersRef.current[registryWellId]) return;
+      if (backgroundAdaptersRef.current[`${registryWellId}:realtime`]) return;
       // An explicit start/restart owns this transition. Do not let the recovery
       // effect launch a second attach request from the previous snapshot while
       // the new Session is still being created.
@@ -6084,67 +6314,51 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
         autoRestoringWellIdsRef.current.delete(wellId);
         return;
       }
-      const resumeFrom = getResumeSampleTime(well, runtime);
-      startWellMonitoring(registryWellId, { resumeFrom, preserveSnapshot: true, restoreOnly: true });
+      // History replay resumes only from the explicit “继续回放” action.
+      autoRestoringWellIdsRef.current.delete(wellId);
     });
   }, [getResumeSampleTime, hasAccessToken, realtimeWellsLoaded, restorableWellIds, startBackgroundMonitoring, startWellMonitoring, updateWellRuntime, wellRuntimeStates, wells]);
 
   const pauseWellMonitoring = (wellId: string) => {
-    const runtime = wellRuntimeStatesRef.current[wellId];
-    const mode = runtime?.monitoringMode || 'realtime';
+    const mode = activeViewModeRef.current;
+    const runtime = runtimeForMode(wellId, mode);
+    // The realtime backend has no resumable pause cursor. A manual pause is
+    // therefore a real stop; the user explicitly starts a fresh latest-point
+    // session when they resume it.
     if (mode === 'realtime') {
+      // Opening a well is navigation only. It must never start a new backend
+      // session; only the explicit start button may do that.
       stopWellMonitoring(wellId);
       return;
     }
-    flushAllPersistence();
-    startRequestControllersRef.current[wellId]?.abort();
-    delete startRequestControllersRef.current[wellId];
-    startRequestTokensRef.current[wellId] = (startRequestTokensRef.current[wellId] || 0) + 1;
-    autoRestoringWellIdsRef.current.delete(wellId);
-    stopBackgroundMonitoring(wellId);
-    if (wellId === selectedWellIdRef.current) {
-      adapterRef.current?.disconnect();
-      adapterRef.current = null;
-      setIsRunning(false);
-    }
-    const snapshot = wellSnapshotsRef.current[wellId];
-    const pauseCursor = runtime?.lastRecordAt || snapshot?.lastRecordAt || snapshot?.currentSampleTime || null;
-    updateWellRuntime(wellId, {
-      monitoringMode: mode,
-      status: 'paused',
-      isRunning: false,
-      shouldAutoRestore: true,
-      connectionStatus: 'paused',
-      isBackendRunning: true,
-      isSubscriberConnected: false,
-      lastRecordAt: pauseCursor,
-      pausedSampleTime: pauseCursor,
-      message: mode === 'historyReplay'
-        ? '前端暂停查看，后端历史回放仍在运行'
-        : '前端暂停查看，后端持续监测；恢复时会补齐断线期间的新点',
-    });
+    // Pause is the explicit operator action that ends backend processing. The
+    // replay cursor remains in the snapshot/runtime and “继续回放” creates a
+    // new backend session from that exact position.
+    stopWellMonitoring(wellId, mode, 'pause');
   };
 
-  const stopWellMonitoring = (wellId: string) => {
+  const stopWellMonitoring = (wellId: string, modeOverride?: MonitoringMode, action: 'pause' | 'stop' = 'stop') => {
+    const mode = modeOverride || activeViewModeRef.current;
     flushAllPersistence();
     startRequestControllersRef.current[wellId]?.abort();
     delete startRequestControllersRef.current[wellId];
     startRequestTokensRef.current[wellId] = (startRequestTokensRef.current[wellId] || 0) + 1;
     autoRestoringWellIdsRef.current.delete(wellId);
-    setManualStoppedWellIds((current) => current.includes(wellId) ? current : [...current, wellId]);
-    if (typeof window !== 'undefined') {
+    if (mode === 'realtime') setManualStoppedWellIds((current) => current.includes(wellId) ? current : [...current, wellId]);
+    if (mode === 'realtime' && typeof window !== 'undefined') {
       const currentStopped = getInitialManualStoppedWellIds();
       if (!currentStopped.includes(wellId)) {
         window.localStorage.setItem(STORAGE_MANUAL_STOPPED_WELLS, JSON.stringify([...currentStopped, wellId]));
       }
     }
-    stopBackgroundMonitoring(wellId);
-    if (wellId === selectedWellIdRef.current) {
+    stopBackgroundMonitoring(wellId, mode);
+    if (wellId === selectedWellIdRef.current && activeViewModeRef.current === mode) {
       adapterRef.current?.disconnect();
       adapterRef.current = null;
     }
-    const runtime = wellRuntimeStatesRef.current[wellId];
-    const mode = runtime?.monitoringMode || 'realtime';
+    const runtime = runtimeForMode(wellId, mode);
+    const snapshot = snapshotsForMode(mode)[wellId];
+    const stopCursor = runtime?.lastRecordAt || snapshot?.lastRecordAt || snapshot?.currentSampleTime || null;
     updateWellRuntime(wellId, {
       monitoringMode: mode,
       status: 'paused',
@@ -6153,17 +6367,22 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
       isBackendRunning: false,
       isSubscriberConnected: false,
       backendRuntimeStatus: 'Stopped',
-      runtimeStopReason: 'ManualBackendStop',
+      runtimeStopReason: action === 'pause' ? undefined : 'ManualBackendStop',
       shouldAutoRestore: false,
-      startedSampleTime: null,
-      pausedSampleTime: null,
-      message: '监测已停止',
-      monitoringStartedAt: null,
+      startedSampleTime: mode === 'historyReplay' ? runtime?.startedSampleTime ?? null : null,
+      pausedSampleTime: mode === 'historyReplay' ? stopCursor : null,
+      message: mode === 'historyReplay' && action === 'pause'
+        ? '历史回放已暂停，点击继续回放恢复'
+        : mode === 'historyReplay' ? '历史回放已停止' : '监测已停止',
+      monitoringStartedAt: mode === 'historyReplay' ? runtime?.monitoringStartedAt ?? null : null,
     });
     if (wellId === selectedWellIdRef.current) {
       setIsRunning(false);
     }
-    authenticatedFetch(buildRealtimeApiUrl('', `/api/monitoring/sessions/${encodeURIComponent(wellId)}/stop`), {
+    const stopPath = runtime?.sessionCode
+      ? `/api/monitoring/sessions/by-code/${encodeURIComponent(runtime.sessionCode)}/stop`
+      : `/api/monitoring/sessions/${encodeURIComponent(wellId)}/stop`;
+    authenticatedFetch(buildRealtimeApiUrl('', stopPath), {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: '{}',
@@ -6174,8 +6393,8 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
 
   const resumeWellMonitoring = (wellId: string) => {
     const nextWell = wells.find((well) => well.wellId === wellId);
-    const runtime = wellRuntimeStates[wellId];
-    const mode = runtime?.monitoringMode || 'realtime';
+    const mode = activeViewModeRef.current;
+    const runtime = runtimeForMode(wellId, mode);
     if (!nextWell) return;
     if (mode !== 'historyReplay') {
       restartWellMonitoring(wellId);
@@ -6193,12 +6412,34 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
   };
 
   const restartWellMonitoring = (wellId: string) => {
-    if (wellRuntimeStatesRef.current[wellId]?.monitoringMode === 'historyReplay') return;
+    if (activeViewModeRef.current === 'historyReplay') return;
     startWellMonitoring(wellId, { action: 'restart', forceRestart: true });
   };
 
-  const restartHistoryReplay = (wellId: string) => {
+  /**
+   * 总览的行操作只驱动「实时监测」。它们既不读取当前打开的工作区视图，也不看该
+   * 井自己的历史回放模式：操作员在总览某一行点「开始」，要的就是让后端为这口井
+   * 起实时监测；点「暂停」要停的也必须是这条实时会话，而不是碰巧残留的回放会话。
+   */
+  const startRealtimeMonitoring = async (wellId: string): Promise<{ ok: boolean; message: string }> => {
+    updateWellMonitoringMode(wellId, 'realtime');
+    await startWellMonitoring(wellId, { action: 'start', mode: 'realtime' });
+    // `startWellMonitoring` resolves for success and failure alike; the runtime
+    // then carries the backend's reason (for example REALTIME_FEED_NOT_READY),
+    // which the caller must surface instead of leaving the row unresponsive.
     const runtime = wellRuntimeStatesRef.current[wellId];
+    return {
+      ok: Boolean(runtime?.isRunning || runtime?.isBackendRunning),
+      message: String(runtime?.message || ''),
+    };
+  };
+
+  const pauseRealtimeMonitoring = (wellId: string) => {
+    stopWellMonitoring(wellId, 'realtime');
+  };
+
+  const restartHistoryReplay = (wellId: string) => {
+    const runtime = historyRuntimeStatesRef.current[wellId];
     if (runtime?.monitoringMode !== 'historyReplay') return;
     const restartFrom = runtime.selectedReplayStartTime
       || (wellId === selectedWellIdRef.current ? fromDatetimeLocalValue(selectedStartTime) : '');
@@ -6214,35 +6455,25 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
     const nextWell = wells.find((well) => well.wellId === wellId);
     if (!nextWell) return;
     const safeMode = normalizeMonitoringMode(mode);
-    const runtime = wellRuntimeStatesRef.current[wellId];
+    const runtime = runtimeForMode(wellId, safeMode);
     const selectedReplayStart = clampReplayStartTime(
       runtime?.selectedReplayStartTime || runtime?.startedSampleTime || nextWell.discoveryTime || nextWell.startTime || '',
       nextWell,
     );
-    const modeChanged = runtime?.monitoringMode !== safeMode;
     updateWellRuntime(wellId, {
       monitoringMode: safeMode,
       selectedReplayStartTime: safeMode === 'historyReplay' ? selectedReplayStart : runtime?.selectedReplayStartTime ?? selectedReplayStart,
       pausedSampleTime: null,
-      shouldAutoRestore: false,
-      ...(modeChanged ? {
-        sessionCode: undefined,
-        runtimeId: undefined,
-        backendRuntimeStatus: undefined,
-        isBackendRunning: false,
-        isSubscriberConnected: false,
-        lastSeenSourceRowNo: undefined,
-        backendCurrentSourceRowNo: undefined,
-        lastSeenSampleTime: null,
-        backendCurrentSampleTime: null,
-        runtimeStopReason: undefined,
-      } : {}),
+      shouldAutoRestore: safeMode === 'realtime' ? runtime?.shouldAutoRestore : false,
       message: safeMode === 'historyReplay' ? '已切换为历史回放，可选择历史时间' : '已切换为实时监测，将从最新点接入',
     });
     if (wellId === selectedWellIdRef.current) {
+      activeViewModeRef.current = safeMode;
+      setActiveViewMode(safeMode);
       const nextStartTime = safeMode === 'historyReplay' ? toDatetimeLocalValue(selectedReplayStart) : '';
       setSelectedStartTime(nextStartTime);
-      if (!runtime?.isRunning) resetForWell(nextWell, nextStartTime);
+      hydrateWellView(nextWell, safeMode);
+      setIsRunning(Boolean(runtime?.isRunning));
     }
   };
 
@@ -6261,18 +6492,19 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
     });
     if (wellId === selectedWellIdRef.current) {
       setSelectedStartTime(nextLocalValue);
-      resetForWell(nextWell, nextLocalValue);
+      resetWellSnapshot(nextWell, null, 'historyReplay');
+      resetSelectedWellView(nextWell, nextLocalValue);
     }
   };
 
   const updateWellReplaySpeed = (wellId: string, speed: ReplaySpeed) => {
     const nextSpeed = normalizeReplaySpeed(speed);
-    const runtime = wellRuntimeStatesRef.current[wellId];
+    const runtime = historyRuntimeStatesRef.current[wellId];
     const resumeFrom = runtime?.lastSeenSampleTime || runtime?.lastRecordAt || null;
     const sourceRowNo = runtime?.lastSeenSourceRowNo;
-    updateWellRuntime(wellId, { replaySpeed: nextSpeed });
-    backgroundAdaptersRef.current[wellId]?.setReplaySpeed?.(nextSpeed, resumeFrom, sourceRowNo);
-    if (wellId === selectedWellIdRef.current) {
+    updateWellRuntime(wellId, { monitoringMode: 'historyReplay', replaySpeed: nextSpeed });
+    backgroundAdaptersRef.current[`${wellId}:historyReplay`]?.setReplaySpeed?.(nextSpeed, resumeFrom, sourceRowNo);
+    if (wellId === selectedWellIdRef.current && activeViewModeRef.current === 'historyReplay') {
       adapterRef.current?.setReplaySpeed?.(nextSpeed, resumeFrom, sourceRowNo);
     }
   };
@@ -6282,29 +6514,44 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
     setSelectedStartFrame(frame);
     const nextStartTime = option?.timestamp ? toDatetimeLocalValue(option.timestamp) : '';
     setSelectedStartTime(nextStartTime);
-    if (wellRuntimeStatesRef.current[wellInfo.wellId]?.monitoringMode === 'historyReplay') {
+    if (activeViewModeRef.current === 'historyReplay') {
       updateWellRuntime(wellInfo.wellId, { selectedReplayStartTime: option?.timestamp || null });
     }
-    resetForWell(wellInfo, nextStartTime);
+    if (activeViewModeRef.current === 'historyReplay') {
+      resetWellSnapshot(wellInfo, null, 'historyReplay');
+      resetSelectedWellView(wellInfo, nextStartTime);
+    } else {
+      resetForWell(wellInfo, nextStartTime);
+    }
   };
 
   const updateSelectedStartTime = (value: string) => {
     setSelectedStartTime(value);
     if (!value) {
       setSelectedStartFrame(0);
-      if (wellRuntimeStatesRef.current[wellInfo.wellId]?.monitoringMode === 'historyReplay') {
+      if (activeViewModeRef.current === 'historyReplay') {
         updateWellRuntime(wellInfo.wellId, { selectedReplayStartTime: null });
       }
-      resetForWell(wellInfo, '');
+      if (activeViewModeRef.current === 'historyReplay') {
+        resetWellSnapshot(wellInfo, null, 'historyReplay');
+        resetSelectedWellView(wellInfo, '');
+      } else {
+        resetForWell(wellInfo, '');
+      }
       return;
     }
     const timeText = fromDatetimeLocalValue(value);
     const option = startOptions.find((item) => item.timestamp >= timeText);
     if (option) setSelectedStartFrame(option.frame);
-    if (wellRuntimeStatesRef.current[wellInfo.wellId]?.monitoringMode === 'historyReplay') {
+    if (activeViewModeRef.current === 'historyReplay') {
       updateWellRuntime(wellInfo.wellId, { selectedReplayStartTime: timeText });
     }
-    resetForWell(wellInfo, value);
+    if (activeViewModeRef.current === 'historyReplay') {
+      resetWellSnapshot(wellInfo, null, 'historyReplay');
+      resetSelectedWellView(wellInfo, value);
+    } else {
+      resetForWell(wellInfo, value);
+    }
   };
 
   const acknowledgeAlert = async (id: number) => {
@@ -6394,6 +6641,8 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
         baselineInfo,
         wells,
         wellRuntimeStates,
+        historyRuntimeStates,
+        wellMonitoringSnapshots: wellSnapshotsRef.current,
         monitoredWellIds,
         realtimeTabWellIds,
         wellInfo,
@@ -6409,7 +6658,10 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
         shutInActive,
         shutInStartedAt,
         selectedWellView,
+        realtimeWellView,
+        historyWellView,
         selectedWellManuallyStopped,
+        selectedRealtimeSession,
         isWellManuallyStopped,
         buildRealtimeApiUrl: buildSelectedRealtimeApiUrl,
         setIsRunning,
@@ -6420,6 +6672,7 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
         toggleMonitoredWell,
         addMonitoredWell,
         removeMonitoredWell,
+        getWellRemovalBlockReason,
         openRealtimeWell,
         startWellMonitoring,
         restartWellMonitoring,
@@ -6430,8 +6683,11 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
         updateWellMonitoringMode,
         updateWellReplayStartTime,
         updateWellReplaySpeed,
+        activateViewMode,
         selectStartFrame,
         updateSelectedStartTime,
+        startRealtimeMonitoring,
+        pauseRealtimeMonitoring,
         startShutInProcedure,
         updateThresholds,
         updateMonitoringWindowMinutes,

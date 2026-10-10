@@ -203,8 +203,9 @@ function wellLayer(well: WellInfo) {
 }
 
 function WellSelector() {
-  const { wells, monitoredWellIds, toggleMonitoredWell } = useWellControl();
+  const { wells, monitoredWellIds, toggleMonitoredWell, getWellRemovalBlockReason } = useWellControl();
   const [query, setQuery] = useState('');
+  const [removalMessage, setRemovalMessage] = useState('');
   const selected = useMemo(() => new Set(monitoredWellIds), [monitoredWellIds]);
   const normalizedQuery = query.trim().toLowerCase();
   const visibleWells = normalizedQuery
@@ -261,7 +262,15 @@ function WellSelector() {
             <button
               key={well.wellId}
               type="button"
-              onClick={() => toggleMonitoredWell(well.wellId)}
+              onClick={() => {
+                const blocked = selected.has(well.wellId) ? getWellRemovalBlockReason(well.wellId) : null;
+                if (blocked) {
+                  setRemovalMessage(blocked);
+                  return;
+                }
+                setRemovalMessage('');
+                toggleMonitoredWell(well.wellId);
+              }}
               aria-pressed={selected.has(well.wellId)}
               className={`multiwell-picker-item ${selected.has(well.wellId) ? 'multiwell-picker-active' : ''}`}
               title={`${well.wellName} · ${wellLayer(well)}`}
@@ -272,6 +281,11 @@ function WellSelector() {
           ))}
         </div>
       </div>
+      {removalMessage ? (
+        <div role="status" className="mt-2 text-xs text-amber-700 dark:text-amber-300">
+          {removalMessage}
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -296,6 +310,7 @@ function MonitoredWellCard({
     stopWellMonitoring,
     resumeWellMonitoring,
     removeMonitoredWell,
+    getWellRemovalBlockReason,
     updateWellMonitoringMode,
     updateWellReplayStartTime,
     updateWellReplaySpeed,
@@ -325,7 +340,8 @@ function MonitoredWellCard({
   // being monitored (including the short connection phase) or it is not.
   // Do not turn a failed/previous session into a separate "restart" action.
   const realtimeMonitoringActive = isRunning || isConnecting;
-  const canRemove = !isRunning && !isConnecting;
+  const removalBlockReason = getWellRemovalBlockReason(well.wellId);
+  const canRemove = !removalBlockReason;
   const hasStarted = Boolean(runtime?.monitoringStartedAt || runtime?.startedSampleTime || runtime?.recordCount);
   const isHistoryMode = monitoringMode === 'historyReplay';
   const bitDepth = firstFinite(
@@ -458,8 +474,8 @@ function MonitoredWellCard({
           onClick={() => removeMonitoredWell(well.wellId)}
           className="multiwell-icon-button"
           disabled={!canRemove}
-          title={canRemove ? '移出监测列表' : '请先停止监测再移出'}
-          aria-label={`${well.wellName}${canRemove ? '移出监测列表' : '正在监测，需先停止后再移出'}`}
+          title={canRemove ? '移出监测列表' : removalBlockReason || '请先停止后再移出'}
+          aria-label={`${well.wellName}${canRemove ? '移出监测列表' : removalBlockReason || '正在运行，需先停止后再移出'}`}
         >
           <X className="h-4 w-4" />
         </button>

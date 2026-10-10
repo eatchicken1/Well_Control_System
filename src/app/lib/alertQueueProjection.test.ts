@@ -1,10 +1,31 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  acceptsRealtimeWarningScope,
   applyAcknowledgementToQueueAlerts,
   fallbackQueueCandidateFromFrame,
+  matchesWarningResponseWell,
   mergeQueueAlertSnapshot,
 } from './alertQueueProjection.ts';
+
+const liveWarningScope = {
+  activeViewMode: 'realtime',
+  currentWellId: 'rt_000004',
+  monitoredWellIds: ['rt_000004'],
+  monitoringMode: 'realtime',
+  sessionCode: 'realtime-4',
+  responseSessionCode: 'realtime-4',
+  runtimeActive: true,
+  backendRunning: true,
+};
+
+test('warning queue rejects stopped, replay, unmonitored, and foreign-session scopes', () => {
+  assert.equal(acceptsRealtimeWarningScope(liveWarningScope), true);
+  assert.equal(acceptsRealtimeWarningScope({ ...liveWarningScope, runtimeActive: false }), false);
+  assert.equal(acceptsRealtimeWarningScope({ ...liveWarningScope, activeViewMode: 'historyReplay' }), false);
+  assert.equal(acceptsRealtimeWarningScope({ ...liveWarningScope, monitoredWellIds: [] }), false);
+  assert.equal(acceptsRealtimeWarningScope({ ...liveWarningScope, responseSessionCode: 'history-9' }), false);
+});
 
 const frameOnlyL2 = {
   eventId: 'candidate-27',
@@ -78,4 +99,15 @@ test('detail acknowledgement immediately updates the matching realtime queue eve
   assert.equal(updated[0].ackStatus, 'acknowledged');
   assert.equal(updated[0].acknowledgementCount, 1);
   assert.equal(alerts[0].acknowledged, false);
+});
+
+test('warning response well identity accepts the current standard name even when wellKey uses another namespace', () => {
+  assert.equal(matchesWarningResponseWell(
+    { wellKey: 'MX019H9', wellName: '磨溪019-H9' },
+    { wellId: '磨溪019-H9', wellName: '磨溪019-H9' },
+  ), true);
+  assert.equal(matchesWarningResponseWell(
+    { wellKey: 'ZU201H6', wellName: '足201H6' },
+    { wellId: '磨溪019-H9', wellName: '磨溪019-H9' },
+  ), false);
 });

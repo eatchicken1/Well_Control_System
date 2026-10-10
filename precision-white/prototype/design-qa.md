@@ -1,53 +1,31 @@
-# Design QA · Precision White
+# 2026-09-12 设计细化与检查
 
-**Final result: passed**
+本记录替代上一轮笼统的“全部健康”结论。范围为本地合成数据设计原型，不是生产功能验收。
 
-Scope: visual design and the primary demonstration journey. This is not production acceptance of a well-control system or backend algorithms.
+## 本轮实现
+- 总览保留独立循环井行；阶段标题编号、设备等比展示、固定读数位置、异常池体积强调、右侧操作区重新排版。
+- 1280×720 四行完整可见；浏览器读取总览滚动容器 clientHeight / scrollHeight 均为 576，末行底部 684 px，底部状态栏不遮挡井数据。
+- 1366×768 导出总览、监测、回放、事件、工程与设置等 20 个页面状态，包含明暗两套。
+- 统一工作页内容宽度、页边距、表格数值、键盘焦点及按钮反馈。
+- 事件列表选择与预览对应；搜索计数与空结果统一；观察记录不会错误打开 J001 预警。
+- 历史回放支持暂停、拖动、1/2/4/8 倍速，六组曲线定位线及读数跟随。回放配置保存后返回回放。
+- 显示事件标记、细网格、游标开关接入显示状态；工具菜单移除重复显示配置入口。
+- 工程 CSV 使用工程参数；报警 CSV 使用当前筛选记录；监测窗口 CSV 使用图中合成样本。
+- 修复截图导出时原生下拉框总显示第一项的问题。
 
-## Sources and comparison evidence
+## 实际检查
+- 查看并比较本轮 overview-main.png、history-main.png、engineering-3.png、event-0.png、alarms-main.png、display-main.png 与 dark-overview-main.png。
+- 浏览器验证观察队列 → 丰深1 压力短时偏离详情，井深与井号对应。
+- 浏览器验证事件搜索无结果显示 0 条记录、隐藏旧预览，并提供明确空状态。
+- 浏览器验证回放播放 / 暂停，六组图形存在，1366 px 视口无 body 横向溢出。
+- 浏览器验证回放 → 配置 → 保存，返回 #history。
+- 检查过程中浏览器错误与警告日志为空。
 
-- Selected visual truth: `C:/Users/23127/.codex/generated_images/01a08673-f8e6-7490-90aa-544705381a1f/exec-57f9b751-9b8e-41b6-9f0e-63fb152dae6f.png`.
-- User direction supersedes mock errors: white background; no permanent left navigation; categorized, overlaid curves; professional precise scales and values.
-- Source: 1672×943. Normalized with preserved aspect ratio into 1366×768 for comparison.
-- Browser implementation: `qa/monitoring-1366x768.jpg`; CSS viewport 1366×768, devicePixelRatio 1. Native browser screenshot output is JPEG despite the screenshot API; the file extension reflects the actual format.
-- Full-view source and rendered implementation are combined in `qa/full-comparison.png`.
-- Focused legend/header/scale comparison: `qa/header-comparison.png`.
-- Small-display evidence: `qa/monitoring-1280x720.jpg`.
-- Clear deliverable: `../images/02-monitoring.png`, exported from rendered DOM and ECharts SVG at 2× pixel density, 2732×1536. Clear exports supplement, rather than replace, the native-browser QA evidence.
-- State: J001, 30-minute window ending 2026-09-10 01:16 CST, L2 active event, unacknowledged. Source menu-open versus implementation menu-closed is an intentional state difference.
+## 保留限制
+- 全部数据为合成演示，开始/暂停不是现场采集控制。
+- 只有 J001 当前事件附有完整曲线与处置演示；其他记录明确显示未附逐点证据。
+- 只有 J001 具有完整示例工程参数，切换其他井时说明示例来源。
+- 账户认证、密码保存、工程编辑、服务端设置与离线标注仍包含演示流程；本轮未实现后台接口。
+- 此轮没有做完整可访问性审计或生产性能验证。
 
-## Comparison history and fixes
-
-1. [P2] Initial legends and numeric readouts were too small at 1366×768. Increased group titles to 15 px and key values to 13 px; aligned units, restored the distinct colored per-signal scales. Re-captured and inspected the focused comparison.
-2. [P1] The selected generated mock used a shared scale for dissimilar units and depicted falling pit volume beside an increase event. Implemented per-series domains and deterministic sample values. The pit series ends at 102.1 m³ after a 98.0 m³ reference; its increase matches +4.1 m³. Outlet proxy is %, with an independent range from inlet L/s. Pressure, load, rotary also use independent scales.
-3. [P2] Initial event workspace required excessive vertical space before reaching its action. Reduced heading, summary and preview spacing; retained a clear event list and evidence preview. Full clear exports and browser inspection cover the final view.
-4. [P1] The inherited wellbore asset carried a generic 6000 m depth ruler beside J001 values of 2814 m. Replaced it with a generated unscaled structural illustration containing no quantitative ruler. Numerical engineering data remains in the table. No gas-invasion location is asserted. Inspected `../images/08-engineering.png` and `../images/09-wellbore.png`.
-5. [P2] Initial survey tab reused the structural illustration. Replaced it with an ECharts survey plot using the same five MD/inclination/azimuth records shown in its table; explicit separate scales. Inspected `../images/08b-survey.png`.
-6. [P2] Browser full-page screenshot export added blank canvas and compressed small type. Kept native viewport captures for verification and exported the final gallery directly from the rendered DOM at 2× density. Verified actual PNG format and dimensions. Disabled button transitions to prevent intermediate colors in exports.
-
-## Required fidelity surfaces
-
-- **Fonts / typography:** Segoe UI and Microsoft YaHei provide real, consistently rendered Chinese and tabular numbers. The generated mock's raster lettering is intentionally replaced with actual font metrics. Key values and units stay on one line at the two verified widths. Clear PNG exports were read visually.
-- **Spacing / layout:** white full-width plot canvas, compact horizontal navigation, two toolbars totaling 86 px. Six grouped lanes and a separate event marker column. At 1366×768 the net curve plot is 521 px tall. No document overflow at 1366×768 or 1280×720. Management and engineering documents can scroll vertically; main monitoring does not.
-- **Colors / tokens:** white canvas, #F7F8FA toolbar, #19324F text, #195BD7 navigation, neutral separators. Color identifies channels and alarm levels instead of framing every panel. Slightly quieter engineering curve colors than the raster mock are intentional. Meaningful lines use both color and dash style.
-- **Image / asset fidelity:** ECharts renders actual data series and axes. Phosphor icons are used consistently. The wellbore asset is a generated illustration, not a disguised measured schematic. It is displayed with preserved aspect ratio and explicit non-scale language.
-- **Copy / content:** no fabricated model identifiers or raw backend flags in the main operator flow. L1 observation is distinct from formal L2+ events. Human acknowledgment does not end an event. Synthetic-data labels are present. Historical data is distinguished from live data in the header.
-
-## Verification
-
-- Browser: Codex in-app browser, using its supported CUA / locator APIs.
-- Main navigation and tools; 15 / 30 minute selection; follow/pause label; L1 observation queue; multi-character search; J001 event acknowledgment; saving a disposition note; engineering and settings tabs.
-- Edited inlet display maximum from 80 to 90, saved, and observed the lane header change to 0 / 45 / 90. Reload restored the default sample for the delivered monitoring image.
-- Human confirmation changed to 已确认 while the event remained 活动中. Disposition notes appeared on the event timeline.
-- Responsive DOM measurements: 1366×768 → scrollWidth 1366, scrollHeight 768, six groups; 1280×720 → scrollWidth 1280, scrollHeight 720, six groups.
-- Browser error/warning log inspected after navigation and detailed-state capture: empty.
-- `npm run build`: passed. Vite reports an expected large-bundle advisory because the design prototype imports the full ECharts library; this does not affect the local visual acceptance.
-
-## Remaining limits / follow-up
-
-- Backend CRUD, authentication, streaming measurements, industrial alarm audio policies and actual replay sessions are not implemented or safety-validated. Form and secondary actions can be demonstration-only.
-- No claim of pixel identity to the generated mock: scales, sample curves, precise typography and compact spacing deliberately correct its inaccuracies.
-- P3: field validation with operators, gloves/touch targets, screen brightness and additional hardware dimensions should inform a production implementation.
-- No actionable P0/P1/P2 visual findings remain within this design-review scope.
-
-final result: passed
+截图位于 ../screens-hd，图集与源码压缩包由 work/package_precision.py 更新。

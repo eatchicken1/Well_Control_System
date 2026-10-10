@@ -1,0 +1,31 @@
+/* Explicit light/dark contrast tokens. Chart palettes use theme.js. */
+:root{--surface:#fff;--plot:#fff;color-scheme:light}
+:root .app{--surface:#fff;--plot:#fff}
+/* 嵌入主应用时以 .app 作用域重申暗色令牌，避免被宿主主题覆盖。 */
+:root[data-theme=dark],:root[data-theme=dark] .app,:root[data-theme=dark] .workstation-access{color-scheme:dark;--surface:#151d27;--plot:#151d27;--ink:#dce6f2;--muted:#a9b8cb;--blue:#87b0ff;--line:#364456;--soft:#1c2633;--amber:#edb976;
+--t-text-61758e:#a9b8cb;--t-border-dce3ea:#364456;--t-bg-ffffff:#151d27;--t-bg-f7f9fb:#1c2633;--t-text-8191a4:#a9b8cb;--t-border-e5ebf1:#364456;--t-text-8a98aa:#a9b8cb;--t-text-7d8da2:#a9b8cb;--t-text-48617d:#dce6f2;--t-bg-dce5ee:#253347;--t-border-667e98:#364456;--t-bg-abc0d5:#27456c;--t-bg-d5e1e8:#253347;--t-bg-849eb7:#27456c;--t-bg-b97c28:#40536a;--t-border-edf1f5:#364456;--t-border-b3c1ce:#364456;--t-text-4c6580:#a9b8cb;--t-text-8a98a9:#a9b8cb;--t-text-19324f:#87b0ff;--t-text-8795a6:#a9b8cb;--t-bg-a6b5c6:#27456c;--t-bg-728cad:#27456c;--t-bg-b77925:#40536a;--t-bg-f7f9fc:#1c2633;--t-border-8a9caf:#364456;--t-text-687e97:#a9b8cb;--t-bg-edf1f6:#1c2633;--t-text-576d8f:#a9b8cb;--t-border-728cad:#364456;--t-border-b77925:#576f90;--t-bg-fff3df:#3a2c1d;--t-text-a46312:#edb976;--t-text-8493a6:#a9b8cb;--t-bg-acbacb:#27456c;--t-text-9aa7b5:#a9b8cb;--t-text-6a809b:#a9b8cb;--t-text-7a889a:#a9b8cb;--t-text-7b8999:#a9b8cb;--t-bg-edf3fb:#1c2633;--t-bg-f5f8fb:#1c2633;--t-text-425a76:#dce6f2;--t-bg-eaf1fb:#1c2633;--t-text-34597e:#dce6f2;--t-bg-f0f3f6:#1c2633;--t-text-6b7c8e:#a9b8cb;--t-text-4b6b91:#a9b8cb;--t-text-70829a:#a9b8cb;--t-border-b7cbed:#364456;--t-text-ffffff:#a9b8cb;--t-text-8794a3:#a9b8cb;--t-text-4c647c:#dce6f2;--t-text-278768:#80d2ae;--t-text-8495a7:#a9b8cb;--t-text-788597:#a9b8cb;--t-bg-f1f5fb:#1c2633;--t-bg-134cb8:#27456c;--t-text-2c865c:#80d2ae;--t-text-91a0b0:#a9b8cb;--t-bg-d7dee7:#253347;--t-text-647589:#a9b8cb;--t-bg-2c865c:#40536a;--t-bg-fff0d9:#3a2c1d;--t-text-6e7e91:#a9b8cb;--t-text-92a0af:#a9b8cb;--t-text-8390a0:#a9b8cb;--t-bg-f3f5f7:#1c2633;--t-text-738294:#a9b8cb;--t-text-2d7860:#80d2ae;--t-bg-eef5f1:#1c2633;--t-text-be591f:#edb976;--t-bg-fff0e7:#1c2633;--t-text-b73c39:#a9b8cb;--t-bg-fdecec:#1c2633;--t-border-ccd6e1:#364456;--t-border-b4c2d1:#364456;--t-text-8291a2:#a9b8cb;--t-text-687b92:#a9b8cb;--t-border-c08326:#576f90;--t-text-798697:#a9b8cb;--t-text-6d7d90:#a9b8cb;--t-text-9aa7b6:#a9b8cb;--t-bg-f5f8fd:#1c2633;--t-text-95a0ad:#a9b8cb;--t-text-8290a0:#a9b8cb;--t-text-8894a3:#a9b8cb;--t-text-07828d:#72d0d7;--t-text-788a9e:#a9b8cb;--t-text-718296:#a9b8cb;--t-text-8592a2:#a9b8cb;--t-bg-f7f8fa:#1c2633;--t-border-e9edf1:#364456;--t-text-8e9baa:#a9b8cb;--t-text-667c92:#a9b8cb;--t-text-859db2:#a9b8cb;--t-text-8896a6:#a9b8cb;--t-border-e8edf1:#364456;--t-text-6e8094:#a9b8cb;--t-bg-bcc6d2:#27456c;--t-bg-f0f4fa:#1c2633;--t-border-789bc7:#576f90;--t-bg-fbf5e9:#1c2633;--t-border-d2a359:#576f90;--t-text-8a98a8:#a9b8cb;--t-text-6f859c:#a9b8cb;--t-bg-19324f:#26374d;}
+html,body,.app{background:var(--surface);color:var(--ink)}
+.theme-toggle{width:32px;height:32px;min-width:32px;border:0;border-radius:50%;padding:6px;background:#f0f1f2;color:#253346}
+.theme-toggle:hover{background:#e5e9ee}.theme-toggle svg{width:20px;height:20px}
+[data-theme=dark] .theme-toggle{background:#202a36;color:#dce6f2}[data-theme=dark] .theme-toggle:hover{background:#2c394a}
+[data-theme=dark] .primary{background:#426fbb;color:#fff;border-color:#567ec1}[data-theme=dark] .primary:hover{background:#507fce}
+[data-theme=dark] .toggle.on{background:#507fce}[data-theme=dark] .toggle span{background:#e9eff8}
+[data-theme=dark] .hydro-reading.attention strong{background:#253b57}[data-theme=dark] .tank-icon{color:#8baecb}
+[data-theme=dark] .hydraulic-overview img{mix-blend-mode:screen;filter:invert(1) hue-rotate(180deg);background:transparent}
+[data-theme=dark] .stopped img{opacity:.45}
+[data-theme=dark] .rail-node i,[data-theme=dark] .chronology li>i{background:#151d27}
+[data-theme=dark] .rail-node.warn i,[data-theme=dark] .chronology li.warn>i{background:#d4a25b;box-shadow:0 0 0 3px #382c1e}
+[data-theme=dark] .toast{background:#294260;color:#eff5ff}
+[data-theme=dark] .monitor-grid[data-cursor=on]:after{border-color:#8ab5ff}
+[data-theme=dark] .modal-backdrop{background:#05080dbb}
+@media(max-width:1350px){header{gap:12px}nav{gap:12px}.theme-toggle{width:30px;height:30px;min-width:30px}}
+[data-theme=dark] .rail-segment{background:#7c90aa}[data-theme=dark] .rail-segment.observe{background:#98b4d8}[data-theme=dark] .rail-segment.warn{background:#edb976}
+[data-theme=dark] .rail-node i{border-color:#98b4d8}[data-theme=dark] .rail-node.warn i{border-color:#edb976;background:#edb976;box-shadow:0 0 0 3px #382c1e}
+[data-theme=dark] .live>span{background:#80d2ae}[data-theme=dark] .chronology li:before{background:#8a9eb7}[data-theme=dark] .chronology li.warn:before{background:#edb976}
+[data-theme=dark] .hydraulic-status>span>svg{color:#80d2ae}
+
+.login-theme-toggle{position:absolute;right:24px;top:20px}
+[data-theme=dark]{--t-text-19324f:#dce6f2;--t-text-ffffff:#ffffff}
+[data-theme=dark] button.primary,[data-theme=dark] .hydraulic-event>button.primary{color:#ffffff}
+[data-theme=dark] .hydraulic-overview .pump-asset,[data-theme=dark] .hydraulic-overview .well-asset-frame img{filter:brightness(1.2);mix-blend-mode:normal;background:transparent}
+.pump-asset{object-fit:contain}

@@ -207,7 +207,7 @@ function explanationFromWarningDetail(detail: WarningEventReviewDetail): EventEx
   };
   return {
     eventId: event.eventId,
-    candidateId: event.candidateId || 0,
+    candidateId: event.incidentId ?? event.candidateId ?? 0,
     factRevision: 0,
     explanationRevision: 0,
     currentLevel: event.currentLevel,

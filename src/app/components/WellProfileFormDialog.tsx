@@ -1,6 +1,16 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { AlertCircle, LoaderCircle } from 'lucide-react';
 import type { WellProfile, WellProfileMutationRequest } from '../api/wellManagementApi';
+import {
+  DEFAULT_MEASUREMENT_CONTRACT,
+  INLET_SIGNAL_TYPE_OPTIONS,
+  OUTLET_SIGNAL_TYPE_OPTIONS,
+  defaultInletUnitForSignalType,
+  defaultUnitForSignalType,
+  normalizeMeasurementContract,
+  validateMeasurementContract,
+  type WellMeasurementContract,
+} from '../lib/wellMeasurementContract';
 import { Button } from './ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from './ui/dialog';
 import { Input } from './ui/input';
@@ -15,7 +25,20 @@ const EMPTY_FORM: WellProfileMutationRequest = {
   wellType: 'unknown',
   wellStatus: 'active',
   qualityGrade: 'unknown',
+  ...DEFAULT_MEASUREMENT_CONTRACT,
 };
+
+const OUTLET_UNITS = [
+  { value: '%', label: '% · 挡板开度代理量' },
+  { value: 'L/s', label: 'L/s · 真实体积流量' },
+  { value: 'm3/s', label: 'm3/s · 真实体积流量' },
+];
+
+const INLET_UNITS = [
+  { value: 'unknown', label: 'unknown · 未定' },
+  { value: 'L/s', label: 'L/s · 真实体积流量' },
+  { value: 'm3/s', label: 'm3/s · 真实体积流量' },
+];
 
 const WELL_TYPES = [
   { value: 'unknown', label: '未定' },
@@ -38,23 +61,56 @@ const QUALITY_GRADES = [
   { value: 'unknown', label: '未评定' },
 ];
 
-function toForm(profile: WellProfile | null): WellProfileMutationRequest {
-  if (!profile) return { ...EMPTY_FORM };
+function measurementContractFrom(profile: WellProfile | null | undefined): WellMeasurementContract {
+  const source = (profile || {}) as Partial<Record<keyof WellMeasurementContract, unknown>>;
+  const defaults = DEFAULT_MEASUREMENT_CONTRACT;
+  const text = (field: keyof WellMeasurementContract, fallback: string) => {
+    const value = source[field];
+    if (value === undefined || value === null) return fallback;
+    return String(value).trim() || fallback;
+  };
+  const flag = (field: keyof WellMeasurementContract, fallback: boolean) => {
+    const value = source[field];
+    if (value === undefined || value === null) return fallback;
+    return value === true || value === 1 || String(value).toLowerCase() === 'true';
+  };
   return {
-    wellName: profile.wellName,
-    wellCode: profile.wellCode,
-    blockName: profile.blockName || '',
-    fieldName: profile.fieldName || '',
-    targetLayer: profile.targetLayer || '',
-    wellType: profile.wellType || 'unknown',
-    wellStatus: profile.wellStatus || 'active',
-    qualityGrade: profile.qualityGrade || 'unknown',
+    outletSignalType: text('outletSignalType', defaults.outletSignalType),
+    outletSignalUnit: text('outletSignalUnit', defaults.outletSignalUnit),
+    outletCalibrated: flag('outletCalibrated', defaults.outletCalibrated),
+    outletProfileVersion: text('outletProfileVersion', defaults.outletProfileVersion),
+    inletSignalType: text('inletSignalType', defaults.inletSignalType),
+    inletSignalUnit: text('inletSignalUnit', defaults.inletSignalUnit),
+    inletCalibrated: flag('inletCalibrated', defaults.inletCalibrated),
+    inletProfileVersion: text('inletProfileVersion', defaults.inletProfileVersion),
+    pitCalibrationIdentity: text('pitCalibrationIdentity', defaults.pitCalibrationIdentity),
+  };
+}
+
+function toForm(profile: WellProfile | null): WellProfileMutationRequest {
+  const contract = measurementContractFrom(profile);
+  return {
+    ...EMPTY_FORM,
+    ...contract,
+    // A new well may legitimately leave the pit calibration identity open (the
+    // backend records "unconfigured"); an empty field states that honestly
+    // instead of showing the sentinel as if it were a real value.
+    pitCalibrationIdentity: profile ? contract.pitCalibrationIdentity : '',
+    wellName: profile?.wellName || '',
+    wellCode: profile?.wellCode || '',
+    blockName: profile?.blockName || '',
+    fieldName: profile?.fieldName || '',
+    targetLayer: profile?.targetLayer || '',
+    wellType: profile?.wellType || 'unknown',
+    wellStatus: profile?.wellStatus || 'active',
+    qualityGrade: profile?.qualityGrade || 'unknown',
   };
 }
 
 function normalized(form: WellProfileMutationRequest): WellProfileMutationRequest {
   return {
     ...form,
+    ...normalizeMeasurementContract(form),
     wellName: form.wellName.trim(),
     wellCode: form.wellCode?.trim() || undefined,
     blockName: form.blockName?.trim(),
@@ -103,14 +159,24 @@ export function WellProfileFormDialog({
     if (!form.wellName.trim()) return '请填写井名。';
     if (isEditing && !form.wellCode?.trim()) return '请填写规范井号。';
     if (form.wellName.trim().length > 128 || (form.wellCode?.trim().length || 0) > 128) return '井名和井号不能超过 128 个字符。';
-    return '';
-  }, [form.wellCode, form.wellName, isEditing]);
+    // The backend's update path rejects an unconfigured pit-calibration
+    // identity, so the mirror of that rule must block the request locally.
+    return validateMeasurementContract(form, { requirePitCalibration: isEditing });
+  }, [form, isEditing]);
 
   const visibleValidationMessage = !form.wellName.trim() && touched.wellName
     ? '请填写井名。'
     : isEditing && !form.wellCode?.trim() && touched.wellCode
       ? '请填写规范井号。'
       : '';
+
+  // A measurement-contract violation is a hard backend rejection, so it is
+  // surfaced immediately instead of waiting for a field to be "touched"; basic
+  // identity problems keep priority in the message area.
+  const basicIdentityValid = Boolean(form.wellName.trim()) && (!isEditing || Boolean(form.wellCode?.trim()));
+  const measurementMessage = basicIdentityValid
+    ? validateMeasurementContract(form, { requirePitCalibration: isEditing })
+    : '';
 
   const unchanged = isEditing
     && JSON.stringify(normalized(form)) === JSON.stringify(normalized(toForm(profile)));
@@ -129,12 +195,22 @@ export function WellProfileFormDialog({
     setForm((current) => ({ ...current, [key]: value }));
   };
 
+  // Type and unit travel together: the backend pairs FLOW_PADDLE_OPENING with
+  // "%" and TRUE_FLOW_RATE with L/s|m3/s, and rejects any other combination.
+  const updateOutletSignalType = (signalType: string) => {
+    setForm((current) => ({ ...current, outletSignalType: signalType, outletSignalUnit: defaultUnitForSignalType(signalType) }));
+  };
+
+  const updateInletSignalType = (signalType: string) => {
+    setForm((current) => ({ ...current, inletSignalType: signalType, inletSignalUnit: defaultInletUnitForSignalType(signalType) }));
+  };
+
   return <Dialog open={open} onOpenChange={(nextOpen) => !busy && onOpenChange(nextOpen)}>
     <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
       <DialogHeader>
         <DialogTitle>{isEditing ? `编辑 ${profile?.wellName}` : '新增井'}</DialogTitle>
         <DialogDescription>
-          维护井主表中的基础属性。新井只需填写井名，系统会自动生成井号、创建空实时表并完成实时数据集注册。
+          维护井主表中的基础属性与测量通道契约。新井只需填写井名，系统会自动生成井号、创建空实时表并完成实时数据集注册。
         </DialogDescription>
       </DialogHeader>
       <form className="space-y-5" onSubmit={submit}>
@@ -198,9 +274,85 @@ export function WellProfileFormDialog({
             </select>
           </div>
         </div>
-        {(error || visibleValidationMessage) && <div role="alert" className="flex gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-950 dark:bg-red-950/30 dark:text-red-300">
+        <fieldset className="space-y-4 rounded-md border border-slate-200 p-4 dark:border-slate-800">
+          <legend className="px-1 text-sm font-medium">测量通道契约（后端必填）</legend>
+          <p className="text-xs ops-muted">
+            出口/入口信号的物理语义决定是否允许绝对流量差评估；保存井档案时后端会整行重写这些字段，
+            因此编辑时必须原样提交，不能留空。
+          </p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="outlet-signal-type">出口信号类型</Label>
+              <select id="outlet-signal-type" className="h-9 w-full rounded-md border border-input bg-input-background px-3 text-sm" value={form.outletSignalType} onChange={(event) => updateOutletSignalType(event.target.value)}>
+                <OptionList options={OUTLET_SIGNAL_TYPE_OPTIONS} value={form.outletSignalType} />
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="outlet-signal-unit">出口信号单位</Label>
+              <select id="outlet-signal-unit" className="h-9 w-full rounded-md border border-input bg-input-background px-3 text-sm" value={form.outletSignalUnit} onChange={(event) => update('outletSignalUnit', event.target.value)}>
+                <OptionList options={OUTLET_UNITS} value={form.outletSignalUnit} />
+              </select>
+            </div>
+            <div className="flex items-center gap-2 sm:col-span-2">
+              <input
+                id="outlet-calibrated"
+                type="checkbox"
+                className="h-4 w-4 rounded border-slate-300"
+                checked={form.outletCalibrated}
+                onChange={(event) => update('outletCalibrated', event.target.checked)}
+              />
+              <Label htmlFor="outlet-calibrated">出口通道已完成现场标定（真实流量类型必须勾选）</Label>
+            </div>
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="outlet-profile-version">出口配置版本</Label>
+              <Input id="outlet-profile-version" value={form.outletProfileVersion} maxLength={64} placeholder="例如：well-master-v1" onChange={(event) => update('outletProfileVersion', event.target.value)} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="inlet-signal-type">入口信号类型</Label>
+              <select id="inlet-signal-type" className="h-9 w-full rounded-md border border-input bg-input-background px-3 text-sm" value={form.inletSignalType} onChange={(event) => updateInletSignalType(event.target.value)}>
+                <OptionList options={INLET_SIGNAL_TYPE_OPTIONS} value={form.inletSignalType} />
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="inlet-signal-unit">入口信号单位</Label>
+              <select id="inlet-signal-unit" className="h-9 w-full rounded-md border border-input bg-input-background px-3 text-sm" value={form.inletSignalUnit} onChange={(event) => update('inletSignalUnit', event.target.value)}>
+                <OptionList options={INLET_UNITS} value={form.inletSignalUnit} />
+              </select>
+            </div>
+            <div className="flex items-center gap-2 sm:col-span-2">
+              <input
+                id="inlet-calibrated"
+                type="checkbox"
+                className="h-4 w-4 rounded border-slate-300"
+                checked={form.inletCalibrated}
+                onChange={(event) => update('inletCalibrated', event.target.checked)}
+              />
+              <Label htmlFor="inlet-calibrated">入口通道已完成现场标定（真实流量类型必须勾选）</Label>
+            </div>
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="inlet-profile-version">入口配置版本</Label>
+              <Input id="inlet-profile-version" value={form.inletProfileVersion} maxLength={64} placeholder="入口已标定时不能是 unconfigured" onChange={(event) => update('inletProfileVersion', event.target.value)} />
+            </div>
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="pit-calibration-identity">池体积标定标识 {isEditing && <span className="text-red-500">*</span>}</Label>
+              <Input
+                id="pit-calibration-identity"
+                value={form.pitCalibrationIdentity}
+                maxLength={128}
+                placeholder="已批准的现场池体积标定标识，例如 CAL-PIT-2026-01"
+                onChange={(event) => update('pitCalibrationIdentity', event.target.value)}
+              />
+              <p className="text-xs ops-muted">
+                {isEditing
+                  ? '后端保存接口不接受空值或 unconfigured：必须填写已批准的池体积标定标识。'
+                  : '新建井可留空（后端按 unconfigured 记录），但编辑保存前必须补齐。'}
+              </p>
+            </div>
+          </div>
+        </fieldset>
+        {(error || visibleValidationMessage || measurementMessage) && <div role="alert" className="flex gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-950 dark:bg-red-950/30 dark:text-red-300">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-          <span>{error || visibleValidationMessage}</span>
+          <span>{error || visibleValidationMessage || measurementMessage}</span>
         </div>}
         <DialogFooter>
           <Button type="button" variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>取消</Button>

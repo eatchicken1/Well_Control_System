@@ -11,6 +11,17 @@ export interface WellProfile {
   wellType: string;
   wellStatus: string;
   qualityGrade: string;
+  /** Physical meaning of the raw outlet channel; authorizes absolute flow balance. */
+  outletSignalType: string;
+  outletSignalUnit: string;
+  outletCalibrated: boolean;
+  outletProfileVersion: string;
+  inletSignalType: string;
+  inletSignalUnit: string;
+  inletCalibrated: boolean;
+  inletProfileVersion: string;
+  /** Approved field pit-volume calibration identity; never a software version. */
+  pitCalibrationIdentity: string;
   realtimeTableName?: string | null;
   registeredDepthMax?: number | null;
   sectionCount: number;
@@ -20,7 +31,25 @@ export interface WellProfile {
   hasAlgorithmProfile: boolean;
 }
 
-export interface WellProfileMutationRequest {
+/**
+ * The backend's `well_master` measurement-channel columns are part of the
+ * mutation contract: `UpdateAsync` writes every one of them unconditionally, so
+ * omitting a field silently resets it to the C# default. They are therefore
+ * required here and always sent from the well form.
+ */
+export interface WellProfileMeasurementContract {
+  outletSignalType: string;
+  outletSignalUnit: string;
+  outletCalibrated: boolean;
+  outletProfileVersion: string;
+  inletSignalType: string;
+  inletSignalUnit: string;
+  inletCalibrated: boolean;
+  inletProfileVersion: string;
+  pitCalibrationIdentity: string;
+}
+
+export interface WellProfileMutationRequest extends WellProfileMeasurementContract {
   wellName: string;
   /** Optional for create: the backend generates a unique key from wellName. */
   wellCode?: string;

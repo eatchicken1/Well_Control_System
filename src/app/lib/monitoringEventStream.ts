@@ -1,6 +1,6 @@
 import type { Alert, BackendLevel, FlowDataPoint } from '../context/WellControlContext';
-import { operatorEventPresentation, operatorObservationPresentation } from './operatorEventPresentation';
-import { formatSourceDateTime, parseSourceDateMs } from './sourceTime';
+import { operatorEventPresentation, operatorObservationPresentation } from './operatorEventPresentation.ts';
+import { formatSourceDateTime, parseSourceDateMs } from './sourceTime.ts';
 
 export type MonitoringEventKind = 'observation' | 'alarm';
 /**

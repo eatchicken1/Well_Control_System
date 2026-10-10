@@ -30,6 +30,45 @@ export interface FrameQueueCandidate {
   sampleCount?: number;
 }
 
+/** Match a warning row against the selected realtime well across backend
+ * identity namespaces (standard well name, well key, and numeric id). */
+export function matchesWarningResponseWell(
+  row: { wellKey?: unknown; wellName?: unknown; wellId?: unknown; well_key?: unknown; well_name?: unknown; well_id?: unknown },
+  well: { wellId?: unknown; wellName?: unknown },
+) {
+  const actual = [row.wellKey ?? row.well_key, row.wellName ?? row.well_name, row.wellId ?? row.well_id]
+    .map((value) => String(value ?? '').trim())
+    .filter(Boolean);
+  const expected = [well.wellId, well.wellName]
+    .map((value) => String(value ?? '').trim())
+    .filter(Boolean);
+  return expected.length > 0 && actual.some((value) => expected.includes(value));
+}
+
+/** A warning projection may enter the realtime queue only when the selected
+ * well still owns an active, backend-running realtime session. */
+export function acceptsRealtimeWarningScope(scope: {
+  activeViewMode: string;
+  currentWellId: string;
+  monitoredWellIds: string[];
+  monitoringMode?: string;
+  sessionCode?: string;
+  responseSessionCode?: string;
+  runtimeActive: boolean;
+  backendRunning?: boolean;
+}) {
+  const sessionCode = String(scope.sessionCode || '').trim();
+  const responseSessionCode = String(scope.responseSessionCode || '').trim();
+  return scope.activeViewMode === 'realtime'
+    && scope.monitoringMode === 'realtime'
+    && Boolean(scope.currentWellId)
+    && scope.monitoredWellIds.includes(scope.currentWellId)
+    && Boolean(sessionCode)
+    && scope.runtimeActive
+    && scope.backendRunning !== false
+    && (!responseSessionCode || responseSessionCode === sessionCode);
+}
+
 function queueLevel(alert: QueueAlertLike) {
   return Math.max(Number(alert.backendLevel) || 0, Number(alert.peakBackendLevel ?? alert.backendLevel) || 0);
 }

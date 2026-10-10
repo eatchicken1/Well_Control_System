@@ -1,0 +1,50 @@
+/* Runtime integration styles (well directory monitoring toggle). Demo visuals follow precision design tokens. */
+.overview-check{display:inline-flex;align-items:center;gap:8px;cursor:pointer;user-select:none}
+.overview-check input{width:15px;height:15px;accent-color:#195bd7;cursor:pointer;margin:0}
+.overview-check span{font-size:12px;color:#576d8f;letter-spacing:.02em}
+:root[data-theme=dark] .overview-check span{color:#a9b8cb}
+/* Runtime alarm strip: keep long backend evidence inside one row. */
+.alarm-strip .strip-evidence{max-width:30ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.alarm-strip b{white-space:nowrap}
+/* Engineering page: tabbed parameter tables scroll inside the column, no page pagination. */
+.engineering-parameters .tabs{margin-bottom:10px}
+.engineering-parameters .param-scroll{max-height:432px;overflow:auto;padding-right:4px}
+/* 返出站读数：实时数值位数变化会让 max-content 读数块左右漂移，固定块宽保持稳定。 */
+.return-readings .hydro-reading{min-width:86px}
+.return-readings .hydro-reading strong{display:block;text-align:left}
+@media(min-width:1600px){.return-readings .hydro-reading{min-width:108px}}
+/* 返出站整体融入循环回路：读数与图标居中挂在返出管线上，不再悬浮右上角。 */
+.return-station{align-items:center !important;padding:0 9px !important;gap:12px !important}
+.return-readings{width:auto !important;justify-content:flex-start !important}
+.return-instruments{position:relative !important;top:auto !important;left:auto !important;display:flex !important;gap:12px !important;align-items:center !important}
+/* Depth-positioned casing labels (runtime): one compact line per casing string. */
+.casing-label.single-line{padding-bottom:3px;line-height:1.5}
+.casing-label.single-line b{display:inline;font-size:11px;margin-right:7px}
+.casing-label.single-line span{font-size:11px;font-weight:600;margin:0 7px 0 0}
+.casing-label.single-line small{font-size:10px}
+/* Backend boot / connection screen. */
+.boot-screen{min-height:100vh;display:flex;flex-direction:column;gap:14px;align-items:center;justify-content:center;font-size:14px;color:#19324f;background:#f7f9fb}
+.boot-screen button{padding:8px 22px;border:1px solid #195bd7;border-radius:6px;background:#fff;color:#195bd7;font-size:13px;cursor:pointer}
+:root[data-theme=dark] .boot-screen{background:#151d27;color:#dce6f2}
+:root[data-theme=dark] .boot-screen button{background:transparent;color:#87b0ff;border-color:#364456}
+/* 报警与事件空态：占满工作区、居中卡片化，隐藏空的预览列。 */
+.alarm-workspace.alarm-empty{grid-template-columns:1fr}
+.alarm-workspace.alarm-empty .event-list{border-right:0;padding-right:0}
+.alarm-workspace .event-list .empty{min-height:400px;justify-content:center;border:1px dashed var(--line,#dce3ea);border-radius:8px;margin:26px 0;background:var(--t-bg-f7f9fb,#f7f9fb);gap:12px;padding:40px 24px}
+.alarm-workspace .event-list .empty b{font-size:15px;color:var(--ink,#19324f)}
+.alarm-workspace .event-list .empty p{margin:0;font-size:12px;line-height:1.7;max-width:420px;text-align:center}
+:root[data-theme=dark] .alarm-workspace .event-list .empty{background:var(--t-bg-f7f9fb,#1c2633)}
+/* 事件泳道无时间线时的兜底摘要卡：居中卡片，不裸贴泳道底。 */
+.event-track-body .monitor-well-state{align-self:center;margin:14px 12px;padding:12px 14px;border:1px dashed var(--line,#dce3ea);border-radius:8px;background:var(--t-bg-f7f9fb,#f7f9fb);color:var(--ink,#19324f);display:flex;flex-direction:column;gap:8px;align-items:flex-start;font-size:11px;cursor:pointer;text-align:left}
+.event-track-body .monitor-well-state p{margin:0;line-height:1.6}
+.event-track-body .monitor-well-state:hover{border-color:var(--blue,#195bd7)}
+:root[data-theme=dark] .event-track-body .monitor-well-state{background:var(--t-bg-f7f9fb,#1c2633)}
+/* 泳道顶部标签：仅英文小标签，固定于各自泳道左上角，字号沿用原 en 规格。 */
+.channel-head .lane-tag{display:block;font-size:9px;letter-spacing:.8px;font-weight:600;color:var(--t-text-91a0b0,#91a0b0);text-transform:uppercase}
+.channel-title{margin-bottom:2px}
+.axis-lane .lane-tag{font-size:10px;letter-spacing:.9px}
+.event-track .lane-tag{font-size:10px;letter-spacing:.9px}
+@media(min-width:1600px){.channel-head .lane-tag,.axis-lane .lane-tag,.event-track .lane-tag{font-size:10px}}
+:root[data-theme=dark] .channel-head .lane-tag{color:var(--t-text-91a0b0,#a9b8cb)}
+/* 基线参考窗口：标题行内通道下拉。 */
+.evidence-title select{font-size:12px;padding:3px 8px;max-width:150px}

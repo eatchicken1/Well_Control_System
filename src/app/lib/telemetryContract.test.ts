@@ -105,6 +105,12 @@ test('readNullableNumber returns null for non-finite', () => {
   assert.equal(readNullableNumber({ x: Infinity }, ['x']), null);
 });
 
+test('readNullableNumber keeps the previous finite measurement for sparse frames', () => {
+  assert.equal(readNullableNumber({}, ['flowIn'], 16.5), 16.5);
+  assert.equal(readNullableNumber({ flowIn: null }, ['flowIn'], 16.5), 16.5);
+  assert.equal(readNullableNumber({ flowIn: 0 }, ['flowIn'], 16.5), 0);
+});
+
 test('isTrueFlowSemantic identifies true flow variants', () => {
   assert.equal(isTrueFlowSemantic('TrueVolumetricFlow'), true);
   assert.equal(isTrueFlowSemantic('TrueReturnFlow'), true);

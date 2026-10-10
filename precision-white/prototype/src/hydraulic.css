@@ -1,0 +1,103 @@
+
+/* Selected circulation overview; engineering assets remain independent of readings. */
+.hydraulic-overview{display:flex;flex-direction:column;flex:1;min-width:0;--well-col:180px;--event-col:185px;--loop-max:1240px;--loop-cols:.92fr .98fr 1.02fr 1.08fr;--loop-gap:16px}
+.overview-app{height:100vh;min-height:650px}.overview-app>header{background:var(--t-bg-ffffff, #fff)}.overview-context{font-size:16px;font-weight:600}.overview-app .hydraulic-overview{min-height:0}
+.hydraulic-toolbar{min-height:66px;display:flex;align-items:center;gap:15px;padding:10px 20px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.overview-heading{display:flex;align-items:baseline;gap:16px;margin-right:auto}.overview-heading h1{font-size:21px;letter-spacing:0;white-space:nowrap}.overview-heading>span{font-size:11px;color:var(--t-text-7b8999, #7b8999)}
+.hydraulic-filters{display:flex;gap:2px;align-items:center}.hydraulic-filters button{border:0;padding:5px 7px;font-size:12px;gap:6px}.hydraulic-filters button.selected{background:var(--t-bg-edf3fb, #edf3fb);color:var(--blue)}.hydraulic-filters b{font-size:14px}
+.hydraulic-search{display:flex;align-items:center;gap:7px;border:1px solid var(--line);border-radius:3px;padding:0 9px;width:172px;height:32px;color:var(--t-text-7b8999, #7b8999)}.hydraulic-search input{border:0;padding:4px 0;width:100%;font-size:12px;outline-offset:0}.hydraulic-search button{padding:0;border:0}.manage-wells{font-size:12px;padding:6px 9px}
+.hydraulic-scroll{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column}
+.hydraulic-columns{display:grid;grid-template-columns:var(--well-col) minmax(0,1fr) var(--event-col);padding:0 20px;height:36px;min-height:36px;align-items:center;background:var(--t-bg-f5f8fb, #f5f8fb);border-bottom:1px solid var(--line);font-size:12px;font-weight:600;position:sticky;top:0;z-index:3}.hydraulic-columns>div{display:grid;grid-template-columns:var(--loop-cols);column-gap:var(--loop-gap);max-width:var(--loop-max);width:100%;margin:0 auto}.hydraulic-columns>div>span{padding-left:14px}.hydraulic-columns>span:last-child{padding-left:15px;border-left:1px solid var(--line)}
+.hydraulic-rows{display:flex;flex-direction:column;flex:1;min-height:0}
+.hydraulic-row{display:grid;grid-template-columns:var(--well-col) minmax(0,1fr) var(--event-col);padding:0 20px;flex:1;min-height:140px;border-bottom:1px solid var(--line)}
+.hydraulic-well{padding:15px 12px 10px 0;display:flex;flex-direction:column;justify-content:center;min-width:0}
+.hydraulic-well-title{display:flex;align-items:center;gap:7px;flex-wrap:wrap}.hydraulic-well-title>button{border:0;padding:0;background:none;font-size:20px;font-weight:650;letter-spacing:-.4px}.hydraulic-well-title>button:hover{color:var(--blue)}.hydraulic-well-title .badge{font-size:10px;line-height:17px;padding:1px 5px}
+.well-operation{display:flex;gap:8px;flex-wrap:wrap;font-weight:600;font-size:12px;margin:5px 0 7px}.well-operation>span{font-size:10px;color:var(--t-text-7b8999, #7b8999);font-weight:400;flex-basis:100%;line-height:1.35}
+.hydraulic-well dl{display:grid;grid-template-columns:28px 1fr;gap:3px 9px;margin:0;padding:0;font-size:13px}.hydraulic-well dt{font-size:11px;color:var(--t-text-7b8999, #7b8999)}.hydraulic-well dd{margin:0;font-weight:600;text-align:left}.hydraulic-well small{font-size:10px}
+.circuit{position:relative;display:grid;grid-template-columns:1fr 1fr 1.05fr 1.25fr;isolation:isolate}
+.pipe-connections{position:absolute;inset:0;z-index:-1;pointer-events:none}
+.process-station{display:flex;align-items:center;justify-content:flex-start;gap:5px;min-width:0;padding:0 9px 12px;position:relative}
+.station-data{background:var(--t-bg-ffffff, #fff);padding:2px 3px;position:relative;z-index:1}
+.hydro-reading{background:var(--t-bg-ffffff, #fff);padding:1px 3px;position:relative;z-index:1;width:max-content;max-width:100%;line-height:1.35}
+.hydro-reading>span{display:block;font-size:11px;color:var(--t-text-61758e, #61758e);margin-bottom:2px}
+.hydro-reading strong{display:block;font-size:19px;font-weight:650;white-space:nowrap;color:var(--t-text-19324f, #19324f)}
+.hydro-reading small{font-size:11px;margin-left:4px;color:var(--t-text-425a76, #425a76)}.hydro-reading+.hydro-reading{margin-top:5px}.hydro-reading.attention strong{background:var(--t-bg-eaf1fb, #eaf1fb);border-radius:3px}
+.pit-delta{white-space:nowrap;font-size:12px;margin-top:6px;line-height:1.2}.pit-delta>span{display:inline-flex;align-items:center;gap:1px;font-weight:600}.pit-delta small{font-size:9px}
+.tank-icon{background:var(--t-bg-ffffff, #fff);flex:none;width:39px;height:51px;color:var(--t-text-34597e, #34597e);position:relative;z-index:1}
+.pump-asset{width:58px;height:42px;object-fit:cover;object-position:center;flex:none;background:var(--t-bg-ffffff, #fff);position:relative;z-index:1;filter:contrast(1.4)}
+.well-asset-frame{width:36px;height:77px;flex:none;overflow:hidden;background:var(--t-bg-ffffff, #fff);position:relative;z-index:1}.well-asset-frame img{width:100%;height:100%;object-fit:cover;transform:scale(1.25)}
+.pressure-station{gap:6px}.stopped .pump-asset,.stopped .well-asset-frame{filter:grayscale(1);opacity:.7}
+.stopped-label{position:absolute;bottom:24px;left:30%;font-size:10px;background:var(--t-bg-f0f3f6, #f0f3f6);padding:1px 5px;color:var(--t-text-6b7c8e, #6b7c8e);border-radius:2px}
+.return-station{align-items:center;padding:0 9px;gap:12px}
+.return-readings{display:flex;gap:14px;position:relative;z-index:1;align-items:flex-end}.return-readings .hydro-reading+.hydro-reading{margin:0}
+.return-instruments{display:flex;gap:12px;align-items:center;background:var(--t-bg-ffffff, #ffffff);color:var(--t-text-4b6b91, #4b6b91);position:relative;z-index:1}
+.shaker{position:absolute;right:4%;bottom:14%;display:flex;align-items:center;gap:0;flex-direction:column;background:var(--t-bg-ffffff, #fff);z-index:1}
+.shaker img{width:48px;height:33px;object-fit:cover}.shaker span{font-size:9px;line-height:1;color:var(--t-text-70829a, #70829a);white-space:nowrap}
+.hydraulic-event{border-left:1px solid var(--line);margin:15px 0;padding:3px 0 2px 15px;display:flex;flex-direction:column;justify-content:center;align-items:flex-start}
+.hydraulic-event>strong{font-size:13px;font-weight:600;line-height:1.5}
+.hydraulic-event>p{font-size:11px;margin:3px 0 9px}
+.hydraulic-event>button{font-size:12px;padding:5px 10px;color:var(--blue);border-color:var(--t-border-b7cbed, #b7cbed)}.hydraulic-event>button.primary{color:var(--t-text-ffffff, #ffffff);border-color:var(--blue)}
+.well-freshness{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:7px;color:var(--t-text-8794a3, #8794a3);font-size:10px}
+.well-freshness button{border:0;padding:0;color:var(--blue);font-size:10px;background:none;gap:3px}
+.hydraulic-status{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:38px;padding:5px 20px;font-size:11px;color:var(--t-text-4c647c, #4c647c)}
+.hydraulic-status>span{display:flex;align-items:center;gap:5px}.hydraulic-status>span>svg{color:var(--t-text-278768, #278768)}.hydraulic-status small{font-size:10px;color:var(--t-text-8495a7, #8495a7)}
+.hydraulic-pagination{display:flex;align-items:center;gap:8px;font-size:10px;color:var(--t-text-7b8999, #7b8999)}.hydraulic-pagination select{padding:3px;font-size:10px;border:0}.hydraulic-pagination button{padding:3px;border:0}.hydraulic-pagination button:disabled{opacity:.3;cursor:default}
+.hydraulic-empty{min-height:340px;display:flex;align-items:center;justify-content:center;flex-direction:column;flex:1;color:var(--t-text-7b8999, #7b8999);gap:10px}.hydraulic-empty h2{margin:0}.hydraulic-empty p{margin:0 0 10px}
+@media(min-width:1600px){.hydraulic-overview{--well-col:225px;--event-col:220px}.hydraulic-toolbar{min-height:74px}.overview-heading h1{font-size:24px}.overview-heading>span{font-size:13px}.hydraulic-columns{height:44px;min-height:44px;font-size:14px}.hydraulic-row{min-height:176px}.hydraulic-well-title>button{font-size:25px}.hydraulic-well-title .badge{font-size:12px}.well-operation{font-size:14px}.well-operation>span{font-size:12px}.hydraulic-well dl{font-size:16px;grid-template-columns:34px 1fr}.hydraulic-well dt{font-size:13px}.hydraulic-well small{font-size:12px}.hydro-reading strong{font-size:25px}.hydro-reading>span,.hydro-reading small{font-size:13px}.pit-delta{font-size:13px}.pit-delta small{font-size:11px}.tank-icon{width:48px;height:64px}.pump-asset{width:76px;height:52px}.well-asset-frame{width:44px;height:98px}.process-station{gap:12px}.return-readings{gap:16px}.hydraulic-event>strong{font-size:16px}.hydraulic-event>p{font-size:13px}.hydraulic-event>button{font-size:14px}.well-freshness,.well-freshness button{font-size:12px}.shaker img{width:62px;height:40px}.shaker span{font-size:11px}}
+@media(max-width:1279px){.hydraulic-overview{--well-col:160px;--event-col:165px}.hydraulic-toolbar{gap:8px;padding:8px 14px}.overview-heading>span{display:none}.hydraulic-row,.hydraulic-columns{padding-left:14px;padding-right:14px}.hydraulic-well-title>button{font-size:18px}.process-station{padding-left:4px;padding-right:4px;gap:3px}.tank-icon{width:30px}.pump-asset{width:45px}.hydro-reading strong{font-size:17px}.pit-delta small{display:block;margin-top:3px}.return-readings{gap:5px}.well-asset-frame{width:28px}.hydraulic-event{padding-left:10px}.hydraulic-event>strong{font-size:12px}}
+@media(max-width:1023px){.hydraulic-scroll{overflow-x:auto}.hydraulic-columns,.hydraulic-row{min-width:1000px}.overview-app{height:auto;min-height:100vh}.hydraulic-row{min-height:155px}.hydraulic-toolbar{flex-wrap:wrap}.overview-heading{flex-basis:100%;margin:0}.hydraulic-status{flex-wrap:wrap}.hydraulic-status small{margin-left:auto}.overview-context{font-size:13px}}
+.monitor-well-state{padding:24px 12px;font-size:12px}.monitor-well-state p{margin-top:12px;color:var(--t-text-788597, #788597)}.monitor-context-strip{color:var(--t-text-19324f, #19324f)}
+.hydraulic-row{overflow:hidden}.circuit{min-height:0}
+/* 整体左右收缩：同一横向内边距作用于列头与行，网格轨道一致，顶部文字与设备站严格对齐。 */
+@media(max-width:1279px){.hydraulic-columns,.hydraulic-row{padding-left:14px;padding-right:14px}}
+.hydraulic-row{flex:0 0 calc((100vh - 188px)/4);min-height:132px}@media(min-width:1600px){.hydraulic-row{flex-basis:calc((100vh - 208px)/4);min-height:160px}}@media(max-width:1023px){.hydraulic-row{flex-basis:155px;min-height:155px}}
+.hydraulic-well{padding:6px 12px 6px 0}.hydraulic-well-title>button{line-height:1.25}.well-operation{display:flex;align-items:center;flex-wrap:nowrap;gap:8px;margin:3px 0;line-height:17px}.well-operation>.badge{flex-basis:auto;font-size:10px;line-height:17px;padding:1px 5px;font-weight:600}.well-region{display:block;font-size:10px;line-height:14px;color:var(--t-text-7b8999, #7b8999);margin-bottom:5px}.hydraulic-well dl{gap:1px 9px;line-height:18px}@media(min-width:1600px){.well-operation>.badge{font-size:12px;line-height:20px}.well-region{font-size:12px;line-height:18px}.hydraulic-well dl{line-height:22px}}
+.well-entry-actions{display:flex;align-items:center;gap:10px;margin-top:8px;white-space:nowrap}.well-entry-actions button{border:0;background:transparent;color:var(--blue);padding:0;font-size:10px;gap:3px}.well-monitor-controls{display:flex;align-items:center;gap:6px;margin-top:8px;font-size:9px;color:var(--muted);width:100%;white-space:nowrap}.well-monitor-controls button{padding:0;border:0;background:transparent;color:var(--muted);font-size:9px;gap:2px}.well-monitor-controls small{font-size:8px;margin-left:auto}.monitor-running{color:#27795d}.monitor-running:before{content:'';display:inline-block;width:4px;height:4px;border-radius:50%;background:currentColor;margin-right:4px}.monitor-paused{color:var(--amber)}.hydraulic-event .overview-event-action{padding:3px 8px;font-size:11px}.hydraulic-event{margin-top:10px;margin-bottom:10px}.hydraulic-event>p{margin-bottom:5px}.monitoring-paused .circuit{opacity:.72}[data-theme=dark] .monitor-running{color:#80d2ae}@media(min-width:1600px){.well-entry-actions button{font-size:12px}.well-monitor-controls,.well-monitor-controls button{font-size:11px}.well-monitor-controls small{font-size:10px}.hydraulic-event .overview-event-action{font-size:13px;padding:5px 10px}}@media(max-width:1279px){.well-entry-actions{gap:7px}.well-entry-actions button{font-size:9px}.well-entry-actions button svg{width:11px}.well-monitor-controls{gap:4px}.well-monitor-controls small{display:none}}
+
+/* Overview refinement: preserve equipment proportions, tighten the loop, and give decisions more room. */
+.hydraulic-overview{--well-col:190px;--event-col:266px}
+/* 循环流程区按内容收缩并居中：两侧列只占内容宽度，避免宽屏下出现整条空白带。 */
+.hydraulic-columns>div,.circuit{grid-template-columns:var(--loop-cols);column-gap:var(--loop-gap);max-width:var(--loop-max);width:100%;margin:0 auto}
+.hydraulic-columns>div>span{padding-left:12px}
+.circuit{padding-right:8px}
+.process-station{justify-content:flex-start;padding-left:12px;padding-right:12px;gap:5px}
+.return-station{justify-content:flex-start}
+.pump-asset{width:68px;height:48px;object-fit:contain;object-position:center;filter:contrast(1.3)}
+.hydraulic-event{margin:5px 0;padding:3px 0 3px 16px;display:grid;grid-template-columns:1fr;align-content:center;gap:4px;position:relative;min-width:0}
+.hydraulic-event:before{content:'';position:absolute;left:-1px;top:7px;bottom:7px;width:2px;background:var(--t-border-b7cbed,#b7cbed)}
+.hydraulic-event.event-level-2:before{background:var(--amber)}
+.hydraulic-event.event-level-1:before{background:var(--blue)}
+.event-summary{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:2px 7px;min-width:0}
+.event-summary strong{font-size:13px;font-weight:650;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.event-summary p{grid-column:1/-1;font-size:10px;line-height:1.25;margin:0}
+.event-level-label{font-size:9px;line-height:17px;padding:0 5px;border-radius:2px;background:var(--t-bg-f0f3f6,#f0f3f6);color:var(--muted);white-space:nowrap}
+.event-level-label.l2{background:var(--t-bg-fff3df,#fff3df);color:var(--amber)}
+.event-level-label.l1{background:var(--t-bg-edf3fb,#edf3fb);color:var(--blue)}
+.well-entry-actions{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:0;white-space:nowrap}
+.well-entry-actions button{display:grid;grid-template-columns:auto 1fr auto;align-items:center;text-align:left;border:1px solid var(--line);border-radius:3px;background:var(--t-bg-ffffff,#fff);color:var(--blue);padding:5px 6px;font-size:10px;gap:4px;min-width:0}
+.well-entry-actions button:hover{border-color:var(--t-border-b7cbed,#b7cbed);background:var(--t-bg-edf3fb,#edf3fb)}
+.event-footer{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:6px;padding-top:3px;border-top:1px solid var(--line);font-size:9px;color:var(--muted);white-space:nowrap}
+.event-footer small{font-size:8px;text-align:right}
+.event-footer button{padding:1px 0;border:0;background:transparent;color:var(--muted);font-size:9px;gap:2px}
+.hydraulic-event .overview-event-action{width:100%;justify-content:center;padding:4px 8px;font-size:10px;margin:0}
+[data-theme=dark] .event-level-label.l2{background:#3a2c1d}
+[data-theme=dark] .event-level-label.l1{background:#1c3150}
+@media(min-width:1600px){
+ .hydraulic-overview{--well-col:226px;--event-col:318px}
+ .hydro-reading strong{font-size:23px}.hydro-reading>span,.hydro-reading small{font-size:12px}
+ .tank-icon{width:46px;height:62px}.pump-asset{width:105px;height:64px}.well-asset-frame{width:42px;height:94px}
+ .process-station{gap:8px}.return-readings{gap:14px}.shaker img{width:58px;height:38px}.shaker span{font-size:10px}
+ .event-summary strong{font-size:15px}.event-summary p{font-size:12px}.event-level-label{font-size:10px}
+ .well-entry-actions button{font-size:11px;padding:6px 7px}.event-footer,.event-footer button{font-size:10px}.event-footer small{font-size:9px}
+ .hydraulic-event .overview-event-action{font-size:11px;padding:5px 10px}
+}
+@media(max-width:1279px){
+ .hydraulic-overview{--well-col:156px;--event-col:220px}
+ .process-station{padding-left:3px;padding-right:3px;gap:2px}.pump-asset{width:56px;height:42px}
+ .hydraulic-event{padding-left:11px}.event-summary strong{font-size:12px}
+ .well-entry-actions button{font-size:9px;padding:4px}.well-entry-actions button svg:last-child{display:none}
+ .event-footer{gap:4px}.event-footer small{display:none}
+}
+.hydraulic-well-title h2{margin:0;font-size:20px;font-weight:650;letter-spacing:-.4px;line-height:1.25}
+@media(min-width:1600px){.hydraulic-well-title h2{font-size:25px}}
+@media(max-width:1279px){.hydraulic-well-title h2{font-size:18px}}

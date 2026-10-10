@@ -1,4 +1,4 @@
-import { authenticatedFetch } from './authToken';
+import { authenticatedFetch } from './authToken.ts';
 
 export const OUTLET_SIGNAL_SEMANTIC_SETTING_KEY = 'outlet_signal_semantic';
 export type OutletSignalSemantic = 'TrueVolumetricFlow' | 'ValveOpeningProxy';

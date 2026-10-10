@@ -62,11 +62,27 @@ function object(value: unknown): ObjectLike | null {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as ObjectLike : null;
 }
 
+function usable(value: unknown) {
+  return value !== undefined && value !== null && String(value).trim() !== '';
+}
+
+/**
+ * Field lookup over the two JSON naming policies this system emits: MVC
+ * endpoints answer in camelCase, while the realtime SSE frames are serialized
+ * with System.Text.Json defaults (PascalCase). Exact matches are tried first, so
+ * a payload that carries both spellings keeps its canonical field.
+ */
 function read(source: ObjectLike | null | undefined, keys: string[]) {
   if (!source) return undefined;
   for (const key of keys) {
     const value = source[key];
-    if (value !== undefined && value !== null && String(value).trim() !== '') return value;
+    if (usable(value)) return value;
+  }
+  const entries = Object.entries(source);
+  for (const key of keys) {
+    const normalized = key.toLowerCase();
+    const match = entries.find(([name]) => name.toLowerCase() === normalized);
+    if (match && usable(match[1])) return match[1];
   }
   return undefined;
 }

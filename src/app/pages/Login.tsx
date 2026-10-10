@@ -1,9 +1,8 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router';
 import { useAuth } from '../context/AuthContext';
 // @ts-expect-error The accepted design source is JSX and is migrated in place.
-import { PrecisionLogin } from '../../../precision-white/prototype/src/App.jsx';
-import '../../../precision-white/prototype/src/styles.css';
+import PrecisionAccessLogin from '../../../precision-white/prototype/src/LoginPage.jsx';
 
 const REMEMBERED_USERNAME_KEY = 'wcs-login-username';
 
@@ -54,8 +53,9 @@ export default function Login() {
 
   if (user) return <Navigate to={from} replace />;
 
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
+  // The prototype access form already calls preventDefault before invoking
+  // onSubmit, so the handler receives no event argument.
+  const submit = async () => {
     setError('');
     if (!username.trim() || !password) {
       setError('请输入用户名和密码。');
@@ -75,27 +75,20 @@ export default function Login() {
   };
 
   return (
-    <main className="app">
-      <PrecisionLogin
-        username={username}
-        password={password}
-        error={error}
-        submitting={submitting}
-        onUsernameChange={(value: string) => {
-          setUsername(value);
-          if (error) setError('');
-        }}
-        onPasswordChange={(value: string) => {
-          setPassword(value);
-          if (error) setError('');
-        }}
-        onSubmit={submit}
-      />
-      <footer>
-        <span>WCS / 井控监测系统</span>
-        <span>安全访问</span>
-        <span>{new Date().getFullYear()}</span>
-      </footer>
-    </main>
+    <PrecisionAccessLogin
+      username={username}
+      password={password}
+      error={error}
+      submitting={submitting}
+      onUsernameChange={(value: string) => {
+        setUsername(value);
+        if (error) setError('');
+      }}
+      onPasswordChange={(value: string) => {
+        setPassword(value);
+        if (error) setError('');
+      }}
+      onSubmit={submit}
+    />
   );
 }

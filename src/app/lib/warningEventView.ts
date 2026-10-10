@@ -1,6 +1,6 @@
 import type { BackendLevel } from '../context/WellControlContext';
 import type { WarningEventLatestFrame, WarningEventReviewItem, WarningEventTrendPoint } from '../api/warningsApi';
-import { formatSourceTime, parseSourceDateMs } from './sourceTime';
+import { formatSourceTime, parseSourceDateMs } from './sourceTime.ts';
 
 /**
  * Shared presentation helpers for persisted warning events (list rows,
@@ -22,8 +22,13 @@ export function eventLevel(event: WarningEventReviewItem) {
   return Math.max(safeLevel(event.currentLevel), safeLevel(event.highestLevel)) as BackendLevel;
 }
 
+/**
+ * The backend exposes the incident lifecycle as `incidentState`
+ * (SafetyIncidentState); `candidateState` is only a legacy alias kept for older
+ * payloads, and `status` is the persisted review status (active/ended/...).
+ */
 export function lifecycleKey(event: WarningEventReviewItem) {
-  return (event.candidateState || event.status || '').trim().toLowerCase();
+  return (event.incidentState || event.candidateState || event.status || '').trim().toLowerCase();
 }
 
 export function isEnded(event: WarningEventReviewItem) {
@@ -41,9 +46,10 @@ export function lifecycleLabel(event: WarningEventReviewItem) {
   if (isEnded(event)) return state === 'closedunresolved' ? '已关闭·未解除' : '已结束';
   if (state === 'tracking') return '持续跟踪';
   if (state === 'observing' || state === 'watch') return '异常观察';
-  if (state === 'recovering') return '恢复观察';
+  if (state === 'recovering' || state === 'recovery') return '恢复观察';
   if (state === 'hold') return '保持（解释冻结）';
   if (state === 'confirmed') return '风险确认';
+  if (state === 'open') return '预警中';
   return event.status === 'active' ? '预警中' : event.status || '待确认';
 }
 

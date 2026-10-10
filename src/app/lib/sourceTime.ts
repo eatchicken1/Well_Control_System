@@ -1,16 +1,21 @@
 /**
- * Source telemetry uses China civil time for legacy DATETIME values.  Keep
- * this contract independent of the browser/host timezone: an offset-less
- * value is always interpreted as UTC+08:00, while an offset-aware value keeps
- * the instant represented by its explicit offset.
+ * Source telemetry uses China civil time. Every payload carries Beijing time
+ * in its literal fields — some carry a misleading `+00:00`/`Z` suffix from
+ * serialization, but there is no real offset: the literal value IS local time.
+ * Strip any explicit offset and interpret the literal under the source zone
+ * (UTC+8) so display and arithmetic both use the literal civil time.
  */
 export const SOURCE_TIME_OFFSET_MINUTES = 8 * 60;
 const SOURCE_TIME_OFFSET_MS = SOURCE_TIME_OFFSET_MINUTES * 60 * 1000;
 const EXPLICIT_OFFSET = /(?:z|[+-]\d{2}:?\d{2})$/i;
 
 function sourceText(value: string) {
-  const text = value.trim();
-  if (!text || EXPLICIT_OFFSET.test(text)) return text;
+  let text = value.trim();
+  if (!text) return text;
+
+  // 后端部分载荷带 `+00:00`/`Z` 尾缀，但字面值就是北京民用时间（现场无时差）。
+  // 剥离显式偏移后统一按源时区解释，展示与差值都取字面值。
+  text = text.replace(EXPLICIT_OFFSET, '');
 
   // MySQL DATETIME values are normally `YYYY-MM-DD HH:mm:ss[.fraction]`.
   // Normalize the separator before adding the explicit source offset so the
@@ -82,12 +87,10 @@ export function formatSourceDate(value?: string | number | Date | null) {
  * whose ordering is completed by source_row_no.
  */
 export function toSourceDateTimeOffset(value?: string | null) {
-  const text = String(value || '').trim();
+  let text = String(value || '').trim();
   if (!text) return undefined;
-  if (EXPLICIT_OFFSET.test(text)) {
-    const millis = parseSourceDateMs(text);
-    return millis === null ? undefined : new Date(millis).toISOString();
-  }
+  // 字面即北京时间：剥离任何显式偏移尾缀后按源时区输出。
+  text = text.replace(EXPLICIT_OFFSET, '');
 
   const normalized = text.replace(' ', 'T');
   // Only append the offset for an ISO-like civil date. Returning undefined for

@@ -46,7 +46,11 @@ export default defineConfig(({ mode }) => {
       // Keep Vite from watching its locked cache files and crashing the dev
       // server when the profile is active.
       watch: {
-        ignored: ['**/.edge-temp/**'],
+        // Scratch/build output inside the workspace can be locked while it is
+        // being written (a dotnet publish into tmp/, an export, a browser
+        // profile). An unhandled FSWatcher EBUSY used to kill the dev server,
+        // so every non-source directory stays out of the watcher.
+        ignored: ['**/.edge-temp/**', '**/precision-white/prototype/dist/**', '**/tmp/**', '**/output/**'],
       },
       proxy: {
         '/api/realtime': {
