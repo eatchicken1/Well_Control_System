@@ -18,6 +18,11 @@ const base = { reviewId: review.reviewId, annotatorId: 'A1', eventKey: 'hidden',
   transitionIntervalStart: '', transitionIntervalEnd: '', notes: 'raw trend only', sourceVersion: 'test', annotationVersion: 'v2' };
 const record = (patch = {}, id = 'blind-1') => createBlindAnnotation({ ...base, ...patch }, id, '2026-01-01T00:03:00Z');
 
+test('blind annotation boundaries preserve source clock fields across legacy suffixes', () => {
+  const item = record({segmentStart:'2026-01-01T00:00:00+08:00',segmentEnd:'2026-01-01 00:02:30'});
+  assert.equal(validateBlindWindowCompletion(review,[item]).complete,true);
+});
+
 test('BlindModeDoesNotExposeModelLabels or SelectionStrata', () => {
   for (const forbidden of ['v1FineLabel', 'futureNetBitDepth8s', 'selectionStrata', 'pumpGateStatus'])
     assert.throws(() => validateBlindDataset({ packVersion: 'v2', reviewWindows: [], [forbidden]: 'forbidden' }));

@@ -1,30 +1,26 @@
 /**
- * Source telemetry uses China civil time. Every payload carries Beijing time
- * in its literal fields — some carry a misleading `+00:00`/`Z` suffix from
- * serialization, but there is no real offset: the literal value IS local time.
- * Strip any explicit offset and interpret the literal under the source zone
- * (UTC+8) so display and arithmetic both use the literal civil time.
+ * Telemetry display and arithmetic preserve the source's literal clock.
+ * UTC fields are a neutral numeric representation for those clock fields,
+ * not an instruction to add a timezone offset. Legacy suffixes do not shift
+ * telemetry, and numeric timestamps use the same representation as strings.
  */
-export const SOURCE_TIME_OFFSET_MINUTES = 8 * 60;
-const SOURCE_TIME_OFFSET_MS = SOURCE_TIME_OFFSET_MINUTES * 60 * 1000;
+export const SOURCE_CLOCK_CONTRACT = 'source-clock-literal-v2';
 const EXPLICIT_OFFSET = /(?:z|[+-]\d{2}:?\d{2})$/i;
 
 function sourceText(value: string) {
   let text = value.trim();
   if (!text) return text;
 
-  // 后端部分载荷带 `+00:00`/`Z` 尾缀，但字面值就是北京民用时间（现场无时差）。
-  // 剥离显式偏移后统一按源时区解释，展示与差值都取字面值。
+  // Preserve the supplied clock even when legacy payloads carry a suffix.
   text = text.replace(EXPLICIT_OFFSET, '');
 
   // MySQL DATETIME values are normally `YYYY-MM-DD HH:mm:ss[.fraction]`.
-  // Normalize the separator before adding the explicit source offset so the
-  // ECMAScript parser never falls back to the host's local timezone.
+  // Use UTC fields so parsing never depends on the browser's local timezone.
   const normalized = text.replace(' ', 'T');
-  return `${normalized}+08:00`;
+  return `${normalized}Z`;
 }
 
-/** Parse a telemetry timestamp into an instant using the source-time contract. */
+/** Parse source clock fields into a timezone-independent numeric coordinate. */
 export function parseSourceDate(value?: string | number | null): Date | null {
   if (value === undefined || value === null || value === '') return null;
   if (typeof value === 'number') {
@@ -45,9 +41,7 @@ export function parseSourceDateMs(value?: string | number | null) {
 function sourceParts(value: string | number | Date) {
   const millis = value instanceof Date ? value.getTime() : parseSourceDateMs(value);
   if (millis === null || !Number.isFinite(millis)) return null;
-  // Add the fixed source offset and read UTC fields. This is deterministic even
-  // when the browser is running in UTC, a DST zone, or another local timezone.
-  const shifted = new Date(millis + SOURCE_TIME_OFFSET_MS);
+  const shifted = new Date(millis);
   return {
     year: shifted.getUTCFullYear(),
     month: shifted.getUTCMonth() + 1,
@@ -63,7 +57,7 @@ function pad(value: number, width = 2) {
   return String(value).padStart(width, '0');
 }
 
-/** Format an instant as source-civil `YYYY-MM-DD HH:mm:ss`. */
+/** Format source clock fields as `YYYY-MM-DD HH:mm:ss` without a timezone shift. */
 export function formatSourceDateTime(value?: string | number | Date | null) {
   if (value === undefined || value === null || value === '') return '';
   const parts = sourceParts(value);
@@ -89,7 +83,9 @@ export function formatSourceDate(value?: string | number | Date | null) {
 export function toSourceDateTimeOffset(value?: string | null) {
   let text = String(value || '').trim();
   if (!text) return undefined;
-  // 字面即北京时间：剥离任何显式偏移尾缀后按源时区输出。
+  // This is the API wire contract, not display arithmetic: the backend maps
+  // source-civil input to its UTC persistence domain. Keep the literal clock
+  // and declare its source offset; never shift the clock fields here.
   text = text.replace(EXPLICIT_OFFSET, '');
 
   const normalized = text.replace(' ', 'T');

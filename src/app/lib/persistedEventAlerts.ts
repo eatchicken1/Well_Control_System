@@ -1,6 +1,6 @@
 import type { Alert, BackendLevel } from '../context/WellControlContext';
 import type { WarningEventReviewItem } from '../api/warningsApi';
-import { formatSourceDate, formatSourceTime } from './sourceTime.ts';
+import { formatSourceDate, formatSourceTime, parseSourceDateMs } from './sourceTime.ts';
 import { operatorEventPresentation } from './operatorEventPresentation.ts';
 
 /**
@@ -60,10 +60,10 @@ function normalizeWellKey(value: unknown) {
 function lifecycleOf(row: WarningEventReviewItem) {
   const incidentState = text(row.incidentState || row.candidateState).toLowerCase();
   const status = text(row.status).toLowerCase();
-  const terminal = TERMINAL_LIFECYCLE.has(status) || TERMINAL_LIFECYCLE.has(incidentState);
+  const terminal = Boolean(text(row.endTime)) || TERMINAL_LIFECYCLE.has(status) || TERMINAL_LIFECYCLE.has(incidentState);
   return {
     eventState: incidentState || status || 'tracking',
-    lifecycleStatus: terminal ? 'ended' : (status || incidentState || 'active'),
+    lifecycleStatus: incidentState === 'closedunresolved' ? 'closedunresolved' : terminal ? 'ended' : (incidentState || status || 'active'),
     ended: terminal,
   };
 }
@@ -121,6 +121,8 @@ export function persistedEventAlert(row: unknown, scope: PersistedEventScope = {
     wellId: wellKey,
     wellName,
     sessionCode: text(source.sessionCode) || undefined,
+    startTime: text(source.startTime),
+    lastObservedAt: endTime || undefined,
     // `time`/`date` must describe the same civil clock the rest of the
     // workspace uses: the list derives elapsed time from these two fields, and
     // pairing a civil date with a raw offset-aware clock was off by the source
@@ -137,6 +139,7 @@ export function persistedEventAlert(row: unknown, scope: PersistedEventScope = {
     primaryParameter: presentation.primaryParameter,
     message: presentation.title,
     acknowledged: source.isAcknowledged === true,
+    needsManualReview: source.needsManualReview === true,
     code: eventId,
     backendEventId: eventId,
     currentBackendLevel: currentLevel,
@@ -168,8 +171,8 @@ export function persistedEventAlerts(rows: unknown, scope: PersistedEventScope =
     .filter((alert): alert is Alert => alert !== null)
     .filter((alert) => !scope.wellId || !alert.wellId || alert.wellId === scope.wellId)
     .sort((left, right) => {
-      const leftTime = Date.parse(left.time) || 0;
-      const rightTime = Date.parse(right.time) || 0;
+      const leftTime = parseSourceDateMs(left.startTime || `${left.date || ''} ${left.time || ''}`.trim()) ?? 0;
+      const rightTime = parseSourceDateMs(right.startTime || `${right.date || ''} ${right.time || ''}`.trim()) ?? 0;
       if (leftTime !== rightTime) return rightTime - leftTime;
       return String(right.code || '').localeCompare(String(left.code || ''));
     });
@@ -184,12 +187,35 @@ export function persistedEventAlerts(rows: unknown, scope: PersistedEventScope =
 export function mergeAlertSources(live: Alert[], persisted: Alert[]): Alert[] {
   if (!persisted.length) return live;
   if (!live.length) return persisted;
-  const seen = new Set(live.map((alert) => String(alert.code || alert.backendEventId || alert.warningId || alert.id)));
+  const identity = (alert: Alert) => String(alert.code || alert.backendEventId || alert.warningId || alert.id);
+  const persistedById = new Map(persisted.map(alert => [identity(alert), alert]));
+  const observedAt = (alert: Alert) => parseSourceDateMs(alert.lastObservedAt || alert.endTime
+    || (alert.lastDate && alert.lastTime ? `${alert.lastDate} ${alert.lastTime}` : alert.lastTime));
+  const mergedLive = live.map(alert => {
+    const stored = persistedById.get(identity(alert));
+    if (!stored) return alert;
+    const liveTime = observedAt(alert), storedTime = observedAt(stored);
+    const storedNewer = liveTime !== null && storedTime !== null
+      && (storedTime > liveTime || storedTime === liveTime && Boolean(stored.endTime));
+    const latest = storedNewer ? { ...alert, ...stored } : alert;
+    const reviewChanged = (stored.acknowledgementCount || 0) > (alert.acknowledgementCount || 0)
+      || Boolean(stored.acknowledgedAt && !alert.acknowledgedAt);
+    const storedReviewNewer = (stored.acknowledgementCount || 0) >= (alert.acknowledgementCount || 0);
+    if (!storedNewer && !reviewChanged && ((!stored.acknowledged || alert.acknowledged) && (alert.warningId || !stored.warningId))) return alert;
+    return { ...latest, warningId: alert.warningId || stored.warningId,
+      acknowledged: alert.acknowledged || stored.acknowledged,
+      ackStatus: alert.acknowledged || stored.acknowledged ? 'acknowledged' : alert.ackStatus,
+      acknowledgedBy: storedReviewNewer ? stored.acknowledgedBy || alert.acknowledgedBy : alert.acknowledgedBy || stored.acknowledgedBy,
+      acknowledgedAt: storedReviewNewer ? stored.acknowledgedAt || alert.acknowledgedAt : alert.acknowledgedAt || stored.acknowledgedAt,
+      acknowledgementCount: Math.max(alert.acknowledgementCount || 0, stored.acknowledgementCount || 0),
+      peakBackendLevel: Math.max(alert.peakBackendLevel || 0, stored.peakBackendLevel || 0) as BackendLevel };
+  });
+  const seen = new Set(live.map(identity));
   const extra = persisted.filter((alert) => {
     const key = String(alert.code || alert.backendEventId || alert.warningId || alert.id);
     return !seen.has(key);
   });
-  return extra.length ? [...live, ...extra] : live;
+  return extra.length ? [...mergedLive, ...extra] : mergedLive.every((item,index) => item === live[index]) ? live : mergedLive;
 }
 
 /** Civil start/end strings for the detail header, tolerating missing ends. */

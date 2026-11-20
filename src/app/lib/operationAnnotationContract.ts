@@ -1,3 +1,7 @@
+import { parseSourceDateMs } from './sourceTime.ts';
+
+const sourceMillis = (value: string) => parseSourceDateMs(value) ?? Number.NaN;
+
 export const MANUAL_OPERATION_KINDS = [
   'RotaryDrilling', 'SlideDrilling', 'Circulation', 'ReamingOrBackreaming', 'TrippingIn', 'TrippingOut',
   'Connection', 'StaticObservation', 'OtherMechanical', 'Unknown', 'InsufficientTelemetry',
@@ -81,13 +85,13 @@ export function validateBlindWindowCompletion(review: BlindReviewWindow, records
   const boundaryEnd = review.frames.at(-1)?.timestamp ?? '';
   const issues: string[] = [];
   if (!boundaryStart || !boundaryEnd) return { complete: false, issues: ['NO_TELEMETRY_BOUNDARY'], boundaryStart, boundaryEnd };
-  const startMs = Date.parse(boundaryStart); const endMs = Date.parse(boundaryEnd);
+  const startMs = sourceMillis(boundaryStart); const endMs = sourceMillis(boundaryEnd);
   const segments = primaryBlindRecords(records).filter((record) => record.reviewId === review.reviewId)
-    .slice().sort((a, b) => Date.parse(a.segmentStart) - Date.parse(b.segmentStart) || a.annotationId.localeCompare(b.annotationId));
+    .slice().sort((a, b) => sourceMillis(a.segmentStart) - sourceMillis(b.segmentStart) || a.annotationId.localeCompare(b.annotationId));
   if (!segments.length) issues.push('NO_BLIND_SEGMENTS');
   let cursor = startMs;
   for (const segment of segments) {
-    const segmentStart = Date.parse(segment.segmentStart); const segmentEnd = Date.parse(segment.segmentEnd);
+    const segmentStart = sourceMillis(segment.segmentStart); const segmentEnd = sourceMillis(segment.segmentEnd);
     if (!Number.isFinite(segmentStart) || !Number.isFinite(segmentEnd)) { issues.push(`INVALID_TIMESTAMP:${segment.annotationId}`); continue; }
     if (segmentStart < startMs || segmentEnd > endMs) issues.push(`OUTSIDE_WINDOW:${segment.annotationId}`);
     if (segmentStart >= segmentEnd) issues.push(`ZERO_OR_NEGATIVE_LENGTH:${segment.annotationId}`);

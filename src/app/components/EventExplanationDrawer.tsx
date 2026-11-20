@@ -7,6 +7,7 @@ import { fetchWarningEventDetail, type WarningEventReviewDetail } from '../api/w
 import { getEventExplanationCache, setEventExplanationCache } from '../lib/eventExplanationCache';
 import { BACKEND_LEVEL_META } from '../lib/backendDetection';
 import { operatorEventPresentation } from '../lib/operatorEventPresentation';
+import { formatSourceDateTime, parseSourceDateMs } from '../lib/sourceTime';
 import type { EventExplanation, EventPhaseSegment, ParameterBehavior } from '../types/eventExplanation';
 
 const PHASE_LABELS: Record<string, string> = {
@@ -72,11 +73,7 @@ function levelTone(level: number) {
 function numberText(value: number | null | undefined, unit = '') { return value == null || !Number.isFinite(value) ? '' : `${value.toFixed(2)}${unit ? ` ${unit}` : ''}`; }
 function displayDateTime(value: string | null | undefined) {
   if (!value) return '';
-  if (!value.includes('T')) return value;
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return value;
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${parsed.getFullYear()}-${pad(parsed.getMonth() + 1)}-${pad(parsed.getDate())} ${pad(parsed.getHours())}:${pad(parsed.getMinutes())}:${pad(parsed.getSeconds())}`;
+  return formatSourceDateTime(value) || value;
 }
 function durationText(seconds: number | undefined) {
   const total = Math.max(0, Math.round(seconds || 0));
@@ -146,9 +143,9 @@ function fallbackExplanation(alert: Alert): EventExplanation {
 }
 function durationBetween(start: string | undefined, end: string | undefined) {
   if (!start || !end) return '';
-  const left = Date.parse(start);
-  const right = Date.parse(end);
-  return Number.isFinite(left) && Number.isFinite(right) && right >= left
+  const left = parseSourceDateMs(start);
+  const right = parseSourceDateMs(end);
+  return left !== null && right !== null && right >= left
     ? durationText((right - left) / 1000)
     : '';
 }
@@ -260,7 +257,7 @@ function PhaseTimeline({ phase, active, onSelect }: { phase: EventPhaseSegment; 
     <button type="button" onClick={onSelect} className={`w-full rounded-lg border p-3 text-left transition ${active ? 'border-cyan-500 bg-cyan-50/80 dark:bg-cyan-950/30' : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950'}`}>
       <div className="flex items-center justify-between gap-2">
         <span className="font-semibold text-slate-900 dark:text-slate-100">{phaseLabel(phase.phaseType)}</span>
-        <span className="text-[11px] ops-muted">{durationText((new Date(phase.endedAt || phase.startedAt).getTime() - new Date(phase.startedAt).getTime()) / 1000)}</span>
+        <span className="text-[11px] ops-muted">{durationBetween(phase.startedAt, phase.endedAt || phase.startedAt)}</span>
       </div>
       <div className="mt-1 break-words text-xs ops-muted">{displayDateTime(phase.startedAt)} {phase.endedAt ? `至 ${displayDateTime(phase.endedAt)}` : '· 当前阶段'} · {pumpLabel(phase.pumpState)}</div>
       <div className="mt-1 text-xs text-slate-600 dark:text-slate-300">{phase.startReason || '按当前事实绑定工况'}</div>

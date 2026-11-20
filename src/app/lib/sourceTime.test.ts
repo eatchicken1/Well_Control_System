@@ -9,10 +9,10 @@ import {
   toSourceDateTimeOffset,
 } from './sourceTime.ts';
 
-test('offset-less source civil time is always interpreted as UTC+08:00', () => {
+test('offset-less source clock uses neutral UTC fields without shifting the hour', () => {
   assert.equal(
     parseSourceDateMs('2026-08-28 23:00:00'),
-    Date.parse('2026-08-28T15:00:00.000Z'),
+    Date.parse('2026-08-28T23:00:00.000Z'),
   );
 });
 
@@ -28,6 +28,14 @@ test('offset-aware payloads are literal Beijing time; suffix is stripped, never 
 test('API cursor conversion does not depend on the browser timezone', () => {
   assert.equal(toSourceDateTimeOffset('2026-08-28 23:00:00.123456'), '2026-08-28T23:00:00.123456+08:00');
   assert.equal(toSourceDateTimeOffset('2026-08-28T15:00:00Z'), '2026-08-28T15:00:00+08:00');
+});
+
+test('numeric and Date values preserve 17:04 instead of adding eight hours across midnight', () => {
+  const numeric = Date.parse('2026-10-20T17:04:16Z');
+  assert.equal(formatSourceDateTime(numeric), '2026-10-20 17:04:16');
+  assert.equal(formatSourceDateTime(new Date(numeric)), '2026-10-20 17:04:16');
+  assert.equal(parseSourceDateMs('2026-10-20 17:04:16'), numeric);
+  assert.equal(parseSourceDateMs('2026-10-20T17:04:16+08:00'), numeric);
 });
 
 test('source-civil cursor shifting keeps the exact second boundary', () => {

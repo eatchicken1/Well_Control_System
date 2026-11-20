@@ -243,6 +243,7 @@ export default function Alerts() {
     try {
       await acknowledgeWarningEvents({
         wellId: currentWellId || undefined,
+        sessionCode: currentSessionCode || undefined,
         level: levelFilter === 'all' ? undefined : Number(levelFilter),
         status: lifecycleFilter === 'all' ? undefined : lifecycleFilter,
         maxCount: 500,

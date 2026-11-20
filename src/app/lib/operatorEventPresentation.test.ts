@@ -67,7 +67,7 @@ test('PascalCase frame reads abnormal parameters from the nested presentation', 
   }, 3);
   // Both channels are projected into operator wording; before the naming-policy
   // fix the nested array was invisible and this collapsed to the generic sentence.
-  assert.deepEqual(presentation.abnormalParameters, ['总池体积异常变化', '立压异常变化']);
+  assert.deepEqual(presentation.abnormalParameters, ['总池体积持续增加', '立压低于同工况参考']);
   assert.equal(presentation.abnormalParameters.includes('立压、出口流量或总池体积测量异常'), false);
 });
 
@@ -93,4 +93,31 @@ test('a frame without any presentation still degrades to the generic sentence', 
   const presentation = operatorEventPresentation({ AdvisoryLevel: 'L2', PublicLevel: 2 }, 2);
   assert.ok(presentation.title.length > 0);
   assert.ok(presentation.abnormalParameters.length > 0);
+});
+
+test('public parameter directions, outlet semantics and measured facts survive normalization', () => {
+  const presentation = operatorEventPresentation({ eventPresentation: {
+    title: 'L2：出口挡板开度持续升高', abnormalParameters: ['出口挡板开度持续升高'],
+    physicalFacts: ['出口挡板开度由 20% 升至 32%，持续 90 秒'],
+  } }, 2);
+  assert.equal(presentation.title, '出口挡板开度持续升高');
+  assert.deepEqual(presentation.abnormalParameters, ['出口挡板开度持续升高']);
+  assert.deepEqual(presentation.physicalFacts, ['出口挡板开度由 20% 升至 32%，持续 90 秒']);
+});
+
+test('a residual kind alone does not become a continuing measured rise', () => {
+  const presentation = operatorEventPresentation({ publicLevel: 2, primarySignal: 'OutletIncreaseResidual',
+    activeSignals: ['OutletIncreaseResidual', 'PitIncreaseResidual'] }, 2);
+  assert.match(presentation.title, /出口流量偏高/);
+  assert.doesNotMatch(presentation.title + presentation.description, /持续升高|持续增加/);
+});
+
+test('local reference wording and observation facts survive the event adapter', () => {
+  const presentation = operatorEventPresentation({ eventPresentation: {
+    title: 'L1：立压短时下降', primaryParameter: '立压短时下降', abnormalParameters: ['立压短时下降'],
+    description: '立压观测值8.3MPa，较短时参考低0.86MPa。',
+  } }, 1);
+  assert.equal(presentation.title, '立压短时下降');
+  assert.match(presentation.description, /0\.86MPa/);
+  assert.doesNotMatch(presentation.description, /同工况|持续/);
 });

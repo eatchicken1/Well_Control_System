@@ -107,7 +107,8 @@ test('readNullableNumber returns null for non-finite', () => {
 
 test('readNullableNumber keeps the previous finite measurement for sparse frames', () => {
   assert.equal(readNullableNumber({}, ['flowIn'], 16.5), 16.5);
-  assert.equal(readNullableNumber({ flowIn: null }, ['flowIn'], 16.5), 16.5);
+  assert.equal(readNullableNumber({ flowIn: null }, ['flowIn'], 16.5), null);
+  assert.equal(readNullableNumber({ flowIn: '' }, ['flowIn'], 16.5), null);
   assert.equal(readNullableNumber({ flowIn: 0 }, ['flowIn'], 16.5), 0);
 });
 

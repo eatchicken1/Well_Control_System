@@ -96,3 +96,12 @@ test('signal-type changes propose a compatible unit', () => {
   assert.equal(defaultInletUnitForSignalType('TRUE_FLOW_RATE'), 'L/s');
   assert.equal(defaultInletUnitForSignalType('UNKNOWN'), 'unknown');
 });
+
+
+test('an existing unconfigured calibration may be preserved but not cleared', () => {
+  const options = { requirePitCalibration: true, allowExistingUnconfigured: true };
+  assert.equal(validateMeasurementContract(DEFAULT_MEASUREMENT_CONTRACT, options), '');
+  assert.match(validateMeasurementContract(contract({ pitCalibrationIdentity: '' }), options), /不能为空/);
+  assert.match(validateMeasurementContract(DEFAULT_MEASUREMENT_CONTRACT, REQUIRED), /不能清除/);
+  assert.equal(validateMeasurementContract(contract({ pitCalibrationIdentity: 'CAL-PIT-2026-01' }), options), '');
+});

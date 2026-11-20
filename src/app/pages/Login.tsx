@@ -55,7 +55,7 @@ export default function Login() {
 
   // The prototype access form already calls preventDefault before invoking
   // onSubmit, so the handler receives no event argument.
-  const submit = async () => {
+  const submit = async (remember: boolean) => {
     setError('');
     if (!username.trim() || !password) {
       setError('请输入用户名和密码。');
@@ -65,7 +65,8 @@ export default function Login() {
     setSubmitting(true);
     try {
       await login(username.trim(), password);
-      localStorage.setItem(REMEMBERED_USERNAME_KEY, username.trim());
+      if (remember) localStorage.setItem(REMEMBERED_USERNAME_KEY, username.trim());
+      else localStorage.removeItem(REMEMBERED_USERNAME_KEY);
       navigate(from, { replace: true });
     } catch (submitError) {
       if (mountedRef.current) setError(formatLoginError(submitError));

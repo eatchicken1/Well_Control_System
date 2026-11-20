@@ -26,6 +26,7 @@ export default defineConfig(({ mode }) => {
   // use the same API target that the project documents.
   const env = loadEnv(mode, process.cwd(), '')
   const apiTarget = env.VITE_API_TARGET || process.env.VITE_API_TARGET || 'http://127.0.0.1:5007'
+  const warningApiTarget = env.VITE_WARNING_API_TARGET || process.env.VITE_WARNING_API_TARGET || apiTarget
   return {
     plugins: [
       figmaAssetResolver(),
@@ -53,6 +54,10 @@ export default defineConfig(({ mode }) => {
         ignored: ['**/.edge-temp/**', '**/precision-white/prototype/dist/**', '**/tmp/**', '**/output/**'],
       },
       proxy: {
+        '/api/warnings': {
+          target: warningApiTarget,
+          changeOrigin: true,
+        },
         '/api/realtime': {
           target: apiTarget,
           changeOrigin: true,

@@ -375,6 +375,16 @@ body:has(.workstation-access) #root {
   filter: brightness(0.82);
 }
 
+.access-description, .access-options label, .access-demo p, .access-panel-footer, .access-environment { color: #344e63; }
+.access-options button { color: #174bb0; }
+.access-options button:focus-visible, .access-field button:focus-visible { outline: 2px solid #195bd7; outline-offset: 3px; }
+[data-theme='dark'] .access-panel { background: rgba(19, 31, 44, .88); color: #e3ebf4; }
+[data-theme='dark'] .access-panel h2, [data-theme='dark'] .access-field { color: #e3ebf4; }
+[data-theme='dark'] .access-description, [data-theme='dark'] .access-options label, [data-theme='dark'] .access-demo p, [data-theme='dark'] .access-panel-footer, [data-theme='dark'] .access-environment { color: #c6d5e4; }
+[data-theme='dark'] .access-options button { color: #a9caff; }
+[data-theme='dark'] .access-demo > span { color: #dbe9ff; background: #304b70; }
+[data-theme='dark'] .access-help { color: #e3ebf4; background: #30465a; }
+
 [data-theme='dark'] .access-submit {
   border-color: #567ec1;
   color: #fff;

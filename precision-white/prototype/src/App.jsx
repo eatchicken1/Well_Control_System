@@ -1,13 +1,29 @@
+import { mergeAlertSources, persistedEventAlert } from "../../../src/app/lib/persistedEventAlerts";
+import { parseSourceDateMs, formatSourceTime, formatSourceDateTime } from "../../../src/app/lib/sourceTime";
 import LoginPage from "./LoginPage";
 import { themeColor, themeChart } from "./theme";
+import { stableNiceExtent } from "./chartAxis.js";
 import "./theme.css";
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import "./runtime.css";
 import * as echarts from "echarts";
 import HydraulicOverview from "./HydraulicOverview";
 import EngineeringDrawing, { casingRows, bhaRows } from "./EngineeringDrawing";
+import { engineeringDataChecks } from "./engineeringDataChecks.js";
+import { EventLane } from "./EventLane";
+import { projectWarningLevelCurve, latestWarningSample } from "./eventLevelCurve.js";
+import { monitoringRows, monitoringWindowEnd, monitoringPoints, monitoringPointAt, createMonitoringWindow, freezeMonitoringWindow, windowTimeAt } from "./monitoringChart.js";
+import { canonicalEventId, canonicalEventRows, chartClockTicks, eventTrendPoints, eventRelativeMinute, eventStatusLabel, eventCurrentLevel, eventPresentation, eventStartTime, eventEndTime, eventDurationLabel, eventIsEnded as isEventEnded } from "./eventWorkspace";
 import { EventRail, EventChronology } from "./EventTimeline";
-import { eventMatchesSelection, eventStagesInWindow, formalEventLevel, projectHistoryReplayAlerts, resolveRuntimeEvent, selectEventTrendDefinitions } from "./eventSelection";
+import { EventDetailHeader } from "./EventDetailHeader";
+import { ReviewDialog } from "./ReviewDialog";
+import { ConnectionSettings, PasswordSettings, SoundSettings } from "./SettingsPanels";
+import AnnotationWorkspace from "./AnnotationWorkspace";
+import { removeWellRanges } from "./displayRanges.js";
+import { buildParameterProgression, buildEventStages, ParameterProgressionCards, EventStagesList, EvidenceComparisonCards, stageClock } from "./EventProcess";
+import { readEventMetric, buildEventReferenceLines } from "./eventMeasurements.js";
+import { referenceComparisonValue, referenceExpectedValue, referenceSiToDisplay, referenceSessionIdentity, appendReferenceSample } from "./referenceMeasurements.js";
+import { eventMatchesSelection, detailMatchesSelection, formalEventLevel, projectHistoryReplayAlerts, resolveRuntimeEvent, selectEventTrendDefinitions } from "./eventSelection";
 import { liveWells, wellChartGroups } from "./wellData";
 import { toPng } from "html-to-image";
 import {
@@ -193,21 +209,16 @@ function samples(s, seed = 0) {
   });
 }
 const finite = (value, fallback = 0) =>
-  Number.isFinite(Number(value)) ? Number(value) : fallback;
+  value != null && value !== '' && Number.isFinite(Number(value)) ? Number(value) : fallback;
 const lastFinite = (rows, key, fallback = 0) => {
   for (let i = rows.length - 1; i >= 0; i--) {
-    if (Number.isFinite(Number(rows[i]?.[key]))) return Number(rows[i][key]);
+    if (rows[i]?.[key] != null && rows[i]?.[key] !== '' && Number.isFinite(Number(rows[i][key]))) return Number(rows[i][key]);
   }
   return fallback;
 };
-const points = (rows, key) =>
-  rows
-    .slice(-360)
-    .map((row, index, list) => [
-      Number(row?.[key]),
-      list.length <= 1 ? 30 : (index / (list.length - 1)) * 30,
-    ])
-    .filter(([value]) => Number.isFinite(value));
+// 泳道数据点的 x 坐标用"真实相对分钟"（相对窗口最后一帧），而不是索引
+// 均匀分布：事件线/事件轨道/时间轴都用真实时间线性映射，索引分布会让
+// tooltip 时间与事件时间错位（采样不均匀时漂移更大）。
 const selectedRuntimeWell = (runtime) =>
   runtime?.wells?.find((item) => item.wellId === runtime.selectedWellId) ||
   runtime?.wellInfo ||
@@ -223,63 +234,19 @@ const runtimeOperation = (runtime) => {
     "工况待识别"
   );
 };
-const sourceCivilDate = (value) => {
-  const text = String(value || "").trim();
-  if (!text) return null;
-  const explicit = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(text);
-  // .NET commonly serializes fractional seconds with seven digits
-  // (2025-01-22T11:40:00.0000000Z); Date only accepts millisecond precision.
-  const normalized = text
-    .replace(/\.(\d{3})\d+(?=(?:Z|[+-]\d{2}:?\d{2})$)/i, ".$1")
-    .replace(" ", "T");
-  if (!explicit) {
-    const civil = normalized.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?/);
-    if (civil) {
-      return new Date(Date.UTC(
-        Number(civil[1]), Number(civil[2]) - 1, Number(civil[3]),
-        Number(civil[4]), Number(civil[5]), Number(civil[6] || 0),
-        Number((civil[7] || "").padEnd(3, "0")),
-      ));
-    }
-  }
-  const parsed = new Date(normalized);
-  if (Number.isNaN(parsed.getTime())) return null;
-  return explicit ? new Date(parsed.getTime() + 8 * 60 * 60 * 1000) : parsed;
-};
-const sourceTimeMs = (value) => {
-  const text = String(value || "").trim();
-  if (!text) return Number.NaN;
-  if (/(?:Z|[+-]\d{2}:?\d{2})$/i.test(text)) {
-    const parsed = sourceCivilDate(text);
-    return parsed ? parsed.getTime() : Number.NaN;
-  }
-  const match = text.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?/);
-  if (!match) return Number.NaN;
-  return Date.UTC(
-    Number(match[1]), Number(match[2]) - 1, Number(match[3]),
-    // A timezone-less DATETIME is already a China-site civil timestamp.
-    // Keep its wall-clock fields unchanged so it compares equal to a backend
-    // UTC timestamp after that timestamp is converted to UTC+8.
-    Number(match[4]), Number(match[5]), Number(match[6] || 0),
-    Number((match[7] || "").slice(0, 3).padEnd(3, "0") || 0),
-  );
-};
+const sourceTimeMs = (value) => parseSourceDateMs(value) ?? Number.NaN;
 const displayTime = (value, includeSeconds = true) => {
   if (!value) return "--:--:--";
-  const text = String(value);
-  const parsed = sourceCivilDate(text);
-  if (!parsed) return text;
-  if (!/(?:Z|[+-]\d{2}:?\d{2})$/i.test(text)) {
-    const match = text.match(/(\d{2}:\d{2})(:\d{2})?/);
-    if (match) return includeSeconds ? match[1] + (match[2] || ":00") : match[1];
+  if (value instanceof Date) {
+    const clock = formatSourceTime(value);
+    return includeSeconds ? clock : clock.slice(0, 5);
   }
-  return parsed.toLocaleTimeString("zh-CN", {
-    hour12: false,
-    hour: "2-digit",
-    minute: "2-digit",
-    second: includeSeconds ? "2-digit" : undefined,
-    timeZone: "UTC",
-  });
+  // 后端时间字符串一律原样取字面时间（显示多少就是多少，绝不做时区换算）；
+  // 解析失败的值原样返回，不做任何猜测。
+  const text = String(value);
+  const match = text.match(/(\d{2}:\d{2})(:\d{2})?/);
+  if (match) return includeSeconds ? match[1] + (match[2] || ":00") : match[1];
+  return text;
 };
 const LIFECYCLE_STATE_LABELS = {
   open: "首次识别", opened: "首次识别", tracking: "持续跟踪", observing: "观察",
@@ -339,41 +306,18 @@ const trendValue = (row, key) => {
     totalGas: ["totalGas", "total_gas", "gas"],
   }[key] || [key];
   for (const alias of aliases) {
-    const value = Number(row[alias]);
+    const raw = row[alias];
+    const value = raw === null || raw === undefined || raw === "" ? NaN : Number(raw);
     if (Number.isFinite(value)) return value;
   }
   return Number.NaN;
 };
-const evidenceMetric = (alert, frame) => {
-  const text = [alert?.primaryParameter, alert?.title, alert?.description, ...(alert?.activeSignals || [])]
-    .filter(Boolean).join(" ");
-  const candidates = text.includes("池") || /pit|volume/i.test(text)
-    ? [["总池体积", frame?.pitVolume, "m³"]]
-    : text.includes("出口") || /outlet|return flow/i.test(text)
-      ? [[frame?.outletSemantic === "ValveOpeningProxy" ? "出口代理" : "出口流量", frame?.outletFlow, frame?.outletUnit || "%"]]
-      : text.includes("入口") || /inlet/i.test(text)
-        ? [["入口流量", frame?.inletFlow, frame?.inletUnit || "L/s"]]
-        : text.includes("套管") || /casing/i.test(text)
-          ? [["套管压力", frame?.casingPressure, "MPa"]]
-          : text.includes("立压") || text.includes("立管") || /standpipe|spp/i.test(text)
-            ? [["立管压力", frame?.standpipePressure, "MPa"]]
-            : [["异常参数", null, ""]];
-  const [label, value, unit] = candidates[0];
-  return { label, value: Number.isFinite(Number(value)) ? Number(value) : null, unit };
-};
+const evidenceMetric = readEventMetric;
 const toDatetimeLocalInput = (value) => {
   if (!value) return "";
   const text = String(value).replace("T", " ");
   const match = text.match(/^(\d{4}-\d{2}-\d{2})[ ](\d{2}:\d{2})(?::\d{2})?/);
   return match ? `${match[1]}T${match[2]}` : String(value).slice(0, 16);
-};
-const isEventEnded = (alert) => {
-  if (!alert) return false;
-  if (/ended|resolved|closed|completed/i.test(alert.lifecycleStatus || alert.eventState || "")) return true;
-  // Realtime rows use lastTime as a moving cursor. Only an explicit
-  // persisted endTime, or a history projection with a fixed lastTime, closes.
-  return Boolean(alert.endTime || alert.resolvedAt)
-    || (alert.historyReplay && Boolean(alert.lastTime && alert.lastDate));
 };
 const isLiveIncident = (alert) => {
   if (!alert || isEventEnded(alert)) return false;
@@ -412,10 +356,7 @@ export const detailGroups = (detail, fallbackGroups, alert, fallbackTrend = []) 
   selectEventTrendDefinitions(alert).forEach((definition) => {
     // A valve-opening proxy is a relative return indicator, not a flow rate;
     // label and unit must follow the persisted frame contract.
-    const proxyOutlet =
-      definition.key === "outletFlow" &&
-      frame.outletSemantic === "ValveOpeningProxy";
-    const label = proxyOutlet ? "出口代理" : definition.label;
+    const label = definition.label;
     const unit =
       definition.key === "outletFlow"
         ? frame.outletUnit || definition.unit
@@ -424,22 +365,16 @@ export const detailGroups = (detail, fallbackGroups, alert, fallbackTrend = []) 
           : definition.unit;
     const design =
       designSeries.get(definition.label) || designSeries.get(label);
-    const points = trend
-      .map((row, index) => [
-        trendValue(row, definition.key),
-        trend.length <= 1 ? 30 : (index / (trend.length - 1)) * 30,
-      ])
-      .filter(([value]) => Number.isFinite(value));
-    if (!points.length) return;
+    const points = eventTrendPoints(trend, row => trendValue(row, definition.key), { preserveGaps: true });
+    const measurements = points.filter(point => point.value !== null && Number.isFinite(point.value));
+    if (!measurements.length) return;
     const series = {
       name: label,
       unit,
       color: design?.color || definition.color,
       dash: definition.dash ?? design?.dash,
-      // The first persisted sample is the honest "事件起点参考"; the live
-      // groups' baseline is 0 without a session and would draw a false line.
-      base: points[0][0],
-      v: points.at(-1)[0],
+      references: buildEventReferenceLines(detail?.evidenceComparisons, definition, trend, unit),
+      v: measurements.at(-1).value,
       points,
     };
     const existing = groupsByName.get(definition.groupName);
@@ -455,99 +390,6 @@ export const detailGroups = (detail, fallbackGroups, alert, fallbackTrend = []) 
   });
   return [...groupsByName.values()];
 };
-// 同井相邻告警合并窗口：间隔不超过 5 分钟视为同一次事件的持续，而不是多条事件。
-const EVENT_MERGE_GAP_MS = 5 * 60 * 1000;
-function alertStartMs(alert) {
-  // 事件列表接口带 ISO startTime；SSE/持久化告警只有 date+time 民用字段。
-  // sourceTimeMs 对空输入返回 NaN，不能用 ?? 链（NaN 不会被拦截）。
-  const candidates = [
-    alert?.startTime,
-    alert?.date && alert?.time ? `${alert.date} ${alert.time}` : null,
-    alert?.time,
-  ];
-  for (const candidate of candidates) {
-    if (candidate === undefined || candidate === null || candidate === "") continue;
-    const ms = sourceTimeMs(candidate);
-    if (Number.isFinite(ms)) return ms;
-  }
-  return Number.NaN;
-}
-function mergeAdjacentEvents(rows) {
-  const byWell = new Map();
-  rows.forEach((row) => {
-    const list = byWell.get(row[1]) || [];
-    list.push(row);
-    byWell.set(row[1], list);
-  });
-  const merged = [];
-  for (const list of byWell.values()) {
-    const sorted = [...list].sort(
-      (a, b) => (alertStartMs(b[7]) || 0) - (alertStartMs(a[7]) || 0),
-    );
-    let group = null;
-    for (const row of sorted) {
-      const t = alertStartMs(row[7]);
-      if (
-        group &&
-        Number.isFinite(t) &&
-        Number.isFinite(group.tPrev) &&
-        group.tPrev - t <= EVENT_MERGE_GAP_MS
-      ) {
-        group.rows.push(row);
-        group.tPrev = t;
-      } else {
-        group = { rows: [row], tPrev: t };
-        merged.push(group);
-      }
-    }
-  }
-  // 合并后恢复全局时间序（新→旧），与后端列表的排序习惯一致。
-  merged.sort(
-    (a, b) =>
-      (alertStartMs(b.rows[0][7]) || 0) - (alertStartMs(a.rows[0][7]) || 0),
-  );
-  return merged.map((group) => {
-    const rows = group.rows;
-    if (rows.length === 1) return rows[0];
-    // 合并展示：时间取组内最早（事件从何时开始），级别/标题取最高级别那条。
-    const top = rows.reduce(
-      (best, r) =>
-        (r[7]?.peakBackendLevel ?? r[2]) > (best[7]?.peakBackendLevel ?? best[2])
-          ? r
-          : best,
-      rows[0],
-    );
-    const anyActive = rows.some((r) => r[5] !== "已结束");
-    const allAck = rows.every((r) => r[6] === "已确认");
-    const earliest = rows[rows.length - 1];
-    const members = rows.map((r) => r[7]).filter(Boolean);
-    return [
-      earliest[0],
-      earliest[1],
-      top[2],
-      `${top[3]}（连续 ${rows.length} 次）`,
-      top[4],
-      anyActive ? "活动中" : "已结束",
-      allAck ? "已确认" : top[6] === "无需确认" ? "无需确认" : "未确认",
-      {
-        ...top[7],
-        __members: members,
-        count: rows.reduce((sum, r) => sum + (r[7]?.count || 1), 0),
-      },
-    ];
-  });
-}
-const eventRelativeMinute = (eventTime, rows) => {
-  if (!eventTime || !rows?.length) return 24;
-  const eventMs = sourceTimeMs(eventTime);
-  const times = rows
-    .map((row) => sourceTimeMs(row?.time || row?.timestamp))
-    .filter(Number.isFinite);
-  if (!Number.isFinite(eventMs) || times.length < 2) return 24;
-  const first = Math.min(...times);
-  const last = Math.max(...times);
-  return Math.max(0, Math.min(30, ((eventMs - first) / Math.max(1, last - first)) * 30));
-};
 const eventWindowTrend = (alert, rows) => {
   const source = Array.isArray(rows) ? rows : [];
   if (!source.length) return [];
@@ -560,21 +402,18 @@ const eventWindowTrend = (alert, rows) => {
     return !Number.isFinite(end) || time <= end;
   });
 };
-const baselineValue = (channel, value, outletUnit = "%") => {
-  // 参考未积累（null/0）时显示占位，不显示物理上无意义的 0 参考值。
-  if (!Number.isFinite(Number(value)) || Number(value) === 0) return "—";
-  const numeric = Number(value);
+const baselineValue = (channel, value, outletUnit = "%", outletSemantic = "ValveOpeningProxy") => {
+  const numeric = referenceSiToDisplay(channel, value, outletUnit, outletSemantic);
+  if (numeric == null) return "—";
   switch (channel) {
     case "standpipe_pressure":
     case "casing_pressure":
-      return `${(numeric / 1_000_000).toFixed(2)} MPa`;
+      return `${numeric.toFixed(2)} MPa`;
     case "outlet_flow":
       // 后端参考库中的出口通道数值已是现场显示口径（% 或 L/s），不再做 m³/s 换算。
-      return outletUnit === "%"
-        ? `${numeric.toFixed(2)} %`
-        : `${numeric.toFixed(2)} L/s`;
+      return `${numeric.toFixed(2)} ${outletUnit}`;
     case "outlet_density":
-      return `${(numeric / 1_000).toFixed(2)} g/cm³`;
+      return `${numeric.toFixed(2)} g/cm³`;
     case "total_pit_volume":
       return `${numeric.toFixed(2)} m³`;
     default:
@@ -586,12 +425,14 @@ const baselineState = (channel) => {
   if (channel.ready) return "有效";
   return channel.state === "Candidate" ? "候选积累" : channel.state || "暂无参考";
 };
-function runtimeGroups(runtime) {
+function runtimeGroups(runtime, window, frozen = null) {
   const view = runtime?.selectedWellView;
   const current = view?.currentData || runtime?.currentData || {};
-  const flow = view?.flowHistory || runtime?.flowHistory || [];
-  const pressure = view?.pressureHistory || runtime?.pressureHistory || [];
-  const outletUnit = current.outletUnit || "%";
+  const rangeCurrent = frozen?.currentData ?? current;
+  const flow = frozen?.flow ?? monitoringRows(runtime);
+  const pressure = frozen?.pressure ?? monitoringRows(runtime, "pressureHistory");
+  const points = (rows, key) => monitoringPoints(rows, key, window);
+  const outletUnit = current.outletUnit || "—";
   const groups = [
     {
       name: "流量",
@@ -600,7 +441,7 @@ function runtimeGroups(runtime) {
         {
           name: "入口流量",
           unit: "L/s",
-          v: finite(current.flowIn, lastFinite(flow, "flowIn", 0)),
+          v: finite(current.flowIn, null),
           range: [0, 80],
           color: blue,
           base: lastFinite(flow, "flowIn", 0),
@@ -609,10 +450,10 @@ function runtimeGroups(runtime) {
         {
           name:
             current.outletSemantic === "ValveOpeningProxy"
-              ? "出口代理"
+              ? "出口流量"
               : "出口流量",
           unit: outletUnit,
-          v: finite(current.flowOut, lastFinite(flow, "flowOut", 0)),
+          v: finite(current.flowOut, null),
           range: outletUnit === "%" ? [0, 100] : [0, 80],
           color: "#8053b2",
           base: lastFinite(flow, "flowOut", 0),
@@ -628,10 +469,10 @@ function runtimeGroups(runtime) {
         {
           name: "总池体积",
           unit: "m³",
-          v: finite(current.pitVolume, lastFinite(flow, "pitVolume", 0)),
+          v: finite(current.pitVolume, null),
           range: [
-            Math.max(0, Math.floor(finite(current.pitVolume, 100) - 6)),
-            Math.ceil(finite(current.pitVolume, 100) + 4),
+            Math.max(0, Math.floor(finite(rangeCurrent.pitVolume, 100) - 6)),
+            Math.ceil(finite(rangeCurrent.pitVolume, 100) + 4),
           ],
           color: "#07828d",
           base: lastFinite(flow, "pitVolume", 0),
@@ -646,7 +487,7 @@ function runtimeGroups(runtime) {
         {
           name: "立管压力",
           unit: "MPa",
-          v: finite(current.spp, lastFinite(pressure, "spp", 0)),
+          v: finite(current.spp, null),
           range: [0, 35],
           color: ink,
           base: lastFinite(pressure, "spp", 0),
@@ -655,10 +496,7 @@ function runtimeGroups(runtime) {
         {
           name: "套管压力",
           unit: "MPa",
-          v: finite(
-            current.casingPressure,
-            lastFinite(pressure, "casingPressure", 0),
-          ),
+          v: finite(current.casingPressure, null),
           range: [0, 10],
           color: "#8053b2",
           base: lastFinite(pressure, "casingPressure", 0),
@@ -674,7 +512,7 @@ function runtimeGroups(runtime) {
         {
           name: "钻压",
           unit: "kN",
-          v: finite(current.wob, lastFinite(flow, "wob", 0)),
+          v: finite(current.wob, null),
           range: [0, 400],
           color: "#295c91",
           base: lastFinite(flow, "wob", 0),
@@ -683,7 +521,7 @@ function runtimeGroups(runtime) {
         {
           name: "悬重",
           unit: "kN",
-          v: finite(current.hookLoad, lastFinite(flow, "hookLoad", 0)),
+          v: finite(current.hookLoad, null),
           range: [0, 1600],
           color: "#b96d28",
           base: lastFinite(flow, "hookLoad", 0),
@@ -699,7 +537,7 @@ function runtimeGroups(runtime) {
         {
           name: "转速",
           unit: "rpm",
-          v: finite(current.rpm, lastFinite(flow, "rpm", 0)),
+          v: finite(current.rpm, null),
           range: [0, 250],
           color: "#8053b2",
           base: lastFinite(flow, "rpm", 0),
@@ -708,7 +546,7 @@ function runtimeGroups(runtime) {
         {
           name: "扭矩",
           unit: "kN·m",
-          v: finite(current.torque, lastFinite(flow, "torque", 0)),
+          v: finite(current.torque, null),
           range: [0, 15],
           color: "#b96d28",
           base: lastFinite(flow, "torque", 0),
@@ -723,8 +561,8 @@ function runtimeGroups(runtime) {
       series: [
         {
           name: "全烃",
-          unit: "%",
-          v: finite(current.totalGas, lastFinite(flow, "totalGas", 0)),
+          unit: current.totalGasUnit || "原始值",
+          v: finite(current.totalGas, null),
           range: [0, 10],
           color: "#2c865c",
           base: lastFinite(flow, "totalGas", 0),
@@ -735,21 +573,29 @@ function runtimeGroups(runtime) {
   ];
   // 完全没有数据（回放未开始 / 等待接入）时，数值与参考线一律置空：
   // 泳道留白、读数显示 “—”，绝不回落演示曲线或伪造 0.0。
-  if (!flow.length && !pressure.length) {
+  if (!flow.length && !pressure.length && !frozen) {
     return groups.map((group) => ({
       ...group,
       series: group.series.map((s) => ({ ...s, v: null, base: null })),
     }));
   }
-  return groups;
+  return frozen ? groups.map((group) => ({ ...group, series: group.series.map((series) => ({ ...series, freezeScale: true })) })) : groups;
 }
 function seriesValueAt(s, seed, pos) {
   if (s.points?.length) {
-    const index = Math.min(
-      s.points.length - 1,
-      Math.max(0, Math.round((pos / 30) * (s.points.length - 1))),
-    );
-    return s.points[index][0];
+    // 兼容对象式点（监测泳道）与数组式点（演示/事件页）。
+    const minuteAt = (index) => (Array.isArray(s.points[index]) ? (index / (s.points.length - 1)) * 30 : s.points[index]?.minute);
+    const valueAt = (index) => (Array.isArray(s.points[index]) ? s.points[index][0] : s.points[index]?.value);
+    let index = 0;
+    let bestGap = Number.POSITIVE_INFINITY;
+    for (let i = 0; i < s.points.length; i += 1) {
+      const gap = Math.abs((minuteAt(i) ?? Number.NaN) - pos);
+      if (Number.isFinite(gap) && gap < bestGap) {
+        bestGap = gap;
+        index = i;
+      }
+    }
+    return valueAt(index);
   }
   return samples(s, seed)[Math.min(120, Math.round(pos * 4))][0];
 }
@@ -814,21 +660,19 @@ function clampText(value, limit = 34) {
 }
 /** List rows carry a short measured digest; the full narrative belongs to the detail view. */
 function alertDigest(alert) {
-  const signals = (alert?.activeSignals || [])
-    .map((item) => String(item || "").trim())
-    .filter(Boolean);
-  const parts = [];
-  if (signals.length) parts.push(signals.slice(0, 2).join("、"));
-  const duration = alertDurationText(alert);
-  if (duration) parts.push(duration);
-  if (parts.length) return parts.join(" · ");
-  return clampText(alert?.description || alert?.primaryParameter || "", 34) || "后端检测事件";
+  return ["历时 " + eventDurationLabel(alert), "当前 L" + eventCurrentLevel(alert)].join(" · ");
 }
+// 点形态兼容：监测泳道 {value, minute, time} 对象 / 事件页与演示 [value, minute] 数组。
+const pointValueOf = (point) => {
+  const raw = Array.isArray(point) ? point?.[0] : point?.value;
+  return raw === null || raw === undefined || raw === "" ? Number.NaN : Number(raw);
+};
 function adaptiveSeriesRange(series) {
   const configured = safeExtent(series?.range?.[0], series?.range?.[1]);
+  if (series?.fixedRange) return configured;
   const values = [
-    ...(series?.points || []).map((point) => Number(point?.[0])),
-    series?.v != null ? Number(series.v) : Number.NaN,
+    ...(series?.points || []).map(pointValueOf),
+    !series?.freezeScale && series?.v != null ? Number(series.v) : Number.NaN,
   ].filter(Number.isFinite);
   if (!values.length) return configured;
   let min = Math.min(...values);
@@ -856,12 +700,40 @@ function adaptiveSeriesRange(series) {
   const factor = [1, 2, 2.5, 5, 10].find((candidate) => (max - min) / (step * candidate) <= 6) || 10;
   const niceStep = step * factor;
   if (!Number.isFinite(niceStep) || niceStep <= 0) return safeExtent(min, max);
-  return safeExtent(Math.floor(min / niceStep) * niceStep, Math.ceil(max / niceStep) * niceStep);
+  const [snappedMin, snappedMax] = stableNiceExtent(min, max, niceStep);
+  return safeExtent(snappedMin, snappedMax);
 }
 function hasSeriesData(series) {
   return Boolean(
-    (series?.points || []).some((point) => Number.isFinite(Number(point?.[0]))) ||
+    (series?.points || []).some((point) => Number.isFinite(pointValueOf(point))) ||
       (series?.v != null && Number.isFinite(Number(series.v))),
+  );
+}
+const MonitoringPointerContext = React.createContext(null);
+function MonitoringGrid({ children, style, range }) {
+  const [hover, setHover] = useState(null);
+  const pointer = useRef(null);
+  return (
+    <MonitoringPointerContext.Provider value={pointer}>
+    <div
+      className="monitor-grid"
+      style={{ ...style, "--cursor-y": hover ? `${hover.y}px` : undefined }}
+      data-cursor={hover ? "on" : "off"}
+      onMouseMoveCapture={(event) => {
+        const grid = event.currentTarget;
+        const plot = grid.querySelector(".channel .plot");
+        if (!plot) return;
+        const bounds = plot.getBoundingClientRect();
+        const fraction = (event.clientY - bounds.top) / bounds.height;
+        if (fraction < 0 || fraction > 1) { pointer.current = null; setHover(null); return; }
+        pointer.current = 30 - range + fraction * range;
+        setHover({ fraction, y: event.clientY - grid.getBoundingClientRect().top + grid.scrollTop });
+      }}
+      onMouseLeave={() => { pointer.current = null; setHover(null); }}
+    >
+      {children(hover ? 30 - range + hover.fraction * range : null)}
+    </div>
+    </MonitoringPointerContext.Provider>
   );
 }
 function Plot({
@@ -876,22 +748,21 @@ function Plot({
   eventAt = 24,
   timeLabels = null,
   referencePoints = null,
+  monitoringWindow = null,
 }) {
-  // 有真实时间标签时（历史序列），x 轴与提示按标签索引取值，而非演示时钟。
-  const fmtTime = (minute) => {
-    if (!timeLabels || !timeLabels.length) return tLabel(minute);
-    const index = Math.max(
-      0,
-      Math.min(timeLabels.length - 1, Math.round((minute / 30) * (timeLabels.length - 1))),
-    );
-    return timeLabels[index] || "";
-  };
+  const chartTheme = document.documentElement.dataset.theme;
   const ref = useRef(null);
+  const [plotHeight, setPlotHeight] = useState(0);
+  const monitoringPointer = React.useContext(MonitoringPointerContext);
   useEffect(() => {
     const element = ref.current;
     if (!element) return undefined;
     const chart = echarts.getInstanceByDom(element) || echarts.init(element, null, { renderer: "svg" });
-    const ro = new ResizeObserver(() => chart.resize());
+    const ro = new ResizeObserver((entries) => {
+      chart.resize();
+      const height = Math.round(entries[0]?.contentRect.height || 0);
+      setPlotHeight(previous => previous === height ? previous : height);
+    });
     ro.observe(element);
     return () => {
       ro.disconnect();
@@ -901,7 +772,50 @@ function Plot({
   useEffect(() => {
     const chart = echarts.getInstanceByDom(ref.current) || echarts.init(ref.current, null, { renderer: "svg" });
     // One extent per series per render: an invalid pair must never reach the axis.
-    const axisRanges = series.map((s) => adaptiveSeriesRange(s));
+    const axisRanges = series.map((source) => {
+      const s = source.references?.length ? { ...source, points: [...(source.points || []), ...source.references.flatMap(item => item.points)] } : source;
+      return adaptiveSeriesRange(reference
+      ? { ...s, points: [...(s.points || []), ...(referencePoints || []), ...(s.base == null ? [] : [[s.base, 0]])] }
+      : s);
+    });
+    // 原始点集（tooltip 回查该点的真实采样时间用）：
+    // 监测泳道是 {value, minute, time} 对象，事件页/演示是 [value, minute] 数组。
+    const rawSeries = series.map((s, i) => (Array.isArray(s.points) ? s.points : samples(s, i)));
+    const sourceTimes = (rawSeries[0] || []).map(point => sourceTimeMs(point?.time)).filter(Number.isFinite);
+    const axisShowsSeconds = !vertical && sourceTimes.length > 1 && Math.max(...sourceTimes) - Math.min(...sourceTimes) < 300_000;
+    const valueOf = (p) => (Array.isArray(p) ? p[0] : p.value);
+    const minuteOf = (p) => (Array.isArray(p) ? p[1] : p.minute);
+    // 轴刻度/tooltip 时间统一按"真实分钟 → 该分钟最近的采样点时间"对齐:
+    // 此前 tLabel 是演示假时钟(00:46 起算)、索引插值在采样不均匀时漂移,
+    // 与事件轨道的真实时间对不上。对象式点自带真实时间;数组式点用传入的
+    // timeLabels 按序配对。（必须定义在 rawSeries 之后、且与 echarts 调用
+    // 同处一个作用域。）
+    const labelPairs = (() => {
+      const base = rawSeries[0] || [];
+      const pairs = [];
+      for (let i = 0; i < base.length; i += 1) {
+        const point = base[i];
+        const minute = Array.isArray(point) ? point[1] : point?.minute;
+        const text = Array.isArray(point)
+          ? String(timeLabels?.[i] || "")
+          : (formatSourceTime(point?.time) || '').slice(0, axisShowsSeconds ? 8 : 5);
+        if (Number.isFinite(minute) && text) pairs.push({ minute, text });
+      }
+      return pairs;
+    })();
+    const fmtTime = (minute) => {
+      if (!labelPairs.length) return tLabel(minute);
+      let best = labelPairs[0];
+      let bestGap = Number.POSITIVE_INFINITY;
+      for (const pair of labelPairs) {
+        const gap = Math.abs(pair.minute - minute);
+        if (gap < bestGap) {
+          bestGap = gap;
+          best = pair;
+        }
+      }
+      return best.text;
+    };
     const windowRange = Number.isFinite(Number(range)) && Number(range) > 0 ? Number(range) : 30;
     const windowAxis = extentProps(30 - windowRange, 30);
     const windowInterval = intervalOf(30 - windowRange, 30, 6);
@@ -909,7 +823,9 @@ function Plot({
     // 必然互相穿插，谁也读不出趋势。泳道仍然是「一个类别一条」，只是类别内部按
     // 信号分轨，标题行里的每个信号刻度也就对应到自己那条轨道。
     const bandCount = Math.max(1, series.length);
-    const bandGap = bandCount > 1 ? 1.5 : 0;
+    const bandGap = bandCount > 1
+      ? vertical ? 1.5 : Math.min(100 / (bandCount * 1.5), 4800 / Math.max(plotHeight || ref.current?.clientHeight || 1, 1))
+      : 0;
     const bandSpan = (100 - bandGap * (bandCount - 1)) / bandCount;
     const bandOffset = (index) => index * (bandSpan + bandGap);
     const grids = Array.from({ length: bandCount }, (_, index) => (vertical
@@ -923,24 +839,56 @@ function Plot({
         color: "#728196",
       },
       grid: grids,
+      // GitHub/Grafana 式悬浮读数：axis 触发，悬停在泳道任意位置即可读数；
+      // 不画竖向指示线（与曲线交点视觉混乱），只在每条曲线上显示悬浮圆点。
       tooltip: {
-        trigger: "item",
-        axisPointer: { type: "none" },
+        trigger: "axis",
+        hideDelay: 0,
+        axisPointer: { type: "none", axis: vertical ? "y" : "x", snap: false },
         confine: true,
         backgroundColor: "#fff",
         borderColor: "#d9dfe6",
+        padding: [6, 10],
         textStyle: { fontSize: 12, color: ink },
         formatter: (ps) => {
           // 垂直泳道的每条信号绑定独立值轴，axis 触发会按轴重复命中同一系列，
           // 按系列名去重后每个信号只保留一个提示项。
           const rows = Array.isArray(ps) ? ps : [ps];
           if (!rows.length) return "";
+          if (vertical && rawSeries.some(points => points.some(point => !Array.isArray(point) && point?.time))) {
+            const minute = monitoringPointer?.current ?? Number(rows[0].axisValue ?? rows[0].value?.[1]);
+            const hovered = rawSeries.map(points => monitoringPointAt(points, minute));
+            const sample = hovered.find(point => point?.time);
+            const last = rawSeries.flat().findLast(point => point?.time);
+            const clock = sample?.time || (monitoringWindow ? formatSourceDateTime(windowTimeAt(monitoringWindow, minute)) : last ? formatSourceDateTime(sourceTimeMs(last.time) + (minute - last.minute) * 60_000) : "");
+            return `<b>${echarts.format.encodeHTML(formatSourceTime(clock))} CST</b><br/>` + series.map((s, index) => {
+              const value = hovered[index]?.value;
+              const reading = value == null || !Number.isFinite(Number(value)) ? "—" : fmtNum(value);
+              const marker = rows.find(row => row.seriesIndex === index)?.marker || "";
+              return `${marker}${echarts.format.encodeHTML(s.name)} &nbsp; ${reading} ${echarts.format.encodeHTML(s.unit || "")}`;
+            }).join("<br/>");
+          }
+          const seen = new Set();
+          const items = rows.filter((p) => {
+            if (seen.has(p.seriesName)) return false;
+            seen.add(p.seriesName);
+            return true;
+          });
+          // 时间优先取悬浮数据点的真实采样时间（源时钟原样展示），
+          // 演示数据无时间字段时退回坐标轴插值。
+          const first = items[0];
+          const source = rawSeries[first.seriesIndex]?.[first.dataIndex];
+          const pointTime = !Array.isArray(source) && source?.time
+            ? String(source.time).replace("T", " ").slice(11, 19) || String(source.time)
+            : "";
+          const header = pointTime
+            || fmtTime(vertical ? first.value[1] : first.value[0]);
           return (
-            `<b>${fmtTime(vertical ? rows[0].value[1] : rows[0].value[0])} CST</b><br/>` +
-            rows
+            `<b>${header} CST</b><br/>` +
+            items
               .map(
                 (p) =>
-                  `${p.marker}${p.seriesName} &nbsp; ${fmtNum(vertical ? p.value[0] : p.value[1])} ${series[p.seriesIndex].unit}`,
+                  `${p.marker}${p.seriesName} &nbsp; ${fmtNum(vertical ? p.value[0] : p.value[1])} ${series[p.seriesIndex]?.unit || ""}`,
               )
               .join("<br/>")
           );
@@ -973,6 +921,7 @@ function Plot({
             interval: windowInterval,
             axisLabel: {
               show: i === series.length - 1,
+              color: "#667e96",
               formatter: fmtTime,
             },
             axisLine: { show: false },
@@ -1017,13 +966,16 @@ function Plot({
         ...series.map((s, i) => ({
         name: s.name,
         type: "line",
-        data: (Array.isArray(s.points) ? s.points : samples(s, i)).map((p) =>
-          vertical ? p : [p[1], p[0]],
+        sampling: !vertical && rawSeries[i].length > 800 ? "lttb" : undefined,
+        connectNulls: false,
+        data: rawSeries[i].map((p) =>
+          vertical ? [valueOf(p), minuteOf(p)] : [minuteOf(p), valueOf(p)],
         ),
         xAxisIndex: i,
         yAxisIndex: i,
-        showSymbol: (Array.isArray(s.points) ? s.points : samples(s, i)).length === 1,
-        symbolSize: 4,
+        showSymbol: rawSeries[i].length === 1,
+        symbolSize: 5,
+        symbol: "circle",
         lineStyle: {
           color: s.color,
           width: compact ? 1.6 : 1.9,
@@ -1037,21 +989,26 @@ function Plot({
         },
         clip: true,
         markLine:
-          event || (reference && !referencePoints?.length)
+          event || (reference && !referencePoints?.length) || s.references?.length
             ? {
                 silent: true,
                 symbol: "none",
                 label: { show: false },
                 lineStyle: { color: "#b87a22", type: "dashed", width: 1 },
-                data: event || reference
-                  ? [
+                data: [ ...(event || reference ? [
                       reference
-                        ? { yAxis: Number.isFinite(Number(s.base)) ? Number(s.base) : null }
+                        ? { yAxis: s.base != null && Number.isFinite(Number(s.base)) ? Number(s.base) : null }
                         : vertical
                           ? { yAxis: eventAt }
                           : { xAxis: eventAt },
-                    ].filter((item) => item.yAxis != null || !reference)
-                  : [],
+                    ].filter((item) => item.yAxis != null || !reference) : []),
+                    ...(s.references || []).map(item => [
+                      { coord: [item.points[0].minute, item.value],
+                        label: { show: true, position: 'insideEndTop', formatter: `${item.caption} · ${item.observationClock}`, color: '#9a6a24', fontSize: 10 },
+                        lineStyle: { color: '#b87a22', type: 'dashed', width: 1.2 } },
+                      { coord: [item.points.at(-1).minute, item.value] },
+                    ]),
+                ],
               }
             : undefined,
         })),
@@ -1075,7 +1032,7 @@ function Plot({
       ],
     };
     try {
-      chart.setOption(themeChart(options), { notMerge: false, lazyUpdate: true });
+      chart.setOption(themeChart(options), { notMerge: !vertical, lazyUpdate: true });
     } catch (error) {
       // One malformed channel must never unmount the monitoring page.
       console.error("图表渲染失败，已跳过该通道：", error);
@@ -1085,10 +1042,11 @@ function Plot({
         /* the chart is already unusable; keep the page alive */
       }
     }
-  }, [vertical, range, series, compact, event, reference, cursor, fineGrid, eventAt, timeLabels, referencePoints]);
+  }, [vertical, range, series, compact, event, reference, cursor, fineGrid, eventAt, series[0]?.points?.[0]?.time ? null : timeLabels, referencePoints, monitoringPointer, monitoringWindow, chartTheme, plotHeight]);
   return <div className="plot" ref={ref} />;
 }
 function Trajectory({ items }) {
+  const chartTheme = document.documentElement.dataset.theme;
   const ref = useRef(null);
   useEffect(() => {
     const source =
@@ -1129,6 +1087,7 @@ function Trajectory({ items }) {
               ...inclinations.map((value) => Math.ceil(value / 5) * 5),
             ),
             name: "井斜 / °",
+            nameTextStyle: { color: "#667e96" },
             nameLocation: "middle",
             nameGap: 25,
             position: "top",
@@ -1143,6 +1102,7 @@ function Trajectory({ items }) {
               Math.max(10, Math.ceil(Math.max(...azimuths) / 10) * 10),
             ),
             name: "方位 / °",
+            nameTextStyle: { color: "#667e96" },
             nameLocation: "middle",
             nameGap: 25,
             axisLabel: { color: "#8053b2", fontSize: 10, formatter: formatTick },
@@ -1155,6 +1115,7 @@ function Trajectory({ items }) {
           ...extentProps(Math.min(...depths), Math.max(...depths)),
           inverse: true,
           name: "MD / m",
+          nameTextStyle: { color: "#667e96" },
           axisLabel: { fontSize: 10, color: "#71879c", formatter: formatDepth },
           splitLine: { lineStyle: { color: "#e5ebf1" } },
         },
@@ -1196,7 +1157,7 @@ function Trajectory({ items }) {
       ro.disconnect();
       c.dispose();
     };
-  }, [items]);
+  }, [items, chartTheme]);
   return <div ref={ref} style={{ height: 390, width: "100%" }} />;
 }
 const pageNames = {
@@ -1218,7 +1179,7 @@ function Badge({ level = 2, children }) {
   return (
     <span className={`badge l${level}`}>
       {children ||
-        ["L0 正常", "L1 观察", "L2 预警", "L3 高预警", "L4 确认"][level]}
+        ["L0 无告警", "L1 观察", "L2 预警", "L3 告警", "L4 高风险"][level]}
     </span>
   );
 }
@@ -1239,14 +1200,29 @@ function Button({
     </button>
   );
 }
-function Tabs({ items, value, onChange }) {
+function Tabs({ items, value, onChange, panelId }) {
+  const id = React.useId();
   return (
-    <div className="tabs">
-      {items.map((x) => (
+    <div className="tabs" role="tablist" aria-label="页面内容">
+      {items.map((x, index) => (
         <button
           key={x}
+          id={panelId ? `${panelId}-tab-${index}` : `${id}-${index}`}
+          role="tab"
+          aria-selected={value === x}
+          aria-controls={panelId}
+          tabIndex={value === x ? 0 : -1}
           className={value === x ? "active" : ""}
           onClick={() => onChange(x)}
+          onKeyDown={event => {
+            const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1
+              : event.key === 'ArrowRight' ? (index + 1) % items.length
+              : event.key === 'ArrowLeft' ? (index + items.length - 1) % items.length : null;
+            if (next === null) return;
+            event.preventDefault();
+            onChange(items[next]);
+            event.currentTarget.parentElement.querySelectorAll('[role="tab"]')[next]?.focus();
+          }}
         >
           {x}
         </button>
@@ -1283,6 +1259,7 @@ function Stats({ items }) {
 }
 // 数值显示统一最多两位小数，去除尾零，避免长小数串。
 function fmtNum(value) {
+  if (value == null || value === "") return "—";
   const n = Number(value);
   if (!Number.isFinite(n)) return "—";
   // Readings below 10 (density, torque, gas) need their second decimal to stay
@@ -1301,6 +1278,9 @@ function MiniLegend({ series }) {
           <small>{s.unit}</small>
         </span>
       ))}
+      {series.flatMap(s => (s.references || []).map(item => <span key={`${s.name}:${item.key}`} style={{ color: themeColor('#b87a22') }} title={`对应观测 ${item.observationClock}；只绘制已记录的比较窗口`}>
+        <i style={{ borderTopStyle: 'dashed' }}/>{item.caption}<small>{item.observationClock}</small>
+      </span>))}
     </div>
   );
 }
@@ -1315,13 +1295,22 @@ function FormRow({ title, desc, children }) {
     </div>
   );
 }
-function Toggle({ initial = true, onChange }) {
+function WellMeasurementSummary({ runtime, selectedWell }) {
+  const profile = runtime?.managedProfiles?.find(item => item.wellId === selectedWell?.databaseId);
+  if (!profile) return <p className="inline-note">{runtime?.managedState?.status === 'loading' ? '正在读取当前井测量契约…' : '当前井测量契约暂不可用。'}</p>;
+  const fields = [
+    ['出口类型', profile.outletSignalType], ['出口单位', profile.outletSignalUnit], ['出口标定', profile.outletCalibrated ? '已标定' : '未标定'], ['出口版本', profile.outletProfileVersion],
+    ['入口类型', profile.inletSignalType], ['入口单位', profile.inletSignalUnit], ['入口标定', profile.inletCalibrated ? '已标定' : '未标定'], ['入口版本', profile.inletProfileVersion], ['池体积标定标识', profile.pitCalibrationIdentity],
+  ];
+  return <section className="section"><h3>当前井测量契约 · {profile.wellName}</h3><p className="muted">现场检测采用井档案中的通道契约；通用系统设置不改变其物理语义。</p><dl>{fields.map(([label,value]) => <React.Fragment key={label}><dt>{label}</dt><dd>{value || '—'}</dd></React.Fragment>)}</dl><Button disabled={!runtime.openEditWell} onClick={() => runtime.openEditWell?.(profile.wellId)}>编辑井档案</Button></section>;
+}
+function Toggle({ initial = true, onChange, label = "切换设置" }) {
   const [yes, set] = useState(initial);
   return (
     <button
       role="switch"
       aria-checked={yes}
-      aria-label="切换设置"
+      aria-label={label}
       className={`toggle ${yes ? "on" : ""}`}
       onClick={() => {
         set(!yes);
@@ -1336,17 +1325,9 @@ export function App({
   runtime = null,
   initialPage = null,
   initialEventId = null,
+  initialTab = null,
+  initialDialog = null,
 }) {
-  const groups = useMemo(
-    () => (runtime ? runtimeGroups(runtime) : designGroups),
-    [
-      runtime?.selectedWellView,
-      runtime?.currentData,
-      runtime?.flowHistory,
-      runtime?.pressureHistory,
-    ],
-  );
-  const availableGroups = groups.length ? groups : designGroups;
   const [signedOut, setSignedOut] = useState(
     () => !runtime && sessionStorage.getItem("wcs-signed-out") === "1",
   );
@@ -1370,11 +1351,13 @@ export function App({
   const [theme, setTheme] = useState(() => {
     const t = localStorage.getItem("wcs-theme") || "light";
     document.documentElement.dataset.theme = t;
+    document.documentElement.classList.toggle("dark", t === "dark");
     return t;
   });
   function toggleTheme() {
     const t = theme === "light" ? "dark" : "light";
     document.documentElement.dataset.theme = t;
+    document.documentElement.classList.toggle("dark", t === "dark");
     localStorage.setItem("wcs-theme", t);
     setTheme(t);
   }
@@ -1382,16 +1365,36 @@ export function App({
   const [page, setPage] = useState(
     initialPage || location.hash.slice(1) || "monitoring",
   );
+  const [range, setRange] = useState(() => [15, 30, 60, 90].includes(runtime?.monitoringWindowMinutes) ? runtime.monitoringWindowMinutes : 30);
+  const [follow, setFollow] = useState(true);
+  const [frozenMonitoring, setFrozenMonitoring] = useState(null);
+  const sessionForWindow = page === "history" ? runtime?.historyRuntimeStates?.[runtime?.selectedWellId] : runtime?.wellRuntimeStates?.[runtime?.selectedWellId];
+  const monitoringIdentity = `${runtime?.selectedWellId || ""}:${page}:${sessionForWindow?.sessionCode || ""}`;
+  const frozen = !follow && frozenMonitoring?.identity === monitoringIdentity ? frozenMonitoring : null;
+  useEffect(() => { setFollow(true); setFrozenMonitoring(null); }, [monitoringIdentity]);
+  const monitorWindow = useMemo(() => runtime ? createMonitoringWindow({
+    rows: frozen ? [...frozen.flow, ...frozen.pressure] : [...monitoringRows(runtime), ...monitoringRows(runtime, "pressureHistory")],
+    anchor: frozen ? frozen.anchor : runtime.selectedWellView?.firstSampleTime,
+    range,
+  }) : null, [runtime?.selectedWellView, runtime?.flowHistory, runtime?.pressureHistory, range, frozen]);
+  const groups = useMemo(
+    () => (runtime ? runtimeGroups(runtime, page === "monitoring" || page === "history" ? monitorWindow : monitoringWindowEnd(runtime), frozen) : designGroups),
+    [runtime?.selectedWellView, runtime?.currentData, runtime?.flowHistory, runtime?.pressureHistory, monitorWindow, frozen, page],
+  );
+  const availableGroups = groups.length ? groups : designGroups;
   const [tools, setTools] = useState(false);
   const [toast, setToast] = useState("");
-  const [modal, setModal] = useState(null);
+  const [modal, setModal] = useState(initialDialog);
+  const [modalSaving, setModalSaving] = useState(false);
+  const [modalError, setModalError] = useState('');
+  const modalSavingRef = useRef(false);
+  useEffect(() => { setModalError(''); }, [modal]);
   const [ack, setAck] = useState(false);
   const [acknowledgedEventIds, setAcknowledgedEventIds] = useState(
     () => new Set(),
   );
-  const [range, setRange] = useState(30);
-  const [follow, setFollow] = useState(true);
   const [alarmFilter, setAlarmFilter] = useState("全部事件");
+  const [alarmPage, setAlarmPage] = useState(1);
   const [selectedEvent, setSelectedEvent] = useState("01:10:00");
   const [selectedEventId, setSelectedEventId] = useState(initialEventId);
   // Keep the clicked event stable while the backend warning projection polls.
@@ -1399,15 +1402,17 @@ export function App({
   // first event (or to the current L0 state) on the detail page.
   const [selectedEventSnapshot, setSelectedEventSnapshot] = useState(null);
   const [eventDetailSnapshot, setEventDetailSnapshot] = useState(null);
+  const [eventTrendBefore, setEventTrendBefore] = useState(null);
   // Tracks whether the persisted event-window curves are loading, ready, or
   // unavailable, so the evidence panel can explain an empty chart instead of
   // silently rendering blank axes.
   const [eventDetailState, setEventDetailState] = useState({ status: "idle", message: "" });
+  const [eventDetailRetry, setEventDetailRetry] = useState(0);
   const [displayOrigin, setDisplayOrigin] = useState("monitoring");
   const [replaySpeed, setReplaySpeed] = useState(1);
   const [showEvents, setShowEvents] = useState(true);
   const [fineGrid, setFineGrid] = useState(true);
-  const [tab, setTab] = useState("概览");
+  const [tab, setTab] = useState(initialTab || "概览");
   const [paramTab, setParamTab] = useState("井身结构参数");
   const [refChannel, setRefChannel] = useState("standpipe_pressure");
   const [refHistory, setRefHistory] = useState(null);
@@ -1415,33 +1420,33 @@ export function App({
   // 参考窗口实时演化序列：每帧记录当时的测量值与当时的基线期望值，
   // 基线在哪一帧更新/消失，阶梯参考线就在哪个时间点变化/断开。
   const [refLive, setRefLive] = useState(null);
-  const refLiveRef = useRef({ wellId: "", lastTime: "", rows: [] });
+  const canOperate = !runtime?.user || ['admin', 'administrator', 'operator', 'engineer'].includes(runtime.user.role);
+  const referenceIdentity = referenceSessionIdentity(runtime);
+  const refLiveRef = useRef({ identity: '', wellId: "", lastTime: "", rows: [] });
   useEffect(() => {
     if (!runtime) return;
     const view = runtime.selectedWellView;
     const time = runtime.currentSampleTime;
-    if (!view || !time) return;
     const live = refLiveRef.current;
-    if (live.wellId !== runtime.selectedWellId) {
-      live.wellId = runtime.selectedWellId;
-      live.rows = [];
-      live.lastTime = "";
+    if (live.identity !== referenceIdentity) {
+      refLiveRef.current = { identity: referenceIdentity, wellId: runtime.selectedWellId, lastTime: '', rows: [] };
+      setRefLive(refLiveRef.current);
     }
-    if (live.lastTime === time) return;
-    live.lastTime = time;
+    if (!view || !time || refLiveRef.current.lastTime === time) return;
     const expected = {};
     const channels =
       view.backendDetection?.baselineSnapshot?.channels || [];
     channels.forEach((channel) => {
       expected[channel.channel] = channel.expectedSiValue ?? null;
     });
-    live.rows.push({
+    const next = appendReferenceSample(refLiveRef.current, referenceIdentity, runtime.selectedWellId, {
       time,
       expected,
+      channels: channels.map(channel => ({ ...channel })),
       measured: view.currentData || {},
     });
-    if (live.rows.length > 1440) live.rows.splice(0, live.rows.length - 1440);
-    setRefLive({ wellId: live.wellId, rows: live.rows.slice() });
+    refLiveRef.current = next;
+    setRefLive(next);
   });
   useEffect(() => {
     const wellId = runtime?.selectedWellId;
@@ -1465,20 +1470,24 @@ export function App({
   }, [page, runtime?.selectedWellId, runtime]);
   const [query, setQuery] = useState("");
   const [well, setWell] = useState(runtime?.selectedWellId || "J001");
-  const [currentPassword, setCurrentPassword] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
   const [note, setNote] = useState("");
   const [notes, setNotes] = useState([]);
   const [play, setPlay] = useState(false);
-  const [reveal, setReveal] = useState(false);
-  const [annotated, setAnnotated] = useState(false);
   const [selection, setSelection] = useState(
     availableGroups.map((g) => g.name),
   );
   const [replayPos, setReplayPos] = useState(24);
-  const [historyStartConfirmed, setHistoryStartConfirmed] = useState(false);
   const [chartGroups, setChartGroups] = useState(availableGroups);
+  const [displayRanges, setDisplayRanges] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('wcs-display-ranges-v1') || '{}'); } catch { return {}; }
+  });
+  const [displayDraft, setDisplayDraft] = useState({});
+  const [displayAuto, setDisplayAuto] = useState([]);
+  const [displaySelection, setDisplaySelection] = useState(selection);
+  const [displayErrors, setDisplayErrors] = useState({});
+  const [displayDirty, setDisplayDirty] = useState(false);
+  const displayWellKey = runtime?.selectedWellId || well;
+  const rangeKey = (s) => JSON.stringify([displayWellKey, s.name, s.unit]);
   useEffect(() => {
     const sync = () => setFullscreen(!!document.fullscreenElement);
     document.addEventListener("fullscreenchange", sync);
@@ -1497,7 +1506,7 @@ export function App({
   }, [runtime, signedOut, page]);
   function openEvent(event, eventTab = null) {
     if (!event) return;
-    const eventId = event?.[7]?.id ?? event?.[7]?.warningId ?? event?.[7]?.backendEventId ?? null;
+    const eventId = event?.[7]?.code || event?.[7]?.backendEventId || event?.[7]?.warningId || event?.[7]?.id || null;
     if (runtime && eventId != null) {
       setSelectedEventId(eventId);
       setSelectedEventSnapshot(event);
@@ -1513,7 +1522,8 @@ export function App({
       setSelectedEvent(event?.[0] || "01:10:00");
       setWell(event?.[1] || "J001");
     }
-    location.hash = "event";
+    if (runtime && eventId != null) window.history.pushState(null, '', `/alerts/${encodeURIComponent(eventId)}#event`);
+    else location.hash = "event";
     setPage("event");
     setTools(false);
     setTab(eventTab || "概览");
@@ -1547,16 +1557,19 @@ export function App({
   useEffect(() => {
     const h = () => {
       setPage(location.hash.slice(1) || "monitoring");
+      const eventPath = location.pathname.match(/^\/alerts\/([^/]+)$/);
+      if (location.hash === '#event' && eventPath) setSelectedEventId(decodeURIComponent(eventPath[1]));
       setTools(false);
     };
     window.addEventListener("hashchange", h);
-    return () => window.removeEventListener("hashchange", h);
+    window.addEventListener("popstate", h);
+    return () => { window.removeEventListener("hashchange", h); window.removeEventListener("popstate", h); };
   }, []);
   useEffect(() => {
     window.scrollTo(0, 0);
     setToast("");
     setTab(
-      page === "engineering"
+      page === initialPage && initialTab ? initialTab : page === "engineering"
         ? "井身结构与 BHA"
         : page === "settings"
           ? "数据连接"
@@ -1645,7 +1658,7 @@ export function App({
     const close = (e) => {
       if (e.key === "Escape") {
         setTools(false);
-        setModal(null);
+        if (!modalSavingRef.current) setModal(null);
       }
     };
     const outside = (e) => {
@@ -1743,6 +1756,7 @@ export function App({
     page === "history"
       ? runtime?.historyRuntimeStates?.[runtime?.selectedWellId]
       : runtime?.wellRuntimeStates?.[runtime?.selectedWellId];
+  const selectedLevelKnown = !runtime || (Boolean(currentTime) && selectedRuntimeState?.advisoryAvailable !== false && runtime?.selectedWellView?.backendDetection?.advisoryAvailable !== false);
   const currentWell = runtime
     ? {
         id: selectedWell?.wellName || selectedWell?.wellId || "当前井",
@@ -1765,16 +1779,22 @@ export function App({
     if (runtime?.selectedWellId) setWell(runtime.selectedWellId);
   }, [runtime?.selectedWellId]);
   useEffect(() => {
-    const replayStart = runtime?.historyRuntimeStates?.[runtime?.selectedWellId]?.selectedReplayStartTime;
-    setHistoryStartConfirmed(Boolean(replayStart));
     setPlay(false);
   }, [runtime?.selectedWellId]);
-  const wellGroups = runtime ? groups : wellChartGroups(groups, currentWell);
+  const wellGroups = useMemo(() => runtime ? groups : wellChartGroups(groups, currentWell), [runtime, groups, currentWell]);
   useEffect(() => {
     setChartGroups(
-      wellGroups.filter((group) => selection.includes(group.name)),
+      wellGroups.filter((group) => selection.includes(group.name)).map(group => ({ ...group,
+        series: group.series.map(s => ({ ...s, range: displayRanges[rangeKey(s)] || s.range, fixedRange: Boolean(displayRanges[rangeKey(s)]) })) })),
     );
-  }, [wellGroups, selection]);
+  }, [wellGroups, selection, displayRanges, displayWellKey]);
+  useEffect(() => {
+    if (page !== 'display') return;
+    setDisplayDraft(Object.fromEntries(wellGroups.flatMap(g => g.series.map(s => [rangeKey(s), (displayRanges[rangeKey(s)] || s.range).map(String)]))));
+    setDisplayAuto(wellGroups.flatMap(g => g.series.map(rangeKey)).filter(key => !displayRanges[key]));
+    setDisplaySelection(selection);
+    setDisplayErrors({}); setDisplayDirty(false);
+  }, [page, displayWellKey]);
   const isMonitor = page === "monitoring" || page === "history";
   const navActive = page === "event" ? "alarms" : page;
   const currentHistoryRuntime = runtime?.historyRuntimeStates?.[runtime?.selectedWellId];
@@ -1785,6 +1805,8 @@ export function App({
         wellName: selectedWell?.wellName || selectedWell?.wellId,
         eventSpans: runtime.eventSpans,
         lifecycleNodes: runtime.lifecycleNodes,
+        alerts: runtime.persistedEventAlerts || [],
+        observedAt: formatSourceDateTime(monitoringWindowEnd(runtime)),
       })
     : [];
   // The live queue only exists while a realtime session is streaming. The
@@ -1792,35 +1814,29 @@ export function App({
   // `#event` page show real backend history instead of an empty workspace when
   // no session is running. Live rows win on identity collisions.
   const persistedEventState = runtime?.persistedEventState || null;
-  const alertIdentity = (alert) =>
-    String(
-      alert?.code || alert?.backendEventId || alert?.warningId || alert?.id || "",
-    );
-  const workspaceAlerts = (() => {
-    if (!runtime) return [];
-    const live = runtime.alerts || [];
-    const persisted = runtime.persistedEventAlerts || [];
-    if (!persisted.length) return live;
-    if (!live.length) return persisted;
-    const seen = new Set(live.map(alertIdentity));
-    const extra = persisted.filter((alert) => !seen.has(alertIdentity(alert)));
-    return extra.length ? [...live, ...extra] : live;
-  })();
+  const normalizeWell = value => String(value || '').toLowerCase().replace(/[\s_-]/g, '');
+  const detailWell = eventDetailSnapshot?.event && runtime?.wells?.find(item =>
+    [eventDetailSnapshot.event.wellKey, eventDetailSnapshot.event.wellName].filter(Boolean)
+      .some(value => normalizeWell(value) === normalizeWell(item.wellId) || normalizeWell(value) === normalizeWell(item.wellName)));
+  const detailAlert = eventDetailSnapshot?.event
+    ? persistedEventAlert(eventDetailSnapshot.event, { wellId: detailWell?.wellId || eventDetailSnapshot.event.wellKey || runtime?.selectedWellId, wellName: detailWell?.wellName || selectedWell?.wellName }) : null;
+  if (detailAlert && eventDetailSnapshot.latestFrame?.sampleTime) detailAlert.lastObservedAt = eventDetailSnapshot.latestFrame.sampleTime;
+  const persistedAlerts = detailAlert && detailAlert.wellId === runtime?.selectedWellId
+    ? mergeAlertSources([detailAlert], runtime?.persistedEventAlerts || []) : runtime?.persistedEventAlerts || [];
+  const workspaceAlerts = runtime ? mergeAlertSources(runtime.alerts || [], persistedAlerts) : [];
   const eventList = runtime
-    ? mergeAdjacentEvents((page === "history" ? historyAlerts : workspaceAlerts).map((alert) => [
+    ? canonicalEventRows((page === "history" ? historyAlerts : workspaceAlerts).map((alert) => [
         displayTime(alert.time),
         alert.wellName || alert.wellId || "当前井",
         eventDisplayLevel(alert),
-        alert.title || alert.message || "监测事件",
+        eventPresentation(alert).title,
         alertDigest(alert),
-        isEventEnded(alert) ? "已结束" : "活动中",
-        alert.historyReplay
-          ? "回放记录"
-          : alert.acknowledged ||
+        eventStatusLabel(alert),
+        alert.acknowledged ||
         acknowledgedEventIds.has(alert.warningId ?? alert.id)
           ? "已确认"
           : finite(alert.backendLevel, 0) >= 2
-            ? "未确认"
+            || eventDisplayLevel(alert) >= 2 || alert.needsManualReview ? "未确认"
             : "无需确认",
         alert,
       ]))
@@ -1867,16 +1883,14 @@ export function App({
         const state = runtime.wellRuntimeStates?.[item.wellId];
         const snapshot = runtime.wellMonitoringSnapshots?.[item.wellId];
         const snapshotData = snapshot?.currentData || {};
-        const level = finite(state?.backendLevel, 0);
+        const hasSample = Boolean(snapshot?.currentSampleTime || state?.lastRecordAt);
+        const level = !hasSample || state?.advisoryAvailable === false || snapshot?.backendDetection?.advisoryAvailable === false || state?.backendLevel == null || !Number.isFinite(Number(state.backendLevel)) ? null : Number(state.backendLevel);
         return [
           item.wellName || item.wellId,
           [item.blockName || item.block, item.targetLayer]
             .filter(Boolean)
             .join(" · ") || "工程资料待补充",
-          finite(
-            state?.latestWellDepth ?? item.depthMaxM ?? item.depth,
-            0,
-          ),
+          state?.latestWellDepth ?? item.depthMaxM ?? (item.depthAvailable === false ? null : item.depth ?? null),
           state?.monitoringMode === "historyReplay"
             ? "历史回放"
             : state?.isRunning
@@ -1906,30 +1920,32 @@ export function App({
       row.casingName || row.wellboreName || "—",
       row.bottomDepthM == null ? "—" : formatDepth(row.bottomDepthM),
       row.holeSizeMm == null ? "—" : finite(row.holeSizeMm).toFixed(1),
-    ])
-    // 底深与井径全缺的行不携带信息（后端解析残留），表格与图都不展示。
-    .filter((row) => row[1] !== "—" || row[2] !== "—");
+    ]);
   const runtimeBhaRows = (profile?.bhaComponents || [])
     .map((row) => [
       row.componentName || "—",
       row.lengthM == null ? "—" : finite(row.lengthM).toFixed(2),
       row.outerDiameterMm == null ? "—" : finite(row.outerDiameterMm).toFixed(1),
-    ])
-    // 长度与外径全缺的行不携带信息（后端解析残留，如“钢级/1”），表格与图都不展示。
-    .filter((row) => row[1] !== "—" || row[2] !== "—");
+    ]);
   const surveyRows = (profile?.trajectory || []).map((row) => [
     formatDepth(row.measuredDepthM),
     row.inclinationDeg == null ? "—" : finite(row.inclinationDeg).toFixed(2),
     row.azimuthDeg == null ? "—" : finite(row.azimuthDeg).toFixed(2),
   ]);
-  const engineeringCasingRows =
-    runtime && runtimeCasingRows.length ? runtimeCasingRows : casingRows;
-  const engineeringBhaRows =
-    runtime && runtimeBhaRows.length ? runtimeBhaRows : bhaRows;
+  const engineeringCasingRows = runtime ? runtimeCasingRows : casingRows;
+  const engineeringBhaRows = runtime ? runtimeBhaRows : bhaRows;
   const engineeringDepth = finite(
-    profile?.registeredDepthMax ?? currentDepth,
+    runtime ? profile?.registeredDepthMax : currentWell.depth,
     0,
   );
+  const engineeringReady = !runtime || (engineeringCasingRows.some((row) => row[1] !== "—" || row[2] !== "—") && engineeringBhaRows.some((row) => row[1] !== "—" || row[2] !== "—"));
+  function ProfileNotice() {
+    const status = runtime?.wellboreProfileStatus;
+    return <div className="inline-note" role="status">
+      {status === 'loading' ? '正在读取工程资料。' : status === 'error' ? '工程资料读取失败。' : '当前井结构或 BHA 资料不完整，暂不展示示意图。'}
+      {status === 'error' && runtime?.retryWellboreProfile && <Button small onClick={runtime.retryWellboreProfile}>重试</Button>}
+    </div>;
+  }
   const activeEventRecord = runtime
     ? resolveRuntimeEvent(
         eventList,
@@ -1947,8 +1963,19 @@ export function App({
   runtimeRef.current = runtime;
   const activeEventKey = activeEventRecord?.[7]?.backendEventId || "";
   const activeEventCode =
-    activeEventRecord?.[7]?.code || activeEventRecord?.[7]?.warningId || activeEventKey;
+    activeEventRecord?.[7]?.code || activeEventRecord?.[7]?.warningId || activeEventKey || selectedEventId;
   const activeEventEnded = isEventEnded(activeEventRecord?.[7]);
+  const activeEventReviewRevision = [activeEventRecord?.[7]?.acknowledged, activeEventRecord?.[7]?.acknowledgedAt, activeEventRecord?.[7]?.acknowledgementCount].join(':');
+  const eventDetailSnapshotRef = useRef(eventDetailSnapshot);
+  eventDetailSnapshotRef.current = eventDetailSnapshot;
+  const detailSignalKey = JSON.stringify(selectEventTrendDefinitions(activeEventRecord?.[7]).map(item => item.key));
+  const stableDetailGroups = useMemo(() => detailMatchesSelection(eventDetailSnapshot, activeEventCode)
+    ? detailGroups(eventDetailSnapshot, [], activeEventRecord?.[7]) : [], [eventDetailSnapshot, activeEventCode, detailSignalKey]);
+  const stableDetailProgression = useMemo(() => detailMatchesSelection(eventDetailSnapshot, activeEventCode)
+    ? buildParameterProgression(eventDetailSnapshot.trend, (eventDetailSnapshot.lifecycle || []).map(node => node.sampleTime),
+      [activeEventRecord?.[3], activeEventRecord?.[7]?.primaryParameter, ...(activeEventRecord?.[7]?.abnormalParameters || [])].filter(Boolean).join(' '), eventDetailSnapshot.latestFrame || {})
+    : [], [eventDetailSnapshot, activeEventCode, detailSignalKey]);
+  useEffect(() => { setEventTrendBefore(null); }, [activeEventCode]);
   useEffect(() => {
     if (page !== "event" || !activeEventCode) {
       setEventDetailState({ status: "idle", message: "" });
@@ -1957,29 +1984,42 @@ export function App({
     // Never keep the previous event's evidence visible while this event is
     // loading. A stale snapshot makes a valid event look like it has no curve
     // or, worse, shows another well's measurements.
-    setEventDetailSnapshot(null);
+    setEventDetailSnapshot(previous => detailMatchesSelection(previous, activeEventCode) ? previous : null);
     let cancelled = false;
     let inFlight = false;
+    let timer;
+    const controller = new AbortController();
     const refresh = async () => {
-      const loader = runtimeRef.current?.loadWarningEventDetail;
+      const loader = eventTrendBefore && runtimeRef.current?.loadWarningEventTrend || runtimeRef.current?.loadWarningEventDetail;
       if (typeof loader !== "function" || inFlight) return;
       inFlight = true;
       try {
-        const detail = await loader(activeEventCode);
+        const response = await loader(activeEventCode, eventTrendBefore, controller.signal);
         if (cancelled) return;
+        const detail = response?.eventId && !response.event
+          ? detailMatchesSelection(eventDetailSnapshotRef.current, activeEventCode)
+            && detailMatchesSelection({ event: { eventId: response.eventId } }, activeEventCode)
+            ? { ...eventDetailSnapshotRef.current, ...response } : null
+          : response;
         if (detail?.event) {
-          setEventDetailSnapshot(detail);
+          if (!detailMatchesSelection(detail, activeEventCode)) {
+            throw new Error("事件记录与所选编号不一致");
+          }
+          const eventWell = runtimeRef.current?.wells?.find(item => [detail.event.wellKey, detail.event.wellName].filter(Boolean)
+            .some(value => normalizeWell(value) === normalizeWell(item.wellId) || normalizeWell(value) === normalizeWell(item.wellName)));
+          if (eventWell && eventWell.wellId !== runtimeRef.current?.selectedWellId) runtimeRef.current?.selectWell?.(eventWell.wellId);
+          setEventDetailSnapshot(previous => JSON.stringify(previous) === JSON.stringify(detail) ? previous : detail);
           setEventDetailState({
             status: "ready",
             message:
               Array.isArray(detail.trend) && detail.trend.length
-                ? `事件窗口 ${detail.trend.length} 个测点`
-                : "后端未返回该事件窗口的测点",
+                ? `${detail.trendIncludesReferenceContext ? '实测/参考窗口' : '事件窗口'} ${detail.trend.length} 个测点`
+                : "暂无事件参数曲线",
           });
         } else {
           setEventDetailState({
             status: "error",
-            message: "后端未返回该事件的详情",
+            message: "事件详情暂不可用",
           });
         }
       } catch (error) {
@@ -1992,18 +2032,17 @@ export function App({
         });
       } finally {
         inFlight = false;
+        if (!cancelled && !activeEventEnded && !eventTrendBefore) timer = setTimeout(() => void refresh(), 5000);
       }
     };
-    setEventDetailState({ status: "loading", message: "正在读取事件窗口曲线" });
+    setEventDetailState({ status: detailMatchesSelection(eventDetailSnapshotRef.current, activeEventCode) ? 'ready' : 'loading', message: eventTrendBefore ? '正在读取更早测点…' : '正在加载事件数据' });
     void refresh();
-    // A closed event's window is immutable; keep polling only while it is live.
-    if (activeEventEnded) return () => { cancelled = true; };
-    const timer = setInterval(() => void refresh(), 5000);
     return () => {
       cancelled = true;
-      clearInterval(timer);
+      controller.abort();
+      clearTimeout(timer);
     };
-  }, [page, activeEventCode, activeEventEnded]);
+  }, [page, activeEventCode, activeEventEnded, activeEventReviewRevision, eventDetailRetry, eventTrendBefore]);
   const selectedWellEvents = eventList.filter(
     (event) =>
       !runtime ||
@@ -2015,15 +2054,18 @@ export function App({
   // strip and the "当前事件" rail must never present a persisted event that
   // already ended as a live alarm. The newest formal event stays reachable as a
   // navigation target through `latestFormalEvent`.
-  const activeAlert =
-    selectedWellEvents.find((event) => isLiveIncident(event[7])) || null;
+  const currentViewSession = (page === "history" ? currentHistoryRuntime : runtime?.wellRuntimeStates?.[runtime?.selectedWellId])?.sessionCode || "";
+  const activeAlert = selectedWellEvents.find(event => isLiveIncident(event[7]) && currentViewSession
+    && (event[7]?.sessionCode === currentViewSession || canonicalEventId(event[7]).startsWith(`${currentViewSession}:`))) || null;
   const latestFormalEvent =
     activeAlert || selectedWellEvents.find((event) => event[2] >= 2) || null;
   const pendingCount = eventList.filter(
     (event) => event[6] === "未确认",
   ).length;
+  const navigationPendingCount = runtime ? new Set(workspaceAlerts.filter(alert => eventDisplayLevel(alert) >= 2 && !alert.acknowledged
+    && !acknowledgedEventIds.has(alert.warningId ?? alert.id)).map(alert => canonicalEventId(alert) || alert.warningId || alert.id)).size : pendingCount;
   const activeCount = eventList.filter((event) => isLiveIncident(event[7])).length;
-  const endedCount = eventList.filter((event) => event[5] === "已结束").length;
+  const endedCount = eventList.filter((event) => isEventEnded(event[7])).length;
   const watchCount = eventList.filter((event) => event[2] === 1).length;
   const isMonitored = (wellItem) =>
     runtime
@@ -2071,18 +2113,18 @@ export function App({
     );
   };
   const realtimeBackendLabel = (state) => {
-    if (realtimeMonitoringActive(state)) return "后端实时监测 · 运行中";
+    if (realtimeMonitoringActive(state)) return "实时监测 · 运行中";
     // 后端起不来时必须说明原因（例如没有新鲜实时远传数据），否则「开始」看起来
     // 只是没反应。完整原因由启动动作以提示条展示。
-    if (state?.status === "error") return "后端实时监测 · 启动失败";
-    if (state?.backendRuntimeStatus === "Faulted") return "后端实时监测 · 异常";
+    if (state?.status === "error") return "实时监测 · 启动失败";
+    if (state?.backendRuntimeStatus === "Faulted") return "实时监测 · 异常";
     if (
       state?.backendRuntimeStatus === "Stopped" ||
       state?.backendRuntimeStatus === "Completed"
     ) {
-      return "后端实时监测 · 已停止";
+      return "实时监测 · 已停止";
     }
-    return "后端实时监测 · 未启动";
+    return "实时监测 · 未启动";
   };
   const overviewRunState = runtime
     ? Object.fromEntries(
@@ -2103,10 +2145,7 @@ export function App({
           const wellEvents = eventList.filter(
             (event) => event[7]?.wellId === wellId,
           );
-          const wellAlert =
-            wellEvents.find(
-              (event) => event[5] !== "已结束" && event[2] >= 2,
-            ) || null;
+          const wellAlert = wellEvents.find(event => isLiveIncident(event[7])) || null;
           const wellWatch =
             wellEvents.find((event) => event[2] === 1) || null;
           return {
@@ -2114,95 +2153,51 @@ export function App({
             wellId,
             region: item[1],
             depth: item[2],
-            bit: finite(state?.latestBitDepth ?? item[6]?.depthMaxM, item[2]),
+            bit: state?.latestBitDepth ?? data.bitDepth ?? null,
             operation: item[3],
             level: item[4],
             pit: data.pitVolume,
-            delta: data.pitGain ?? 0,
+            delta: data.pitGain ?? null,
             inlet: data.flowIn,
             outlet: data.flowOut,
+            outletUnit: data.outletUnit || item[6]?.outletUnit || "",
             pressure: data.spp,
             casing: data.casingPressure,
             gas: data.totalGas,
+            hasSample: Boolean(snapshot?.currentSampleTime || state?.lastRecordAt),
+            hasStarted: Boolean(state?.monitoringStartedAt || state?.sessionCode || state?.pausedSampleTime),
+            hasKnownIncident: Boolean(wellAlert),
             updated: item[5],
             reason: wellAlert
               ? wellAlert[3]
               : wellWatch
                 ? wellWatch[3]
-                : "当前无活动报警",
+                : item[4] == null ? "等待告警数据" : item[4] === 0 ? "当前告警 L0" : "等待事件详情",
             alertNote: wellAlert
               ? `${wellAlert[6]} · ${wellAlert[0]} 触发`
               : wellWatch
                 ? `观察中 · ${wellWatch[0]} 起`
-                : realtimeMonitoringActive(state)
+                : item[4] == null ? "等待数据" : realtimeMonitoringActive(state)
                   ? "持续监测"
                   : "待启动",
             backendState: realtimeBackendLabel(state),
           };
         })
     : liveWells;
-  const railStages = (() => {
-    if (!runtime) return null;
-    const source = activeAlert || selectedWellEvents[0];
-    if (!source) return null;
-    const windowRows = runtime?.selectedWellView?.flowHistory || [];
-    const windowStart = windowRows[0]?.time;
-    const windowEnd = windowRows.at(-1)?.time;
-    const nodes = eventStagesInWindow(
-      runtime.lifecycleNodes || [],
-      source[7]?.backendEventId,
-      windowStart,
-      windowEnd,
-    ).sort((a, b) => {
-      const left = sourceTimeMs(a.timestamp);
-      const right = sourceTimeMs(b.timestamp);
-      if (Number.isFinite(left) && Number.isFinite(right)) return left - right;
-      return String(a.timestamp || "").localeCompare(String(b.timestamp || ""));
-    });
-    const nowMs = sourceTimeMs(windowEnd);
-    if (!nodes.length || Number.isNaN(nowMs)) return null;
-    const visibleNodes = nodes
-      .filter((node, index, list) => index === 0 || String(node.timestamp) !== String(list[index - 1].timestamp))
-      .reduce((result, node) => {
-        const kind = node.publicLevel >= 2 ? "warn" : node.publicLevel === 1 ? "observe" : "signal";
-        if (kind === "warn") {
-          const prior = result.findIndex((item) => item.kind === kind);
-          if (prior >= 0) result[prior] = { ...node, kind };
-          else result.push({ ...node, kind });
-        } else if (!result.some((item) => item.kind === kind)) {
-          result.push({ ...node, kind });
-        }
-        return result;
-      }, [])
-      .sort((a, b) => String(a.timestamp || "").localeCompare(String(b.timestamp || "")));
-    return visibleNodes.map((node) => {
-      const nodeMs = sourceTimeMs(node.timestamp);
-      const ageMin = Number.isNaN(nodeMs) ? 0 : (nowMs - nodeMs) / 60000;
-      const minute = Math.min(30, Math.max(0, 30 - ageMin));
-      const nodeReason = String(node.reason || "").trim();
-      const hasParameterHint = /池|流量|立压|套压|压力|密度|全烃|气测|扭矩|悬重|泵冲|pit|flow|pressure|density|gas|torque|hook|pump/i.test(nodeReason);
-      const parameter = (hasParameterHint ? nodeReason : "") || eventParameterLabel(source[7]);
-      return {
-        time: displayTime(node.timestamp, false),
-        minute,
-        // The level badge already carries “L1 观察/L2 预警”; keep the adjacent
-        // title to the actual abnormal parameter to avoid duplicated labels.
-        title: parameter.slice(0, 32),
-        level:
-          node.publicLevel >= 2
-            ? `L${node.publicLevel} ${node.publicLevel >= 3 ? "高预警" : "预警"}`
-            : node.publicLevel === 1
-              ? "L1 观察"
-              : "信号发现",
-        kind: node.kind,
-      };
-    });
-  })();
+  // The level curve reads the same per-sample public warning as PNG replay;
+  // event narratives and lifecycle summaries stay in the event workspace.
+  const laneSession = (page === "history" ? currentHistoryRuntime : runtime?.wellRuntimeStates?.[runtime?.selectedWellId])?.sessionCode || "";
+  const displayedFlow = frozen?.flow ?? monitoringRows(runtime);
+  const displayedPressure = frozen?.pressure ?? monitoringRows(runtime, 'pressureHistory');
+  const levelCurveRows = displayedFlow.length ? displayedFlow : displayedPressure;
+  const levelCurveEnd = monitorWindow?.latest ?? monitoringWindowEnd(runtime);
+  const latestEventSample = runtime ? latestWarningSample(monitoringRows(runtime).length ? monitoringRows(runtime) : monitoringRows(runtime, 'pressureHistory')) : null;
+  const eventLevelCurve = useMemo(() => projectWarningLevelCurve({ rows: levelCurveRows, windowEnd: levelCurveEnd, range, window: monitorWindow }), [levelCurveRows, levelCurveEnd, range, monitorWindow]);
   const historyWellId = runtime?.selectedWellId || well;
   const historyRuntimeState = runtime?.historyRuntimeStates?.[historyWellId];
-  const historyStartTime = runtime?.selectedStartTime || historyRuntimeState?.selectedReplayStartTime || "";
+  const historyStartTime = runtime?.selectedStartTime ?? historyRuntimeState?.selectedReplayStartTime ?? "";
   const historyBounds = runtime?.timeBounds || {};
-  const historyHasStart = Boolean(historyStartTime);
+  const historyHasStart = parseSourceDateMs(historyStartTime) !== null;
   const historyIsRunning = Boolean(
     historyRuntimeState?.monitoringMode === "historyReplay" &&
       historyRuntimeState?.isRunning &&
@@ -2213,11 +2208,15 @@ export function App({
   const historyHasSession = Boolean(historyRuntimeState?.sessionCode || historyRuntimeState?.runtimeId);
   const historyWasStopped = historyRuntimeState?.runtimeStopReason === "ManualBackendStop"
     || (historyRuntimeState?.backendRuntimeStatus === "Stopped" && !historyRuntimeState?.pausedSampleTime);
+  const historyFromCache = Boolean(historyRuntimeState?.restoredFromLocalCache &&
+    (runtime?.selectedWellView?.currentSampleTime || levelCurveRows.length));
   const historyStatus = historyIsRunning
     ? "回放中"
-    : historyHasSession && historyRuntimeState?.pausedSampleTime
-      ? "已暂停"
-      : historyHasSession &&
+    : historyWasStopped
+      ? historyFromCache ? "回放已结束 · 本机缓存" : "回放已结束"
+      : historyHasSession && historyRuntimeState?.pausedSampleTime
+        ? historyFromCache ? "已暂停 · 本机缓存" : "已暂停"
+        : historyHasSession &&
           (historyRuntimeState?.runtimeStopReason ||
             historyRuntimeState?.backendRuntimeStatus === "Completed" ||
             historyRuntimeState?.backendRuntimeStatus === "Stopped")
@@ -2227,38 +2226,48 @@ export function App({
           : "未选择起点";
   const chooseHistoryStart = (value) => {
     if (!runtime || !historyWellId) return;
-    runtime.updateWellMonitoringMode?.(historyWellId, "historyReplay");
     runtime.updateWellReplayStartTime?.(historyWellId, value);
-    setHistoryStartConfirmed(Boolean(value));
     setPlay(false);
   };
   const beginHistoryReplay = () => {
+    if (!canOperate) { setToast('当前账号没有监测操作权限'); return; }
     if (!runtime || !historyWellId) {
       setPlay(true);
       return;
     }
-    if (!historyHasStart || !historyStartConfirmed) {
-      setToast("请先在左侧选择历史回放起点，再开始回放");
+    if (!historyHasStart) {
+      setToast("请选择有效的回放起点");
       return;
     }
     runtime.updateWellMonitoringMode?.(historyWellId, "historyReplay");
+    runtime.updateWellReplayStartTime?.(historyWellId, historyStartTime);
     runtime.startWellMonitoring?.(historyWellId);
     setPlay(true);
   };
-  const pauseHistoryReplay = () => {
-    if (runtime) runtime.pauseWellMonitoring?.(historyWellId);
+  const pauseHistoryReplay = async () => {
+    if (!canOperate) { setToast('当前账号没有监测操作权限'); return; }
+    if (runtime) {
+      const result = await runtime.pauseWellMonitoring?.(historyWellId);
+      if (result?.ok === false) { setToast(result.message); return; }
+    }
     setPlay(false);
   };
   const resumeHistoryReplay = () => {
+    if (!canOperate) { setToast('当前账号没有监测操作权限'); return; }
     if (runtime) runtime.resumeWellMonitoring?.(historyWellId);
     setPlay(true);
   };
   const restartHistoryReplay = () => {
+    if (!canOperate) { setToast('当前账号没有监测操作权限'); return; }
     if (runtime) runtime.restartHistoryReplay?.(historyWellId);
     setPlay(true);
   };
-  const stopHistoryReplay = () => {
-    if (runtime) runtime.stopWellMonitoring?.(historyWellId);
+  const stopHistoryReplay = async () => {
+    if (!canOperate) { setToast('当前账号没有监测操作权限'); return; }
+    if (runtime) {
+      const result = await runtime.stopWellMonitoring?.(historyWellId);
+      if (result?.ok === false) { setToast(result.message); return; }
+    }
     setPlay(false);
   };
   useEffect(() => {
@@ -2267,7 +2276,7 @@ export function App({
     }
   }, [historyRuntimeState?.replaySpeed, historyWellId]);
   function Monitor() {
-    const axisHistory = runtime?.selectedWellView?.flowHistory || [];
+    const axisTicks = chartClockTicks(levelCurveRows, range, 7, levelCurveEnd, monitorWindow);
     return (
       <>
         <div className="monitor-tools">
@@ -2277,15 +2286,17 @@ export function App({
           <select
             aria-label="时间范围"
             value={range}
-            onChange={(e) => setRange(+e.target.value)}
+            onChange={(e) => { const minutes = +e.target.value; setRange(minutes); runtime?.updateMonitoringWindowMinutes?.(minutes); }}
           >
-            <option value="30">
-              {page === "history" ? "00:46 — 01:16" : "最近 30 分钟"}
-            </option>
-            <option value="15">
-              {page === "history" ? "01:01 — 01:16" : "最近 15 分钟"}
-            </option>
+            <option value="30">30 分钟窗口</option>
+            <option value="15">15 分钟窗口</option>
+            <option value="60">1 小时窗口</option>
+            <option value="90">90 分钟窗口</option>
           </select>
+          {runtime && monitorWindow && <span className="muted micro">{(() => {
+            const span = Math.max(0, (monitorWindow.latest - monitorWindow.first) / 60_000);
+            return span < range ? `源时间跨度 ${formatTick(span)} / 所选窗口 ${range} 分钟` : span === range ? "窗口已满" : "滚动窗口";
+          })()}</span>}
           <div className="vr" />
           <span className="muted">曲线组合</span>
           <b>钻井主参数</b>
@@ -2296,7 +2307,11 @@ export function App({
           {page !== "history" && (
             <>
               <div className="vr" />
-              <Button small onClick={() => setFollow(!follow)}>
+              <Button small onClick={() => {
+                if (follow && runtime) setFrozenMonitoring(freezeMonitoringWindow(monitoringIdentity, monitoringRows(runtime), monitoringRows(runtime, "pressureHistory"), runtime.selectedWellView?.firstSampleTime, runtime.selectedWellView?.currentData || runtime.currentData));
+                else setFrozenMonitoring(null);
+                setFollow(!follow);
+              }}>
                 {follow ? <Pause size={14} /> : <Play size={14} />}{" "}
                 {follow ? "实时跟随" : "跟随已暂停"}
               </Button>
@@ -2319,52 +2334,44 @@ export function App({
             <span className="muted micro">各通道独立量程 · 时间同步</span>
           )}
         </div>
-        <div
-          className="monitor-grid"
-          style={
-            chartGroups.length === 6
-              ? undefined
-              : {
-                  gridTemplateColumns: `90px repeat(${chartGroups.length},minmax(0,1fr)) 137px`,
-                }
-          }
-          onMouseLeave={(e) => (e.currentTarget.dataset.cursor = "off")}
+        <MonitoringGrid
+          key={`${page}:${runtime?.selectedWellId || well}`}
+          range={range}
+          style={{ gridTemplateColumns: `var(--monitor-axis-width,118px) ${chartGroups.length === 6 ? '1.15fr .94fr 1.09fr 1.14fr 1.1fr .88fr' : `repeat(${chartGroups.length},minmax(0,1fr))`} var(--event-panel-width,132px)` }}
         >
+          {(hoverMinute) => <>
           <div className="axis-lane">
             <div className="channel-head">
               <span className="en lane-tag">TIME / DEPTH</span>
+              <div className="monitor-reading-clock">
+                <span>最新测点</span>
+                <time>{displayTime(currentTime)}</time>
+              </div>
               <div className="axis-caption">
                 CST <span>m</span>
               </div>
             </div>
             <div className="time-axis">
               {Array.from({ length: 7 }, (_, i) => {
-                const axisRow = axisHistory.length
-                  ? axisHistory[Math.min(axisHistory.length - 1, Math.round((i / 6) * (axisHistory.length - 1)))]
-                  : null;
-                const axisDepth = axisRow?.wellDepth ?? currentWell.depth;
-                const axisBit = axisRow?.bitDepth ?? currentWell.bit;
+                const axisRow = axisTicks[i]?.row;
+                const emptySingleTick = runtime && monitorWindow?.start === monitorWindow?.end && i < 6;
+                const axisDepth = runtime ? axisRow?.wellDepth : currentWell.depth;
+                const axisBit = runtime ? axisRow?.bitDepth : currentWell.bit;
                 return (
                 <div key={i} style={{ top: `${(i / 6) * 100}%` }}>
                   <span className="time-axis-clock">
                     {runtime
-                      ? axisRow?.time || currentTime
-                        ? displayTime(axisRow?.time || currentTime)
+                      ? axisTicks[i]?.clock
+                        ? axisTicks[i].clock
                         : i === 3
                           ? "—"
                           : ""
                       : staticAxisTime(30 - range + (i * range) / 6)}
                   </span>
-                  <span className="time-axis-depth">
-                    {runtime && !axisRow
-                      ? i === 3
-                        ? `井深 ${formatDepth(axisDepth)}`
-                        : ""
-                      : `井深 ${formatDepth(axisDepth)}`}
-                    {runtime && !axisRow
-                      ? ""
-                      : <em> · 钻头 {formatDepth(axisBit || axisDepth)}</em>}
-                  </span>
+                  {!emptySingleTick && <span className="time-axis-depth">
+                    井深 {axisDepth == null ? "—" : formatDepth(axisDepth)}
+                    <em> · 钻头 {axisBit == null ? "—" : formatDepth(axisBit)}</em>
+                  </span>}
                 </div>
                 );
               })}
@@ -2393,8 +2400,7 @@ export function App({
                       </span>
                       <strong>
                         {(() => {
-                          const value =
-                            page === "history" && !runtime
+                          const value = page === "history" && !runtime
                               ? seriesValueAt(s, g.series.indexOf(s), replayPos)
                               : s.v;
                           return value == null || !Number.isFinite(Number(value))
@@ -2418,13 +2424,16 @@ export function App({
                 series={g.series}
                 vertical
                 range={range}
-                event={showEvents && currentWell.level >= 2}
-                eventAt={runtime ? 30 : 24}
+                monitoringWindow={monitorWindow}
+                event={!runtime && showEvents && currentWell.level >= 2}
+                eventAt={24}
                 fineGrid={fineGrid}
               />
             </section>
           ))}
           <aside className="event-track">
+            {runtime ? <EventLane curve={eventLevelCurve} latestSample={latestEventSample} hoverMinute={hoverMinute} events={selectedWellEvents} sessionCode={laneSession} projectionState={runtime.eventProjectionState}
+              hasSession={Boolean(laneSession)} showEvents={showEvents} onOpenList={() => go("alarms")} /> : <>
             <div className="channel-head">
               <span className="en lane-tag">EVENTS</span>
               <span className="muted micro">与曲线时间对齐</span>
@@ -2432,31 +2441,6 @@ export function App({
             <div className="event-track-body">
               {!showEvents ? (
                 <div className="monitor-well-state muted">事件标记已隐藏</div>
-              ) : runtime ? (
-                railStages ? (
-                  <EventRail
-                    range={range}
-                    stages={railStages}
-                    label={`${currentWell.id} · 当前事件`}
-                    onOpen={() =>
-                      openEvent(activeAlert || selectedWellEvents[0], "事件时间线")
-                    }
-                  />
-                ) : (
-                  <button
-                    className="monitor-well-state"
-                    onClick={() =>
-                      openEvent(activeAlert || selectedWellEvents[0])
-                    }
-                  >
-                    <Badge level={activeAlert ? activeAlert[2] : currentWell.level} />
-                    <p>
-                      {activeAlert
-                        ? `${activeAlert[0]} · ${activeAlert[3]}`
-                        : "当前无活动报警"}
-                    </p>
-                  </button>
-                )
               ) : well === "J001" ? (
                 <EventRail
                   range={range}
@@ -2472,8 +2456,10 @@ export function App({
                 </div>
               )}
             </div>
+            </>}
           </aside>
-        </div>
+          </>}
+        </MonitoringGrid>
         {page === "history" && (
           <div className="playback">
             {runtime ? (
@@ -2526,7 +2512,7 @@ export function App({
                     </Button>
                   </>
                 ) : (
-                  <Button small onClick={beginHistoryReplay}>
+                  <Button small onClick={beginHistoryReplay} disabled={!historyHasStart}>
                     <Play /> {historyWasStopped ? "重新开始" : "开始回放"}
                   </Button>
                 )}
@@ -2595,7 +2581,7 @@ export function App({
           <div className="alarm-strip">
             <Warning size={20} weight="fill" />
             <b>
-              L{activeAlert[2]} {activeAlert[2] >= 3 ? "高报警" : "预警"}
+              当前 L{eventCurrentLevel(activeAlert[7])} · {activeAlert[5]}
             </b>
             <span>{activeAlert[3]}</span>
             {(() => {
@@ -2634,9 +2620,11 @@ export function App({
           </div>
         ) : (
           <div className="alarm-strip monitor-context-strip">
-            <Badge level={currentWell.level} />
+            {runtime && !selectedLevelKnown ? <span className="muted">等待告警数据</span> : <Badge level={currentWell.level}>
+              {runtime && page !== "history" && runtime.selectedRealtimeSession !== "live" ? `记录 L${currentWell.level}` : null}
+            </Badge>}
             <b>{currentWell.id}</b>
-            <span>{currentWell.reason || "当前无活动报警"}</span>
+            <span>{runtime && !selectedLevelKnown ? "告警等级尚不可用" : currentWell.reason || "当前无活动报警"}</span>
             <span className="spacer" />
             <span className="muted micro">
               {runtime
@@ -2670,11 +2658,14 @@ export function App({
         }
         enabled={overviewRunState}
         onToggle={(id) => {
+          if (!canOperate) { setToast('当前账号没有监测操作权限'); return; }
           if (runtime) {
             // 总览的开始/暂停只负责实时监测，完全不涉及历史回放。
             const state = runtime.wellRuntimeStates?.[id];
             if (realtimeMonitoringActive(state)) {
-              runtime.pauseRealtimeMonitoring?.(id);
+              Promise.resolve(runtime.pauseRealtimeMonitoring?.(id)).then(result => {
+                if (result?.ok === false) setToast(result.message || '停止未获确认');
+              }).catch(error => setToast(error.message || '停止未获确认'));
             } else {
               Promise.resolve(runtime.startRealtimeMonitoring?.(id))
                 .then((result) => {
@@ -2707,10 +2698,10 @@ export function App({
         }}
         onEvent={(id) => {
           const record = runtime
-            ? eventList.find((event) => event[7]?.wellId === id) ||
-              activeEventRecord
+            ? eventList.find((event) => event[7]?.wellId === id && isLiveIncident(event[7]))
             : null;
-          openEvent(record || activeEventRecord || undefined);
+          if (runtime && !record) { setToast("该井事件详情暂不可用"); return; }
+          openEvent(record || undefined);
         }}
         onManage={() => go("wells")}
       />
@@ -2724,25 +2715,32 @@ export function App({
           : alarmFilter === "未确认"
             ? e[6] === "未确认"
             : alarmFilter === "已结束"
-              ? e[5] === "已结束"
+              ? isEventEnded(e[7])
             : formalEventLevel(e[7]) >= 2,
       )
       .filter((e) =>
-        (e[1] + e[3]).toLowerCase().includes(query.trim().toLowerCase()),
+        [e[1], e[3], e[7]?.code, e[7]?.backendEventId, e[7]?.warningId].filter(Boolean).join(' ').toLowerCase().includes(query.trim().toLowerCase()),
       );
+    // 分页：回放会连续产生大量事件，全量渲染会把页面无限拉长。
+    // Alarms() 是普通函数调用（非组件），不能用 useEffect——筛选/搜索的
+    // 页码重置放在各自的事件处理器里完成。
+    const pageSize = 20;
+    const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+    const safePage = Math.min(Math.max(1, alarmPage), totalPages);
+    const paged = filtered.slice((safePage - 1) * pageSize, safePage * pageSize);
     const selected =
       runtime
-        ? filtered.find(matchesSelectedEvent) || filtered[0] || null
+        ? paged.find(matchesSelectedEvent) || paged[0] || null
         : filtered.find((e) => e[0] === selectedEvent) || filtered[0];
     // The preview headline is the measured fact (elapsed time); the backend
     // narrative moves into a readable paragraph instead of 28px prose.
     const selectedAlert = runtime ? selected?.[7] : null;
     const previewHeadline = selectedAlert
-      ? alertDurationText(selectedAlert) || "持续观察中"
+      ? eventDurationLabel(selectedAlert)
       : selected?.[4];
-    const previewDetail = selectedAlert ? String(selectedAlert.description || "").trim() : "";
+    const previewDetail = selectedAlert ? eventPresentation(selectedAlert).description : "";
     return (
-      <div className="page">
+      <div className="page events-workspace-page">
         <Heading eyebrow="EVENT WORKSPACE" title="报警与事件">
           <Button
             disabled={!filtered.length}
@@ -2774,7 +2772,7 @@ export function App({
             <b>{pendingCount}</b>待确认
           </div>
           <div>
-            <b>{activeCount}</b>活动报警
+            <b>{activeCount}</b>未结束事件
           </div>
           <div>
             <b>{endedCount}</b>已结束
@@ -2783,34 +2781,47 @@ export function App({
             <b>{watchCount}</b>L1 观察
           </div>
           <span className="spacer" />
-          <p>近 24 小时</p>
+          <p>{selectedWell?.wellName || "当前井"} · 已加载 {eventList.length}{persistedEventState?.hasMore ? ` / ${persistedEventState.total}` : ""} 个事件</p>
         </div>
         <Tabs
           items={["全部事件", "未确认", "已结束", "观察队列"]}
           value={alarmFilter}
-          onChange={setAlarmFilter}
+          onChange={(next) => {
+            setAlarmFilter(next);
+            setAlarmPage(1);
+          }}
         />
         <div className="toolbar">
+          {runtime && <label className="event-well-filter"><span>所属井</span><select aria-label="事件所属井" value={runtime.selectedWellId} onChange={event => {
+            setSelectedEventId(null); setSelectedEventSnapshot(null); setEventDetailSnapshot(null); setAlarmPage(1); setQuery('');
+            runtime.selectWell?.(event.target.value);
+          }}>{(runtime.wells || []).map(item => <option key={item.wellId} value={item.wellId}>{item.wellName || item.wellId}</option>)}</select></label>}
           <label className="search">
             <MagnifyingGlass size={16} />
             <input
-              placeholder="搜索井号或事件"
+              placeholder={persistedEventState?.hasMore ? "搜索已加载标题或编号" : "搜索事件标题或编号"}
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setAlarmPage(1);
+              }}
             />
           </label>
           <span className="spacer" />
-          <span className="muted">{filtered.length} 条记录</span>
+          <span className="muted">
+            {persistedEventState?.status === "loading" ? "正在加载事件记录" : persistedEventState?.status === "error" ? eventList.length ? "事件更新失败 · 显示已加载记录" : "事件记录读取失败" : `${filtered.length} 条记录 · 第 ${safePage}/${totalPages} 页`}
+          </span>
+          {persistedEventState?.status === "error" && <Button small onClick={() => runtime?.refreshPersistedEvents?.()}>重试</Button>}
         </div>
         <div
           className={`alarm-workspace${filtered.length ? "" : " alarm-empty"}`}
         >
           <div className="event-list">
-            {filtered.map((e) => (
+            {paged.map((e) => (
               <button
                 className={`event-row ${
                   runtime
-                    ? matchesSelectedEvent(e)
+                    ? selected === e
                       ? "selected"
                       : ""
                     : selected?.[0] === e[0]
@@ -2818,13 +2829,13 @@ export function App({
                       : ""
                 }`}
                 aria-pressed={
-                  runtime ? matchesSelectedEvent(e) : selected?.[0] === e[0]
+                  runtime ? selected === e : selected?.[0] === e[0]
                 }
-                key={e[7]?.id ?? e[7]?.warningId ?? `${e[0]}-${e[1]}-${e[3]}`}
+                key={e[7]?.code || e[7]?.backendEventId || e[7]?.warningId || e[7]?.id || `${e[0]}-${e[1]}-${e[3]}`}
                 onClick={() =>
                   runtime
                     ? (() => {
-                        setSelectedEventId(e[7]?.id ?? e[7]?.warningId ?? e[7]?.backendEventId ?? null);
+                        setSelectedEventId(e[7]?.code || e[7]?.backendEventId || e[7]?.warningId || e[7]?.id || null);
                         setSelectedEventSnapshot(e);
                       })()
                     : setSelectedEvent(e[0])
@@ -2840,7 +2851,7 @@ export function App({
                 </div>
                 <div>
                   <div className="event-row-title">
-                    <Badge level={e[2]} />
+                    <Badge level={e[2]}>最高 L{e[2]}</Badge>
                     <b>{e[3]}</b>
                   </div>
                   <p>
@@ -2859,50 +2870,97 @@ export function App({
             ))}
             {!filtered.length && (
               <div className="empty">
-                <CheckCircle size={40} />
+                {persistedEventState?.status === "error" ? <Warning size={40} /> : <CheckCircle size={40} />}
                 <b>
-                  {query
+                  {persistedEventState?.status === "loading" ? "正在加载事件记录" : persistedEventState?.status === "error" ? "事件记录加载失败" : query
                     ? "没有匹配的事件，请调整搜索条件"
                     : runtime && !eventList.length
                       ? "当前暂无报警事件"
                       : "当前筛选下无事件"}
                 </b>
                 <p className="muted">
-                  {query
+                  {persistedEventState?.status === "loading" ? "请稍候" : persistedEventState?.status === "error" ? "暂时无法获取事件记录，请重试。" : query
                     ? "换个井号或关键字试试；清空搜索框可查看全部记录。"
                     : runtime && !eventList.length
-                      ? "各井运行正常。算法产生 L2 及以上事件后会立即出现在这里。"
+                      ? "当前井暂无告警事件记录。"
                       : "切换上方筛选页签可查看其他类别的事件。"}
                 </p>
               </div>
             )}
+            {totalPages > 1 && (
+              <div className="list-pager">
+                <Button
+                  small
+                  disabled={safePage <= 1}
+                  onClick={() => setAlarmPage(safePage - 1)}
+                >
+                  上一页
+                </Button>
+                {Array.from({ length: totalPages }, (_, index) => index + 1)
+                  .filter(
+                    (page) =>
+                      page === 1
+                      || page === totalPages
+                      || Math.abs(page - safePage) <= 1,
+                  )
+                  .map((page, index, pages) => (
+                    <span className="list-pager-pages" key={page}>
+                      {index > 0 && page - pages[index - 1] > 1 ? (
+                        <span className="muted">…</span>
+                      ) : null}
+                      <button
+                        className={page === safePage ? "active" : ""}
+                        onClick={() => setAlarmPage(page)}
+                      >
+                        {page}
+                      </button>
+                    </span>
+                  ))}
+                <Button
+                  small
+                  disabled={safePage >= totalPages}
+                  onClick={() => setAlarmPage(safePage + 1)}
+                >
+                  下一页
+                </Button>
+              </div>
+            )}
             <div className="list-note">
-              L0 正常与 L1 观察不计入正式报警。算法级别与人工确认分别记录。
+              共 {filtered.length} 个事件
+              {persistedEventState?.hasMore && <Button small disabled={persistedEventState.status === "loading"} onClick={() => runtime?.loadMorePersistedEvents?.()}>加载更早事件</Button>}
             </div>
           </div>
           {selected && (
             <aside className="event-preview" aria-label="选中事件摘要">
+              <div className="event-preview-content">
               <div className="eyebrow">事件摘要 · {selected[1]}</div>
               <h2>{selected[3]}</h2>
               <p>
-                <Badge level={selected[2]} />{" "}
+                <Badge level={selected[2]}>最高 L{selected[2]}</Badge>{" "}
                 <span className={selected[6] === "未确认" ? "amber" : "muted"}>
                   {selected[6]}
                 </span>
               </p>
-              <div className="preview-number">{previewHeadline}</div>
+              <div className="preview-duration-label">事件历时</div><div className="preview-number">{previewHeadline}</div>
               {previewDetail && <p className="preview-detail">{previewDetail}</p>}
               <dl>
-                <dt>首次触发</dt>
-                <dd>{selected[0]} CST</dd>
-                <dt>所属井</dt>
-                <dd>{selected[1]}</dd>
-                <dt>最新状态</dt>
+                <dt>开始时间</dt>
+                <dd>{formatSourceDateTime(eventStartTime(selected[7])) || selected[0]}</dd>
+                <dt>当前告警</dt>
+                <dd>L{eventCurrentLevel(selected[7])}</dd>
+                <dt>最高告警</dt>
+                <dd>L{selected[2]}</dd>
+                <dt>事件编号</dt>
+                <dd>{selected[7]?.code || "—"}</dd>
+                <dt>事件状态</dt>
                 <dd>{selected[5]}</dd>
               </dl>
+              </div>
+              <div className="event-preview-action">
               <Button primary onClick={() => openEvent(selected)}>
                 查看事件详情 <ArrowRight size={16} />
               </Button>
+              </div>
             </aside>
           )}
         </div>
@@ -2920,24 +2978,25 @@ export function App({
           </button>
           <Heading
             eyebrow="EVENT"
-            title={selectedEventId != null ? "事件暂不在当前刷新快照中" : "暂无事件记录"}
+            title={eventDetailState.status === "loading" ? "正在加载事件" : selectedEventId != null ? "事件记录暂不可用" : "暂无事件记录"}
           >
-            <Badge level={0} />
+            <span className="muted">{eventDetailState.status === 'loading' ? '读取中' : selectedEventId != null ? '记录不可用' : '尚无事件'}</span>
           </Heading>
           <div className="evidence-empty event-empty">
             <b>
-              {selectedEventId != null
-                ? "该事件暂不在当前刷新快照中"
+              {eventDetailState.status === "loading" ? "正在读取事件记录" : selectedEventId != null
+                ? "事件记录暂不可用"
                 : "当前井暂无正式事件记录"}
             </b>
             <p>
               {selectedEventId != null
-                ? "已锁定的事件不会被其他井的记录替换，后端刷新后会重新出现。"
-                : "算法产生 L2 及以上事件后会写入服务端事件记录并显示在这里。"}
+                ? "事件记录暂不可用，请稍后重试。"
+                : "当前井暂无事件记录。"}
             </p>
             {runtime && persistedEventState?.message && (
               <p className="muted">{persistedEventState.message}</p>
             )}
+            {eventDetailState.status === "error" && <Button onClick={() => setEventDetailRetry(value => value + 1)}>重新加载事件</Button>}
           </div>
         </div>
       );
@@ -2948,65 +3007,35 @@ export function App({
       eventDetailState.status === "ready" &&
       Array.isArray(eventDetailSnapshot?.trend) &&
       eventDetailSnapshot.trend.length > 0;
-    const eventFallbackTrend =
-      runtime && !detailLoading && !detailTrendReady
-        ? eventWindowTrend(record[7], runtime.selectedWellView?.flowHistory || runtime.flowHistory || [])
-        : [];
+    // Event measurements are read only from this event detail response.
+    const eventFallbackTrend = [];
     const eventEvidenceGroups = runtime
-      ? detailGroups(eventDetailSnapshot, groups, record[7], eventFallbackTrend)
+      ? stableDetailGroups
       : groups;
     const detailTrend = Array.isArray(eventDetailSnapshot?.trend) ? eventDetailSnapshot.trend : [];
     // detail 到达前不展示任何曲线（加载占位），避免先闪一段错误的当前回放窗口。
     const evidenceTrend = detailLoading ? [] : detailTrend.length ? detailTrend : eventFallbackTrend;
-    // 证据图 X 轴与事件元数据同源：事件窗口测点的真实时间（HH:mm）。
+    // 证据图 X 轴与事件元数据同源：时间按项目 source-civil 契约统一展示
+    // 时钟（此前直接切原文，曲线显示 05:xx 而阶段/标题是 13:xx）。
     const evidenceTimeLabels = runtime && evidenceTrend.length >= 2
       ? evidenceTrend.map((point) => {
-          // 后端时间字面即北京时间（无时差）：直接取字面 HH:mm。
           const text = String(point?.sampleTime || point?.time || "");
-          return text.slice(11, 16) || text.slice(0, 16);
+          return stageClock(text) || displayTime(text, false) || text.slice(0, 16);
         })
       : null;
     const eventEvidenceAt = runtime
       ? eventRelativeMinute(
-          record[7]?.time || record[7]?.startTime || record[0],
+          eventStartTime(record[7]),
           evidenceTrend.map((point) => ({ time: point.sampleTime || point.time })),
         )
       : 24;
     const eventFrame = eventDetailSnapshot?.latestFrame || {};
     // 后端确认记录：处置时间线使用真实确认人与时间，而非当前会话时钟。
-    const firstAcknowledgement = (
-      eventDetailSnapshot?.acknowledgements || []
-    )[0];
-    const acknowledgedAtText = String(firstAcknowledgement?.acknowledgedAt || "").trim();
-    const acknowledgedByText = String(firstAcknowledgement?.user || "").trim();
     const evidenceFrame = eventFrame.sampleTime
       ? eventFrame
       : (detailTrend.at(-1) || eventFallbackTrend.at(-1) || {});
     const evidenceMetricValue = evidenceMetric(record[7], evidenceFrame);
-    // A resolved event's persisted `latestFrame` is the frame that closed it:
-    // its level is back to L0 and its description is the calm "no abnormality"
-    // copy. Printing that under an L2-L4 title contradicted the event itself,
-    // so a frame may only speak for the event while it still evidences it.
-    const evidenceFrameLevel = Number(
-      evidenceFrame.publicLevel ?? evidenceFrame.formalEvalLevel,
-    );
-    const frameEvidencesEvent =
-      !Number.isFinite(evidenceFrameLevel) || evidenceFrameLevel >= record[2];
-    const evidenceDescription = String(
-      (frameEvidencesEvent
-        ? evidenceFrame.physicalDescription || evidenceFrame.reason
-        : "") ||
-        eventDetailSnapshot?.event?.physicalDescription ||
-        eventDetailSnapshot?.event?.reason ||
-        evidenceFrame.physicalDescription ||
-        evidenceFrame.reason ||
-        record[7]?.description ||
-        "后端未提供可读的异常事实摘要。",
-    ).trim();
-    const evidenceSignals = (evidenceFrame.abnormalParameters
-      || eventDetailSnapshot?.event?.abnormalParameters
-      || record[7]?.activeSignals
-      || [])
+    const evidenceSignals = eventPresentation(record[7]).abnormalParameters
       .map((signal) => String(signal || "").trim())
       .filter(Boolean);
     if (!runtime && record[0] !== "01:10:00")
@@ -3017,12 +3046,12 @@ export function App({
             报警与事件
           </button>
           <Heading eyebrow={`EVENT RECORD · ${record[1]}`} title={record[3]}>
-            <Badge level={record[2]} />
+            <Badge level={record[2]}>最高 L{record[2]}</Badge>
             <span className="muted">{record[5]}</span>
           </Heading>
           <div className="event-meta">
             {record[1]}
-            <span>触发 {record[0]} CST</span>
+            <span>开始 {record[0]} CST</span>
             <span>人工状态：{record[6]}</span>
           </div>
           <Stats
@@ -3046,6 +3075,7 @@ export function App({
       );
     const detailLifecycle = Array.isArray(eventDetailSnapshot?.lifecycle)
       ? eventDetailSnapshot.lifecycle.map((node) => ({
+          ...node,
           eventId: record[7]?.backendEventId,
           timestamp: node.sampleTime,
           eventName: node.eventName,
@@ -3065,23 +3095,27 @@ export function App({
       if (Number.isFinite(left) && Number.isFinite(right)) return left - right;
       return String(a.timestamp || "").localeCompare(String(b.timestamp || ""));
     });
+    // 变化过程数据：参数分阶段变化 + 事件阶段 + 简短摘要（详见 EventProcess.jsx）。
+    const progressionSource = detailTrend.length ? detailTrend : eventFallbackTrend;
+    const parameterProgression = runtime ? stableDetailProgression : buildParameterProgression(
+      progressionSource,
+      lifecycle.map((node) => node.timestamp),
+      [record[3], record[7]?.primaryParameter, ...(record[7]?.abnormalParameters || []), ...(record[7]?.activeSignals || [])]
+        .filter(Boolean)
+        .join("、"),
+      eventFrame,
+    );
+    const eventStageList = runtime ? buildEventStages(lifecycle, []) : [];
+
     const chronologyRecords = runtime
-      ? lifecycle.slice(-4).map((node) => ({
-          time: displayTime(node.timestamp, false),
-          title: `${lifecycleStageLabel(node.eventName)} · ${eventParameterLabel(record[7])}`,
-          level:
-            node.publicLevel >= 2
-              ? `L${node.publicLevel} ${node.publicLevel >= 3 ? "高预警" : "预警"}`
-              : node.publicLevel === 1
-                ? "L1 观察"
-                : "信号发现",
-          kind:
-            node.publicLevel >= 2
-              ? "warn"
-              : node.publicLevel === 1
-                ? "observe"
-                : "signal",
-          detail: node.reason || eventParameterLabel(record[7]),
+      ? eventStageList.map((stage) => ({
+          time: displayTime(stage.time),
+          date: formatSourceDateTime(stage.time).slice(0, 10),
+          timestamp: stage.time,
+          title: stage.text,
+          level: stage.level !== null && stage.level !== undefined ? `L${stage.level}` : "",
+          kind: stage.kind === "warn" || stage.kind === "peak" ? "warn" : stage.kind === "recover" ? "observe" : "signal",
+          detail: "",
         }))
       : undefined;
     const chronologyContext = runtime
@@ -3091,153 +3125,142 @@ export function App({
           discovered: lifecycle[0]
             ? displayTime(lifecycle[0].timestamp, false)
             : record[0],
-          triggered: displayTime(record[7]?.time || record[7]?.startTime || record[0], false),
-          level: `L${record[2]} ${record[2] >= 3 ? "高预警" : "预警"}`,
+          triggered: formatSourceDateTime(eventStartTime(record[7])) || record[0],
+          level: `L${eventCurrentLevel(record[7])}`,
+          peakLevel: `L${record[2]}`,
           status: record[5],
           manual: eventAcknowledged ? "已确认" : record[6],
         }
       : undefined;
     return (
       <div className="page event-page">
-        <button className="back" onClick={() => go("alarms")}>
-          <ArrowLeft size={15} />
-          报警与事件
-        </button>
-        <Heading
-          eyebrow={`EVENT ${record[1]} · ${record[7]?.backendEventId || record[7]?.warningId || "20260910-011000"}`}
-          title={record[3]}
-        >
-          <Badge level={record[2]} />
-          <span className="muted">{record[5]}</span>
-          <Button onClick={() => go("history")}>
-            <Clock size={16} />
-            回放窗口
-          </Button>
-          <Button primary onClick={() => setModal("ack")}>
-            {eventAcknowledged ? <Check size={16} /> : <CheckCircle size={16} />}{" "}
-            {eventAcknowledged ? "已人工确认" : "确认已知悉"}
-          </Button>
-        </Heading>
-        <div className="event-meta">
-          触发 {record[0]} <span>{record[5]}</span>
-          <span>
-            {runtime
-              ? (() => {
-                  // 事件时刻的工况与井深：已结束事件不得跟随当前会话变化。
-                  const eventDepth = Number(
-                    eventFrame?.wellDepth ?? record[7]?.wellDepth,
-                  );
-                  const ended = isEventEnded(record[7]);
-                  const label = ended
-                    ? "事件时井深"
-                    : `${runtimeOperation(runtime)} · 井深`;
-                  return `${label} ${
-                    Number.isFinite(eventDepth) && eventDepth > 0
-                      ? formatDepth(eventDepth)
-                      : ended
-                        ? "—"
-                        : currentDepth
-                          ? formatDepth(currentDepth)
-                          : "--"
-                  } m`;
-                })()
-              : `${runtimeOperation(runtime)} · 井深 ${formatDepth(currentWell.depth)} m`}
-          </span>
-          <span>
-            算法级别 L{record[2]}
-            {record[2] >= 3 ? " 高预警" : record[2] === 2 ? " 预警" : ""}
-          </span>
-          <span>人工状态：{eventAcknowledged ? "已确认" : record[6]}</span>
-        </div>
+        <EventDetailHeader
+          title={record[3]} well={record[1]}
+          eventId={record[7]?.backendEventId || record[7]?.warningId || '演示事件'}
+          currentLevel={eventCurrentLevel(record[7])} peakLevel={record[2]}
+          status={record[5]} duration={eventDurationLabel(record[7])}
+          depth={runtime ? formatDepth(eventFrame?.wellDepth ?? record[7]?.wellDepth) : formatDepth(currentWell.depth)}
+          acknowledged={eventAcknowledged} manualStatus={record[6]}
+          canAcknowledge={canOperate && !!record[7]?.warningId}
+          onBack={() => go('alarms')}
+          onReplay={() => {
+            if (historyIsRunning) { setToast("请先暂停当前回放，再定位事件起点"); return; }
+            chooseHistoryStart(formatSourceDateTime(eventStartTime(record[7])));
+            go("history");
+          }}
+          onAcknowledge={() => setModal('ack')}
+        />
+        {runtime && ['loading', 'error'].includes(eventDetailState.status) && <div className={`event-load-state ${eventDetailState.status}`} role={eventDetailState.status === 'error' ? 'alert' : 'status'}>
+          {eventDetailState.status === 'loading' ? <><span className="event-loading-dot"/>正在读取事件测量与状态记录…</> : <><Warning size={16}/><span>{eventDetailState.message}{detailTrend.length ? ' · 以下保留上次读取的记录' : ''}</span><Button small onClick={() => setEventDetailRetry(value => value + 1)}>重新加载</Button></>}
+        </div>}
+        {runtime && detailMatchesSelection(eventDetailSnapshot, activeEventCode) && (eventDetailSnapshot?.trendNextCursor || eventTrendBefore) && <div className="event-load-state" role="status">
+          <span>当前显示{eventTrendBefore ? '较早' : '最新'}一段测点，每段最多 {eventDetailSnapshot.trendPointLimit || 2000} 个</span>
+          {eventDetailSnapshot?.trendNextCursor && <Button small disabled={eventDetailState.status === 'loading'} onClick={() => setEventTrendBefore(eventDetailSnapshot.trendNextCursor)}>查看更早测点</Button>}
+          {eventTrendBefore && <Button small disabled={eventDetailState.status === 'loading'} onClick={() => setEventTrendBefore(null)}>返回最新测点</Button>}
+        </div>}
         <Tabs
           items={["概览", "证据与参数", "事件时间线", "处置记录"]}
           value={tab}
           onChange={setTab}
+          panelId="event-detail-panel"
         />
+        <div id="event-detail-panel" className="event-detail-panel" role="tabpanel" aria-labelledby={`event-detail-panel-tab-${['概览','证据与参数','事件时间线','处置记录'].indexOf(tab)}`} tabIndex={0}>
         {tab === "事件时间线" ? (
           <EventChronology
             ack={eventAcknowledged}
             notes={notes}
             records={chronologyRecords}
             context={chronologyContext}
+            loadState={eventDetailState.status}
           />
         ) : tab === "处置记录" ? (
-          <div className="two-col">
-            <section className="section">
-              <h2>处置时间线</h2>
-              <div className="log">
-                <b>{record[0]}</b>
-                <div>
-                  系统触发 L{record[2]}{" "}
-                  {record[2] >= 3 ? "高预警" : "预警"}
-                  <p>{record[3]}，创建事件</p>
+          <div className="event-review-layout">
+            <section className="event-review-history">
+              <div className="evidence-title"><h2>人工复核记录</h2><span className="muted">{eventDetailSnapshot?.acknowledgements?.length || 0} 条记录</span></div>
+              <p className="event-section-caption">记录确认人、复核时间与现场说明。</p>
+              {(eventDetailSnapshot?.acknowledgements || []).map((entry, index) => <article className="event-review-entry" key={entry.acknowledgementId || index}>
+                <span className="event-review-marker"><CheckCircle size={18}/></span><div><div className="event-review-entry-heading"><b>{entry.action === 'false-positive' ? '标记误报' : '确认已知悉'}</b><time>{formatSourceDateTime(entry.acknowledgedAt) || '—'}</time></div><p className="event-review-author">{entry.user || '—'}</p><p className="event-review-comment">{entry.comment || '未填写备注'}</p></div>
+              </article>)}
+              {!eventDetailSnapshot?.acknowledgements?.length && <div className="event-review-empty"><Clock size={28}/><h3>{detailLoading ? '正在读取复核记录' : eventDetailState.status === 'error' ? '复核记录读取失败' : '尚无人工复核记录'}</h3><p>{detailLoading ? '请稍候。' : eventDetailState.status === 'error' ? '请重新加载后查看。' : '完成现场核查后，可确认已知悉并填写备注。'}</p></div>}
+            </section>
+            <aside className="event-review-actions">
+              <div className="eyebrow">人工复核</div><h2>{eventAcknowledged ? '已完成知悉确认' : '等待现场核查'}</h2>
+              <p>确认已知悉后，告警等级与事件状态仍按监测结果更新。</p>
+              <Button primary disabled={!canOperate || eventAcknowledged || !record[7]?.warningId} onClick={() => setModal("ack")}>确认已知悉</Button>
+              <div className="event-review-secondary"><h3>误报复核</h3><p>核实为误报后，填写判断依据并保存复核记录。</p><Button disabled={!canOperate || !record[7]?.warningId} onClick={() => setModal("false")}>标记误报</Button></div>
+            </aside>
+          </div>
+        ) : tab === "概览" ? (
+          <div className="evidence-layout overview-layout">
+            <section className="evidence-main">
+              <div className="overview-hero">
+                <div className="overview-hero-main">
+                  <span className="en">异常观测{eventDetailSnapshot?.descriptionSampleTime ? ` · ${formatSourceDateTime(eventDetailSnapshot.descriptionSampleTime)}` : ""}</span>
+                  <p className="event-fact-description">{runtime ? eventPresentation(record[7]).description : record[3]}</p>
                 </div>
+                <dl className="overview-dl">
+                  <dt>开始时间</dt>
+                  <dd>{formatSourceDateTime(eventStartTime(record[7])) || record[0]}</dd>
+                  <dt>结束</dt>
+                  <dd>{isEventEnded(record[7]) ? formatSourceDateTime(eventEndTime(record[7])) || "—" : "进行中"}</dd>
+                  <dt>异常参数</dt>
+                  <dd>{evidenceSignals.length ? evidenceSignals.join("、") : eventParameterLabel(record[7])}</dd>
+                </dl>
               </div>
-              {eventAcknowledged && (
-                <div className="log">
-                  <b>{displayTime(acknowledgedAtText || record[0])}</b>
-                  <div>
-                    {acknowledgedByText ||
-                      runtime?.user?.displayName ||
-                      "值班工程师"}{" "}
-                    · 已确认知悉
-                    <p>
-                      {isEventEnded(record[7])
-                        ? "事件已结束；确认记录与证据窗口一并固定。"
-                        : "事件仍为活动中，继续监测。"}
-                    </p>
-                  </div>
+              {eventEvidenceGroups[0] ? (
+                <div className="evidence-plot">
+                  <div className="evidence-title"><h2>事件窗口趋势</h2><span className="muted">虚线标记事件起点</span></div>
+                  <MiniLegend series={eventEvidenceGroups[0].series} />
+                  <Plot
+                    series={eventEvidenceGroups[0].series}
+                    eventAt={eventEvidenceAt}
+                    event={Number.isFinite(eventEvidenceAt)}
+                    timeLabels={evidenceTimeLabels}
+                  />
                 </div>
+              ) : (
+                <div className="inline-note">{detailLoading ? "正在加载事件参数" : eventDetailState.status === "error" ? "事件参数读取失败" : "暂无事件参数曲线"}</div>
               )}
-              {notes.map((n, i) => (
-                <div className="log" key={i}>
-                  <b>{displayTime(record[7]?.lastTime || record[0])}</b>
-                  <div>
-                    {runtime?.user?.displayName || "值班工程师"}
-                    <p>{n}</p>
-                  </div>
-                </div>
-              ))}
+              <div className="event-stages-heading"><h3>事件阶段</h3><button className="event-text-action" onClick={() => setTab('事件时间线')}>全部 {eventStageList.length} 条 <ArrowRight size={14}/></button></div>
+              {detailLoading ? <div className="inline-note">正在读取事件状态记录</div> : <EventStagesList stages={eventStageList} limit={4} />}
             </section>
-            <section className="section">
-              <h2>新增处置记录</h2>
-              <label>
-                现场观察
-                <textarea
-                  value={note}
-                  onChange={(e) => setNote(e.target.value)}
-                  placeholder="记录现场核查结果、沟通情况或其他观察"
-                />
-              </label>
-              <Button
-                primary
-                onClick={() => {
-                  if (note.trim()) {
-                    setNotes([...notes, note]);
-                    setNote("");
-                    setToast(
-                      runtime
-                        ? "处置记录已添加到当前工作区"
-                        : "处置记录已保存到本次演示",
-                    );
-                  }
-                }}
-              >
-                保存记录
+            <aside className="evidence-side">
+              <div className="eyebrow">EVIDENCE SUMMARY</div>
+              <h2>末次测量</h2>
+              <div className="evidence-kpi">
+                <span>{evidenceMetricValue.label}</span>
+                <strong>
+                  {runtime && evidenceMetricValue.value != null
+                    ? evidenceMetricValue.value.toFixed(2)
+                    : runtime ? "—" : "102.10"}{" "}
+                  <small>{runtime ? evidenceMetricValue.unit : "m³"}</small>
+                </strong>
+                <p className="evidence-description">测量时间 {displayTime(evidenceFrame.sampleTime || record[7]?.lastTime || "—")}</p>
+              </div>
+              <dl className="event-observation-facts"><dt>异常参数</dt><dd>{evidenceSignals.join('、') || '—'}</dd><dt>窗口测点</dt><dd>{detailTrend.length ? `${detailTrend.length} 个` : '—'}</dd><dt>异常观测时间</dt><dd>{formatSourceDateTime(eventDetailSnapshot?.descriptionSampleTime) || '—'}</dd></dl>
+              <Button onClick={() => setTab("证据与参数")}>
+                查看证据与参数 <ArrowRight size={16} />
               </Button>
-              <Button onClick={() => setModal("false")}>提交误报复核</Button>
-            </section>
+              <Button onClick={() => go("monitoring")}>
+                返回实时监测 <ArrowRight size={16} />
+              </Button>
+            </aside>
           </div>
         ) : (
           <div className="evidence-layout">
             <section className="evidence-main">
+              {!detailLoading && eventDetailState.status === 'ready' && <EvidenceComparisonCards comparisons={eventDetailSnapshot?.evidenceComparisons} trend={detailTrend}/>}
               <div className="evidence-title">
-                <h2>事件前后趋势</h2>
+                <h2>事件参数趋势</h2>
+                <button className="event-text-action" onClick={() => document.getElementById('event-parameter-statistics')?.focus()}>参数统计 / 分段变化 <ArrowRight size={14}/></button>
                 <span className="muted">
                   {runtime
-                    ? isEventEnded(record[7])
-                      ? "固定事件窗口 · 虚线为触发时刻"
-                      : "活动事件窗口 · 每 5 秒持续更新"
+                    ? eventTrendBefore ? '较早测点分段 · 按需翻页'
+                      : eventDetailSnapshot?.trendIncludesReferenceContext
+                      ? "实测与判定参考窗口 · 虚线为事件起点"
+                      : isEventEnded(record[7])
+                      ? "事件时间范围 · 虚线为起始时刻"
+                      : "事件进行中 · 每 5 秒更新"
                     : "00:46—01:16 · 虚线为触发时刻"}
                 </span>
               </div>
@@ -3255,6 +3278,7 @@ export function App({
                         : "已同步"}
                   </span>
                   {eventDetailState.message}
+                  {eventDetailState.status === "error" && <Button small onClick={() => setEventDetailRetry(value => value + 1)}>重试</Button>}
                 </div>
               )}
               {eventEvidenceGroups.map((group) => (
@@ -3263,6 +3287,7 @@ export function App({
                   <Plot
                     series={group.series}
                     eventAt={eventEvidenceAt}
+                    event={Number.isFinite(eventEvidenceAt)}
                     timeLabels={evidenceTimeLabels}
                   />
                 </div>
@@ -3272,10 +3297,10 @@ export function App({
                   <b>该事件暂无可用的事件窗口曲线</b>
                   <p>
                     {eventDetailState.status === "loading"
-                      ? "正在读取后端事件窗口测点。"
+                      ? "正在加载事件参数。"
                       : eventDetailState.status === "error"
                         ? eventDetailState.message
-                        : `后端事件窗口没有返回下列异常参数的测点：${
+                        : `暂无以下参数的事件测点：${
                             evidenceSignals.length
                               ? evidenceSignals.join("、")
                               : "异常参数未标注"
@@ -3283,19 +3308,15 @@ export function App({
                   </p>
                 </div>
               )}
-              {tab === "证据与参数" && (
-                <div className="inline-note">
-                  {runtime
-                    ? isEventEnded(record[7])
-                      ? "这里只展示本事件异常参数的数据库固定窗口，不跟随其他实时监测或历史回放变化。"
-                      : "这里只展示本事件异常参数的数据库窗口；事件活动期间持续更新，结束后自动固定。"
-                    : "出口流量单位为 %，入口流量单位为 L/s，各自保留独立量程。"}
-                </div>
-              )}
+              <div id="event-parameter-statistics" tabIndex={-1} className="evidence-title" style={{ marginTop: 18 }}>
+                <h2>异常参数变化过程</h2>
+                <span className="muted">{eventDetailSnapshot?.trendIncludesReferenceContext ? '当前显示窗口内测量变化（含判定参考）' : '事件窗口内测量变化'}</span>
+              </div>
+              <ParameterProgressionCards progression={parameterProgression} />
             </section>
             <aside className="evidence-side">
               <div className="eyebrow">EVIDENCE SUMMARY</div>
-              <h2>后端证据摘要</h2>
+              <h2>末次测量</h2>
               <div className="evidence-kpi">
                 <span>{evidenceMetricValue.label}</span>
                 <strong>
@@ -3304,27 +3325,23 @@ export function App({
                     : runtime ? "—" : "102.10"}{" "}
                   <small>{runtime ? evidenceMetricValue.unit : "m³"}</small>
                 </strong>
-                <p className="evidence-description">{runtime ? evidenceDescription : "较参考值 +4.1 m³"}</p>
+                <div className="muted" style={{ marginTop: 12 }}>
+                  异常观测{eventDetailSnapshot?.descriptionSampleTime ? ` · ${formatSourceDateTime(eventDetailSnapshot.descriptionSampleTime)}` : ""}
+                </div>
+                <p className="evidence-description">{runtime ? eventPresentation(record[7]).description : "较参考值 +4.1 m³"}</p>
+
               </div>
               <dl>
                 <dt>异常参数</dt>
                 <dd>{runtime ? (evidenceSignals.length ? evidenceSignals.join("、") : "—") : "总池体积"}</dd>
-                <dt>事件测点</dt>
+                <dt>测量时间</dt>
                 <dd>{displayTime(evidenceFrame.sampleTime || record[7]?.lastTime || record[0])}</dd>
-                <dt>触发时间</dt>
+                <dt>开始时间</dt>
                 <dd>{displayTime(record[7]?.time || record[7]?.startTime || record[0])}</dd>
                 <dt>结束时间</dt>
                 <dd>{runtime ? (isEventEnded(record[7]) ? displayTime(record[7]?.endTime || record[7]?.lastTime) : "进行中") : "—"}</dd>
                 <dt>数据样本</dt>
                 <dd>{runtime ? (detailTrend.length || record[7]?.count || "—") : "完整"}</dd>
-                <dt>数据来源</dt>
-                <dd>
-                  {record[7]?.persisted
-                    ? "服务端事件记录"
-                    : record[7]?.historyReplay
-                      ? "历史回放投影"
-                      : "实时告警队列"}
-                </dd>
                 <dt>曲线通道</dt>
                 <dd>
                   {eventEvidenceGroups.length
@@ -3336,49 +3353,32 @@ export function App({
                     : "—"}
                 </dd>
               </dl>
-              <h3>证据演进</h3>
-              <div className="timeline">
-                {runtime ? (
-                  lifecycle.slice(-4).map((node) => (
-                    <p
-                      key={`${node.eventId}-${node.timestamp}-${node.publicLevel}`}
-                      className={node.publicLevel >= 2 ? "amber" : ""}
-                    >
-                      <b>{displayTime(node.timestamp, false)}</b>
-                      {node.eventName
-                        ? lifecycleStageLabel(node.eventName)
-                        : node.reason || `进入 L${node.publicLevel}`}
-                    </p>
-                  ))
-                ) : (
-                  <>
-                    <p>
-                      <b>00:58</b>池体积开始持续上升
-                    </p>
-                    <p>
-                      <b>01:06</b>L1 观察，继续积累证据
-                    </p>
-                    <p className="amber">
-                      <b>01:10</b>达到 L2，进入报警队列
-                    </p>
-                    <p>
-                      <b>01:16</b>事件仍在持续
-                    </p>
-                  </>
-                )}
-                {runtime && !lifecycle.length && (
+              <h3>事件阶段</h3>
+              {runtime ? (
+                detailLoading ? <div className="inline-note">正在读取事件状态记录…</div> : eventDetailState.status === 'error' && !eventStageList.length ? <div className="inline-note">事件状态记录读取失败</div> : <EventStagesList stages={eventStageList} limit={6} />
+              ) : (
+                <div className="timeline">
                   <p>
-                    <b>{record[0]}</b>
-                    {record[3]}
+                    <b>00:58</b>池体积开始持续上升
                   </p>
-                )}
-              </div>
+                  <p>
+                    <b>01:06</b>L1 观察，继续积累证据
+                  </p>
+                  <p className="amber">
+                    <b>01:10</b>达到 L2，进入报警队列
+                  </p>
+                  <p>
+                    <b>01:16</b>事件仍在持续
+                  </p>
+                </div>
+              )}
               <Button onClick={() => go("monitoring")}>
                 返回实时监测 <ArrowRight size={16} />
               </Button>
             </aside>
           </div>
         )}
+        </div>
       </div>
     );
   }
@@ -3426,6 +3426,7 @@ export function App({
           ),
         };
     const baselineChannels = baseline?.channels || [];
+    const hasReferenceSnapshot = !runtime || (runtime.selectedWellView?.backendDetection?.baselineAvailable ?? baselineChannels.length > 0);
     const sampleCount = baselineChannels.reduce(
       (maximum, channel) =>
         Math.max(
@@ -3439,7 +3440,7 @@ export function App({
     // 参考窗口通道：表格里每个参数都能切上来对照实时曲线与参考中心。
     // 参考值与表格同源（后端基线库 expectedSiValue），SI 统一换算为显示口径。
     const refChannelOptions = [
-      { key: "standpipe_pressure", label: "立管压力" },
+      { key: "standpipe_pressure", label: baselineChannels.find(channel => channel.channel === "standpipe_pressure")?.label || "立管压力" },
       { key: "casing_pressure", label: "套管压力" },
       { key: "outlet_flow", label: "出口流量" },
       { key: "total_pit_volume", label: "总池体积" },
@@ -3474,28 +3475,21 @@ export function App({
       (channel) => channel.channel === refChannel,
     );
     const refChannelLabel =
-      refChannelOptions.find((option) => option.key === refChannel)?.label ||
       refChannelRow?.label ||
+      refChannelOptions.find((option) => option.key === refChannel)?.label ||
       "参数";
     const refSeries = refChannelSeries(refChannel) || groups[2].series[0];
     const refUnit = refSeries.unit;
-    const toDisplayNumeric = (key, value) => {
-      const n = Number(value);
-      // 后端未积累参考时 expected 为 null 或契约默认 0，不作为参考线。
-      if (!Number.isFinite(n) || n === 0) return null;
-      if (key === "standpipe_pressure" || key === "casing_pressure")
-        return n / 1_000_000;
-      if (key === "outlet_flow")
-        return (runtimeCurrent.outletUnit || "%") === "%" ? n : n * 1000;
-      return n;
-    };
+    const displayOutletUnit = runtime ? runtimeCurrent.outletUnit || '' : '%';
+    const displayOutletSemantic = runtime ? runtimeCurrent.outletSemantic || '' : 'ValveOpeningProxy';
+    const toDisplayNumeric = (key, value) => referenceSiToDisplay(key, value, displayOutletUnit, displayOutletSemantic);
     const refValue = toDisplayNumeric(
       refChannel,
       refChannelRow?.expectedSiValue,
     );
     // 参考窗口曲线优先用真实历史序列（原始值随时间波动）；未加载时回退当前回放窗口。
     const historyRecords =
-      refHistory?.wellId === runtime?.selectedWellId ? refHistory.records : null;
+      refHistory && refHistory.wellId === runtime?.selectedWellId ? refHistory.records : null;
     const readChannel = (key, record) => {
       const pickField = (...keys) => {
         for (const k of keys) if (record[k] !== undefined && record[k] !== null) return Number(record[k]);
@@ -3503,6 +3497,8 @@ export function App({
       };
       switch (key) {
         case "standpipe_pressure":
+          if (refChannelRow?.quantity === "standpipe_plus_aligned_casing")
+            return referenceComparisonValue(record, key, refChannelRow.quantity);
           return pickField("spp", "Spp");
         case "casing_pressure":
           return pickField("casingPressure", "cp", "Cp");
@@ -3524,20 +3520,20 @@ export function App({
     };
     // 实时演化序列优先：回放推进中每帧的测量值与当时的基线期望值。
     const liveRows =
-      refLive?.wellId === runtime?.selectedWellId ? refLive.rows || [] : [];
+      refLive && refLive.identity === referenceIdentity ? refLive.rows || [] : [];
     const histRows =
-      liveRows.length >= 2
+      liveRows.length >= 1
         ? liveRows.map((row) => ({
             record: {
               sampleTime: row.time,
               ...row.measured,
               baseline: {
-                channels: Object.entries(row.expected || {}).map(
+                channels: row.channels || Object.entries(row.expected || {}).map(
                   ([channel, value]) => ({ channel, expectedSiValue: value }),
                 ),
               },
             },
-            value: readChannel(refChannel, { ...row.measured, sampleTime: row.time }),
+            value: readChannel(refChannel, { ...row.measured, sampleTime: row.time, baseline: { channels: row.channels || [] } }),
             time: String(row.time || ""),
           }))
         : (historyRecords || [])
@@ -3545,8 +3541,13 @@ export function App({
               record,
               value: readChannel(refChannel, record),
               time: String(record?.sampleTime ?? record?.SampleTime ?? ""),
-            }))
-            .filter((row) => row.value != null && Number.isFinite(row.value));
+            }));
+    const sortedRows = histRows.map(row => ({ ...row, ms: parseSourceDateMs(row.time) }))
+      .filter(row => row.ms != null).sort((a, b) => a.ms - b.ms);
+    const timedRows = sortedRows.flatMap((row, index) => index && row.ms - sortedRows[index - 1].ms > 30_000
+      ? [{ ms: (row.ms + sortedRows[index - 1].ms) / 2, value: null, time: '', record: null }, row] : [row]);
+    const latestReferenceMs = timedRows.at(-1)?.ms;
+    const referenceMinute = row => 30 + (row.ms - latestReferenceMs) / 60000;
     // 逐帧读取当时的基线期望值：参考线随时间轴变化（更新点变值、失效点断开）。
     const readExpected = (key, record) => {
       const baselineBlock = record?.baseline ?? record?.Baseline;
@@ -3555,29 +3556,31 @@ export function App({
         (channel) => (channel.channel ?? channel.Channel) === key,
       );
       if (!row) return null;
-      return row.expectedSiValue ?? row.ExpectedSiValue ?? null;
+      return referenceExpectedValue(record, key, refChannelRow?.quantity || "");
     };
     const refStepPoints =
-      histRows.length >= 2
-        ? histRows.map((row, index) => {
+      timedRows.length >= 1
+        ? timedRows.map((row) => {
             const expected = readExpected(refChannel, row.record);
             const value =
               expected == null ? null : toDisplayNumeric(refChannel, expected);
-            return [value, (index / (histRows.length - 1)) * 30];
+            return [value, referenceMinute(row)];
           })
         : null;
-    const refPoints = histRows.length >= 2
-      ? histRows.map((row, index) => [
-          row.value,
-          (index / (histRows.length - 1)) * 30,
+    const refPoints = timedRows.length >= 1
+      ? timedRows.map((row) => [
+          Number.isFinite(row.value) ? row.value : null,
+          referenceMinute(row),
         ])
-      : refSeries.points || [];
-    const refTimeLabels = histRows.length >= 2
-      ? histRows.map((row) => row.time.slice(11, 16))
+      : !runtime ? samples(refSeries) : refChannelRow?.quantity === "standpipe_plus_aligned_casing" ? [] : refSeries.points || [];
+    const refTimeLabels = timedRows.length >= 1
+      ? timedRows.map((row) => row.time.slice(11, 16))
       : null;
     const refRange = adaptiveSeriesRange(
       refPoints.length ? { ...refSeries, points: refPoints } : refSeries,
     );
+    const lastReferenceMeasurement = [...refPoints].reverse().map(pointValueOf).find(Number.isFinite);
+    const referenceHasMeasurements = Number.isFinite(lastReferenceMeasurement);
     return (
       <div className="page">
         <Heading
@@ -3585,7 +3588,7 @@ export function App({
           title="工况参考基线"
           desc={`${currentWell.id} · ${runtimeOperation(runtime)} · 参考值与实时趋势对照`}
         >
-          <Button onClick={() => setModal("reset")}>
+          <Button disabled={runtime && typeof runtime.resetReferenceBaseline !== "function"} onClick={() => setModal("reset")}>
             <ArrowCounterClockwise size={16} />
             重置参考
           </Button>
@@ -3594,7 +3597,9 @@ export function App({
           items={[
             [
               "当前状态",
-              baseline?.ready
+              !hasReferenceSnapshot
+                ? "等待会话"
+                : baseline?.ready
                 ? "已就绪"
                 : baseline?.warmup
                   ? "积累中"
@@ -3618,7 +3623,7 @@ export function App({
                 {refValue != null
                   ? `参考中心 ${fmtNum(refValue)} ${refUnit}`
                   : runtime
-                    ? "参考积累中"
+                    ? hasReferenceSnapshot && baseline?.warmup ? "参考积累中" : "暂无参考"
                     : "参考线待就绪"}
               </h2>
               <span className="muted">
@@ -3628,7 +3633,7 @@ export function App({
                   ? "正在加载历史序列…"
                   : refTimeLabels
                     ? `原始序列 · ${refTimeLabels[0]}—${refTimeLabels[refTimeLabels.length - 1]}`
-                    : "最近 30 分钟"}
+                    : runtime && !referenceHasMeasurements ? "暂无测点" : "最近 30 分钟"}
               </span>
               <select
                 aria-label="参考窗口通道"
@@ -3642,7 +3647,8 @@ export function App({
                 ))}
               </select>
             </div>
-            <MiniLegend series={[refSeries]} />
+            {(!runtime || referenceHasMeasurements) && <MiniLegend series={[runtime ? {...refSeries, v:lastReferenceMeasurement} : refSeries]} />}
+            {(!runtime || referenceHasMeasurements) && (
             <div className="baseline-chart">
               <Plot
                 series={[
@@ -3654,11 +3660,13 @@ export function App({
                   },
                 ]}
                 event={false}
-                reference
+                reference={!runtime || Boolean(refStepPoints?.some(point => point[0] != null))}
                 timeLabels={refTimeLabels}
                 referencePoints={refStepPoints}
               />
             </div>
+            )}
+            {runtime && !referenceHasMeasurements && <p className="inline-note">当前参考窗口暂无可用实测点。</p>}
             <h2>参考通道</h2>
             <table>
               <thead>
@@ -3677,11 +3685,13 @@ export function App({
                       channel.channel,
                       channel.currentSiValue,
                       runtimeCurrent.outletUnit,
+                      displayOutletSemantic,
                     ),
                     baselineValue(
                       channel.channel,
                       channel.expectedSiValue,
                       runtimeCurrent.outletUnit,
+                      displayOutletSemantic,
                     ),
                     `${Math.max(
                       finite(channel.supportingSampleCount),
@@ -3751,23 +3761,26 @@ export function App({
     );
   }
   function Wells() {
+    const directoryWells = runtime?.managedProfiles
+      ? runtime.managedProfiles.map(profile => {
+          const row = wells.find(item => item[6]?.databaseId === profile.wellId);
+          return row ? [...row.slice(0, 2), row[2] ?? profile.registeredDepthMax ?? null, ...row.slice(3, 7), profile] : [profile.wellName, [profile.blockName, profile.targetLayer].filter(Boolean).join(' · '), profile.registeredDepthMax ?? null, '未关联', null, '等待数据', null, profile];
+        }) : wells;
     return (
       <div className="page">
         <Heading
           eyebrow="WELL DIRECTORY"
           title="井档案"
-          desc="井身结构、轨迹与钻具资料，围绕同一口井组织。"
+          desc={runtime ? "井身结构、轨迹与钻具资料，围绕同一口井组织。" : "示例资料 · 井身结构、轨迹与钻具资料。"}
         >
-          <Button primary onClick={() => setModal("well")}>
-            <Plus size={16} />
-            新增井
-          </Button>
+          {runtime?.openCreateWell ? <Button primary onClick={runtime.openCreateWell}>新增井</Button> : <span className="muted">井档案由资料维护系统管理</span>}
         </Heading>
         <div className="toolbar">
           <label className="search">
             <MagnifyingGlass size={17} />
             <input
               placeholder="搜索井号、区域或层位"
+              aria-label="搜索井档案"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
@@ -3775,10 +3788,14 @@ export function App({
           <span className="spacer" />
           <span className="muted">
             {runtime
-              ? `${wells.length} 口井 · ${runtime.monitoredWellIds?.length || 0} 口已加入总览`
+              ? `${directoryWells.length} 口井 · ${runtime.monitoredWellIds?.length || 0} 口已加入总览`
               : "4 口井 · 4 个实时数据源"}
           </span>
         </div>
+        {runtime?.managedState?.status === 'loading' && <p role="status">正在读取井档案…</p>}
+        {runtime?.managedState?.status === 'ready' && runtime.managedState.message && <p role="status">{runtime.managedState.message}</p>}
+        {runtime?.managedState?.status === 'error' && <p role="alert">井档案读取失败：{runtime.managedState.message} <Button small onClick={runtime.reloadManagedProfiles}>重试</Button></p>}
+        {runtime?.managedState?.status === 'ready' && !directoryWells.length && <p className="inline-note">暂无井档案，可新增井。</p>}
         <table className="well-table">
           <thead>
             <tr>
@@ -3792,7 +3809,7 @@ export function App({
             </tr>
           </thead>
           <tbody>
-            {wells
+            {directoryWells
               .filter((w) => (w[0] + w[1]).includes(query))
               .map((w, i) => (
                 <tr key={w[6]?.wellId || w[0]}>
@@ -3801,30 +3818,32 @@ export function App({
                     <small>{w[1]}</small>
                   </td>
                   <td>
-                    {formatDepth(w[2])} <span className="muted">m</span>
+                    {w[2] == null ? "—" : formatDepth(w[2])} <span className="muted">m</span>
                   </td>
                   <td>
-                    <div className="doc-status">
+                    {runtime ? <span>{w[7] ? `井身 ${w[7].sectionCount} · 测斜 ${w[7].trajectoryCount} · BHA ${w[7].bhaComponentCount}` : '未核实'}</span> : <div className="doc-status">
                       井身 <Check size={13} />
                       　测斜 <Check size={13} />
                       　BHA <Check size={13} />
-                    </div>
-                    <small>更新于 2026-09-09</small>
+                    </div>}
+                    <small>{runtime ? '更新时间未提供' : '示例 · 更新于 2026-09-09'}</small>
                   </td>
                   <td>
-                    <span className="online">●</span>{" "}
+                    {!runtime && <span className="online">● </span>}
                     {runtime
-                      ? w[6]?.realtimeTableName || "未关联"
+                      ? w[7]?.realtimeTableName || w[6]?.realtimeTableName || "未关联"
                       : `rt_00000${i + 1}`}
-                    <small>数据连续 · {w[5]}</small>
+                    <small>{runtime ? `最近数据 ${w[5]}` : `示例数据 · ${w[5]}`}</small>
                   </td>
                   <td>
-                    <Badge level={w[4]} />
+                    {w[4] == null ? <span className="badge">等待数据</span> : <Badge level={w[4]} />}
                   </td>
                   <td>
                     <label className="overview-check">
                       <input
                         type="checkbox"
+                        disabled={runtime && !w[6]?.wellId}
+                        aria-label={`${w[0]} 总览展示`}
                         checked={isMonitored(w)}
                         onChange={() => toggleMonitored(w)}
                       />
@@ -3833,6 +3852,8 @@ export function App({
                   </td>
                   <td>
                     <Button
+                      aria-label={`${w[0]} 查看工程资料`}
+                      disabled={runtime && !w[6]?.wellId}
                       onClick={() => {
                         setWell(w[6]?.wellId || w[0]);
                         if (w[6]?.wellId) runtime?.selectWell?.(w[6].wellId);
@@ -3841,6 +3862,7 @@ export function App({
                     >
                       查看资料 <ArrowRight size={15} />
                     </Button>
+                    {runtime?.openEditWell && w[7] && <Button aria-label={`编辑 ${w[0]}`} onClick={() => runtime.openEditWell(w[7].wellId)}>编辑</Button>}
                   </td>
                 </tr>
               ))}
@@ -3864,14 +3886,11 @@ export function App({
           title={`${currentWell.id} · 工程资料`}
           desc={
             runtime && !profile?.sections?.length
-              ? "当前井暂无工程参数，以下展示示例资料。"
+              ? "当前井工程资料未就绪。"
               : `${currentWell.id} · 井身结构、钻具组合与测斜资料`
           }
         >
-          <Button onClick={() => setModal("engineering")}>
-            <PencilSimple size={16} />
-            编辑资料
-          </Button>
+          {runtime?.openEditWell && selectedWell?.databaseId && <Button onClick={() => runtime.openEditWell(selectedWell.databaseId)}>编辑井档案</Button>}
           <Button
             onClick={() =>
               downloadCsv(`${currentWell.id}-工程资料.csv`, [
@@ -3900,14 +3919,16 @@ export function App({
         />
         {selected === "井身结构与 BHA" ? (
           <div className="engineering-unified">
-            <EngineeringDrawing
+            {engineeringReady ? <EngineeringDrawing
               casing={engineeringCasingRows}
               bha={engineeringBhaRows}
               well={currentWell.id}
               depth={engineeringDepth}
+              depthLabel={runtime ? "登记井深" : "井深"}
               byDepth={runtimeCasingRows.length > 0}
-            />
+            /> : <ProfileNotice />}
             <aside className="engineering-parameters">
+              {runtime && engineeringDataChecks(profile).length > 0 && <div className="inline-note engineering-data-warning" role="note"><strong>工程资料需核查</strong>{engineeringDataChecks(profile).map((warning) => <div key={warning}>{warning}</div>)}</div>}
               <Tabs
                 items={["井身结构参数", "BHA 组合"]}
                 value={paramTab}
@@ -3924,8 +3945,8 @@ export function App({
                       </tr>
                     </thead>
                     <tbody>
-                      {engineeringCasingRows.map((r) => (
-                        <tr key={r[0]}>
+                      {engineeringCasingRows.map((r, rowIndex) => (
+                        <tr key={`${currentWell.id}:casing:${rowIndex}`}>
                           {r.map((x, i) => (
                             <td key={i}>{x}</td>
                           ))}
@@ -3943,8 +3964,8 @@ export function App({
                       </tr>
                     </thead>
                     <tbody>
-                      {engineeringBhaRows.map((r) => (
-                        <tr key={r[0]}>
+                      {engineeringBhaRows.map((r, rowIndex) => (
+                        <tr key={`${currentWell.id}:bha:${rowIndex}`}>
                           {r.map((x, i) => (
                             <td key={i}>{x}</td>
                           ))}
@@ -3956,7 +3977,7 @@ export function App({
               </div>
               <div className="inline-note">
                 {runtime
-                  ? `${currentWell.id} 后端工程资料 · 井深 ${engineeringDepth ? formatDepth(engineeringDepth) : "—"} m`
+                  ? `${currentWell.id} 后端工程资料 · 登记井深 ${engineeringDepth ? formatDepth(engineeringDepth) : "—"} m`
                   : `${well} 演示资料 · 版本 03`}
                 <br />
                 图中标注与参数表一致；BHA 局部展开，长度不按比例绘制。
@@ -3977,91 +3998,36 @@ export function App({
                       {currentWell.id} ·{" "}
                       {runtime && surveyRows.length
                         ? "后端测点"
-                        : "示例测点"}
+                        : runtime ? "暂无测点" : "示例测点"}
                     </span>
                   </div>
-                  <Trajectory
+                  {(!runtime || surveyRows.length > 0) ? <Trajectory
                     items={
                       runtime
                         ? profile?.trajectory || []
                         : undefined
                     }
-                  />
+                  /> : <ProfileNotice />}
                 </>
               ) : (
-                <EngineeringDrawing
+                engineeringReady ? <EngineeringDrawing
                   casing={engineeringCasingRows}
                   bha={engineeringBhaRows}
                   well={currentWell.id}
                   depth={engineeringDepth}
+                  depthLabel={runtime ? "登记井深" : "井深"}
                   byDepth={runtimeCasingRows.length > 0}
-                />
+                /> : <ProfileNotice />
               )}
             </section>
             <section className="section">
               <h2>{selected}</h2>
               {selected === "数据关联" ? (
                 <>
-                  <FormRow title="实时数据表">
-                    <input
-                      readOnly
-                      value={selectedWell?.realtimeTableName || "未关联"}
-                    />
+                  <FormRow title="实时数据表" desc="数据表由资料维护系统管理">
+                    <input aria-label="实时数据表" readOnly value={selectedWell?.realtimeTableName || "未关联"} />
                   </FormRow>
-                  <FormRow title="出口流量单位" desc="默认解释方式，可在此按井覆盖">
-                    <select
-                      {...(runtime
-                        ? {
-                            value:
-                              runtimeCurrent.outletSemantic ===
-                              "ValveOpeningProxy"
-                                ? "ValveOpeningProxy"
-                                : "TrueVolumetricFlow",
-                          }
-                        : {
-                            defaultValue:
-                              runtimeCurrent.outletSemantic ===
-                              "ValveOpeningProxy"
-                                ? "ValveOpeningProxy"
-                                : "TrueVolumetricFlow",
-                          })}
-                      onChange={async (event) => {
-                        if (!runtime) {
-                          setToast("出口流量单位已在本次演示中保存");
-                          return;
-                        }
-                        try {
-                          await runtime?.saveOutletSignalSemantic?.(
-                            event.target.value,
-                          );
-                          setToast("出口流量单位已保存");
-                        } catch (error) {
-                          setToast(
-                            error instanceof Error
-                              ? error.message
-                              : "出口流量单位保存失败",
-                          );
-                        }
-                      }}
-                    >
-                      <option value="ValveOpeningProxy">出口流量 · %</option>
-                      <option value="TrueVolumetricFlow">
-                        物理流量 · L/s
-                      </option>
-                    </select>
-                  </FormRow>
-                  <Button
-                    primary
-                    onClick={() =>
-                      setToast(
-                        runtime
-                          ? "数据关联已保存"
-                          : "数据关联已在本次演示中保存",
-                      )
-                    }
-                  >
-                    保存关联
-                  </Button>
+                  {runtime ? <WellMeasurementSummary runtime={runtime} selectedWell={selectedWell} /> : <ConnectionSettings runtime={runtime} />}
                 </>
               ) : (
                 <table>
@@ -4106,6 +4072,12 @@ export function App({
     );
   }
   function Wellbore() {
+    const wellboreHasSample = !runtime || Boolean(currentTime || runtime?.wellMonitoringSnapshots?.[runtime?.selectedWellId]?.currentSampleTime || selectedRuntimeState?.lastRecordAt);
+    const wellboreLevelKnown = !runtime || (wellboreHasSample && selectedRuntimeState?.advisoryAvailable !== false && runtime?.selectedWellView?.backendDetection?.advisoryAvailable !== false && selectedRuntimeState?.backendLevel != null && Number.isFinite(Number(selectedRuntimeState.backendLevel)));
+    const wellboreIncident = runtime ? selectedWellEvents.find(event => isLiveIncident(event[7])) || null : null;
+    const wellboreSeries = runtime ? wellGroups[1].series.map(series => ({...series, v: runtimeCurrent.pitVolume ?? null})) : wellGroups[1].series;
+    const wellboreHasPoints = !runtime || wellboreSeries.some(series => (series.points || []).some(point => Number.isFinite(pointValueOf(point))));
+    const measuredDepth = runtimeCurrent.wellDepth ?? runtime?.selectedWellView?.latestWellDepth;
     return (
       <div className="page">
         <Heading
@@ -4119,30 +4091,24 @@ export function App({
         </Heading>
         <div className="wellbore-layout annotated-wellbore">
           <div>
-            {runtime && !runtime?.wellboreProfile?.sections?.length && (
-              <div className="inline-note">
-                当前井暂无结构资料，下面为示例结构。
-              </div>
-            )}
-            <EngineeringDrawing
+            {engineeringReady ? <EngineeringDrawing
               compact
               casing={engineeringCasingRows}
               bha={engineeringBhaRows}
               well={currentWell.id}
               depth={engineeringDepth}
+              depthLabel={runtime ? "登记井深" : "井深"}
               byDepth={runtimeCasingRows.length > 0}
-            />
+            /> : <ProfileNotice />}
           </div>
           <section className="section">
-            <Badge level={currentWell.level} />
-            <h2>{currentWell.reason || "当前无活动报警"}</h2>
+            {wellboreLevelKnown ? <Badge level={currentWell.level} /> : <span className="badge">等待告警数据</span>}
+            <h2>{wellboreIncident ? wellboreIncident[3] : !wellboreLevelKnown ? "等待数据" : currentWell.reason || "当前无活动报警"}</h2>
             <Stats
               items={[
                 [
-                  "井深",
-                  currentWell.depth
-                    ? formatDepth(currentWell.depth)
-                    : "—",
+                  runtime ? "测量井深" : "井深",
+                  runtime ? (measuredDepth == null ? "—" : formatDepth(measuredDepth)) : currentWell.depth ? formatDepth(currentWell.depth) : "—",
                   "m",
                 ],
                 [
@@ -4152,14 +4118,14 @@ export function App({
                 ],
               ]}
             />
-            <MiniLegend series={wellGroups[1].series} />
-            <div className="wellbore-chart">
+            <MiniLegend series={wellboreSeries} />
+            {wellboreHasPoints ? <div className="wellbore-chart">
               <Plot
-                series={wellGroups[1].series}
-                event={currentWell.level >= 2}
+                series={wellboreSeries}
+                event={wellboreLevelKnown && currentWell.level >= 2}
                 eventAt={runtime ? 30 : 24}
               />
-            </div>
+            </div> : <p className="inline-note">当前暂无可用的池体积测点。</p>}
             <dl>
               <dt>总池体积</dt>
               <dd>
@@ -4179,7 +4145,7 @@ export function App({
               </dd>
               <dt>
                 {runtimeCurrent.outletSemantic === "ValveOpeningProxy"
-                  ? "出口代理"
+                  ? "出口流量"
                   : "出口流量"}
               </dt>
               <dd>
@@ -4190,10 +4156,10 @@ export function App({
                   : `${currentWell.outlet.toFixed(1)} %`}
               </dd>
             </dl>
-            {(runtime ? latestFormalEvent : currentWell.level >= 2) && (
+            {(runtime ? (wellboreIncident || latestFormalEvent) : currentWell.level >= 2) && (
               <Button
                 primary
-                onClick={() => openEvent(latestFormalEvent || undefined)}
+                onClick={() => openEvent(wellboreIncident || latestFormalEvent || undefined)}
               >
                 查看关联事件 <ArrowRight size={16} />
               </Button>
@@ -4204,39 +4170,40 @@ export function App({
     );
   }
   function saveDisplay() {
-    if (!selection.length) {
-      setToast("请至少保留一组曲线");
+    if (!displaySelection.length) {
+      setDisplayErrors({ groups: '请至少保留一组曲线' });
+      document.querySelector('.group-settings input[type="checkbox"]')?.focus();
       return;
     }
-    const next = wellGroups
-      .filter((g) => selection.includes(g.name))
-      .map((g) => ({
-        ...g,
-        series: g.series.map((s) => {
-          const low = Number(
-              document.querySelector(`[aria-label="${s.name}最小量程"]`).value,
-            ),
-            high = Number(
-              document.querySelector(`[aria-label="${s.name}最大量程"]`).value,
-            );
-          return { ...s, range: [low, high] };
-        }),
-      }));
-    if (
-      next.some((g) =>
-        g.series.some(
-          (s) =>
-            !Number.isFinite(s.range[0]) ||
-            !Number.isFinite(s.range[1]) ||
-            s.range[0] >= s.range[1],
-        ),
-      )
-    ) {
-      setToast("量程上限必须大于下限");
+    const errors = {};
+    const next = { ...displayRanges };
+    wellGroups.filter(g => displaySelection.includes(g.name)).forEach(g => g.series.forEach(s => {
+      const key = rangeKey(s), values = displayDraft[key] || [];
+      if (displayAuto.includes(key)) { delete next[key]; return; }
+      const low = values[0] === '' || values[0] == null ? NaN : Number(values[0]);
+      const high = values[1] === '' || values[1] == null ? NaN : Number(values[1]);
+      if (!Number.isFinite(low) || !Number.isFinite(high) || low >= high) errors[key] = '请输入有限数值，且上限须大于下限。';
+      else next[key] = [low, high];
+    }));
+    setDisplayErrors(errors);
+    if (Object.keys(errors).length) {
+      requestAnimationFrame(() => document.querySelector('[aria-invalid="true"]')?.focus());
       return;
     }
-    setChartGroups(next);
+    try { localStorage.setItem('wcs-display-ranges-v1', JSON.stringify(next)); }
+    catch { setDisplayErrors({ groups: '本机保存失败，请检查浏览器存储权限。' }); return; }
+    setDisplayRanges(next); setSelection(displaySelection); setDisplayDirty(false);
     go(displayOrigin);
+  }
+  function resetDisplayRanges() {
+    const next = removeWellRanges(displayRanges, displayWellKey);
+    try { localStorage.setItem('wcs-display-ranges-v1', JSON.stringify(next)); }
+    catch { setDisplayErrors({ groups: '本机保存失败，请检查浏览器存储权限。' }); return; }
+    setDisplayRanges(next);
+    setDisplayDraft(Object.fromEntries(wellGroups.flatMap(g => g.series.map(s => [rangeKey(s), s.range.map(String)]))));
+    setDisplayAuto(wellGroups.flatMap(g => g.series.map(rangeKey)));
+    setDisplayErrors({}); setDisplayDirty(displaySelection.length !== selection.length || displaySelection.some(name => !selection.includes(name)));
+    setToast('已清除当前井的手工量程，恢复自适应');
   }
   function Display() {
     return (
@@ -4244,11 +4211,12 @@ export function App({
         <Heading
           eyebrow="MONITORING PREFERENCES"
           title="监测显示设置"
-          desc={`${well} · 仅调整显示，不修改报警算法判定阈值。`}
+          desc={`${well} · 量程保存在此浏览器，按井、信号及单位区分；不修改报警阈值。`}
         >
           <Button onClick={() => go(displayOrigin)}>
             返回{displayOrigin === "history" ? "回放" : "监测"}
           </Button>
+          <Button onClick={resetDisplayRanges}>恢复默认量程</Button>
           <Button primary onClick={saveDisplay}>
             保存显示方案
           </Button>
@@ -4256,6 +4224,8 @@ export function App({
         <div className="two-col wide-left">
           <section className="section">
             <h2>曲线分组与量程</h2>
+            <p role="status" className="muted">{displayDirty ? '有未保存的分组或量程更改' : '量程默认自适应；恢复默认立即清除当前井的手工量程。'}</p>
+            {displayErrors.groups && <p role="alert" className="field-error">{displayErrors.groups}</p>}
             <p className="muted">相关信号在同一泳道叠加，使用各自量程。</p>
             <div className="group-settings">
               {groups.map((g, i) => (
@@ -4263,13 +4233,13 @@ export function App({
                   <label>
                     <input
                       type="checkbox"
-                      checked={selection.includes(g.name)}
+                      checked={displaySelection.includes(g.name)}
                       onChange={() =>
-                        setSelection(
-                          selection.includes(g.name)
-                            ? selection.filter((x) => x !== g.name)
-                            : [...selection, g.name],
-                        )
+                        { setDisplayDirty(true); setDisplaySelection(
+                          displaySelection.includes(g.name)
+                            ? displaySelection.filter((x) => x !== g.name)
+                            : [...displaySelection, g.name],
+                        ); }
                       }
                     />
                     <b>
@@ -4283,14 +4253,21 @@ export function App({
                       </span>
                       <input
                         aria-label={`${s.name}最小量程`}
-                        defaultValue={s.range[0]}
+                        aria-invalid={Boolean(displayErrors[rangeKey(s)])}
+                        type="number" step="any"
+                        value={displayDraft[rangeKey(s)]?.[0] ?? ''}
+                        onChange={e => { const value = e.target.value; setDisplayDraft(d => ({...d, [rangeKey(s)]: [value, d[rangeKey(s)]?.[1] ?? '']})); setDisplayAuto(keys => keys.filter(key => key !== rangeKey(s))); setDisplayDirty(true); }}
                       />
                       <span>—</span>
                       <input
                         aria-label={`${s.name}最大量程`}
-                        defaultValue={s.range[1]}
+                        aria-invalid={Boolean(displayErrors[rangeKey(s)])}
+                        type="number" step="any"
+                        value={displayDraft[rangeKey(s)]?.[1] ?? ''}
+                        onChange={e => { const value = e.target.value; setDisplayDraft(d => ({...d, [rangeKey(s)]: [d[rangeKey(s)]?.[0] ?? '', value]})); setDisplayAuto(keys => keys.filter(key => key !== rangeKey(s))); setDisplayDirty(true); }}
                       />
                       <span>{s.unit}</span>
+                      {displayErrors[rangeKey(s)] && <span className="field-error" role="alert">{displayErrors[rangeKey(s)]}</span>}
                     </div>
                   ))}
                 </div>
@@ -4300,19 +4277,21 @@ export function App({
           <aside className="section">
             <h2>显示偏好</h2>
             <FormRow title="时间窗口">
-              <select value={range} onChange={(e) => setRange(+e.target.value)}>
+              <select value={range} onChange={(e) => { const minutes = +e.target.value; setRange(minutes); runtime?.updateMonitoringWindowMinutes?.(minutes); }}>
                 <option value="15">15 分钟</option>
                 <option value="30">30 分钟</option>
+                <option value="60">1 小时</option>
+                <option value="90">90 分钟</option>
               </select>
             </FormRow>
             <FormRow title="时间方向">
               <span className="muted">由上至下 · 与事件时间线一致</span>
             </FormRow>
             <FormRow title="显示事件标记">
-              <Toggle initial={showEvents} onChange={setShowEvents} />
+              <Toggle label="显示事件标记" initial={showEvents} onChange={setShowEvents} />
             </FormRow>
             <FormRow title="细网格">
-              <Toggle initial={fineGrid} onChange={setFineGrid} />
+              <Toggle label="细网格" initial={fineGrid} onChange={setFineGrid} />
             </FormRow>
             <div className="inline-note">
               显示偏好即时生效。分组与量程调整后，点击“保存显示方案”应用。
@@ -4323,333 +4302,24 @@ export function App({
     );
   }
   function Settings() {
-    let selected = ["数据连接", "报警提示", "账户安全"].includes(tab)
-      ? tab
-      : "数据连接";
-    async function saveSettings() {
-      if (!runtime) {
-        setToast("设置已在本次演示中保存");
-        return;
-      }
-      try {
-        if (selected === "账户安全") {
-          if (!currentPassword || !newPassword || !confirmPassword) {
-            setToast("请完整填写密码信息");
-            return;
-          }
-          await runtime?.changePassword?.(
-            currentPassword,
-            newPassword,
-            confirmPassword,
-          );
-          setCurrentPassword("");
-          setNewPassword("");
-          setConfirmPassword("");
-          setToast("密码已修改");
-          return;
-        }
-        setToast("设置已保存");
-      } catch (error) {
-        setToast(error instanceof Error ? error.message : "设置保存失败");
-      }
-    }
-    return (
-      <div className="page narrow">
-        <Heading eyebrow="SYSTEM PREFERENCES" title="系统设置">
-          <Button primary onClick={saveSettings}>
-            保存设置
-          </Button>
-        </Heading>
-        <Tabs
-          items={["数据连接", "报警提示", "账户安全"]}
-          value={selected}
-          onChange={setTab}
-        />
-        <section className="section">
-          {selected === "数据连接" ? (
-            <>
-              <h2>实时数据连接</h2>
-              <FormRow title="服务地址" desc="用于实时数据与事件服务">
-                <input
-                  defaultValue={runtime?.realtimeEndpoint || "https://wcs.example.local/api"}
-                  onBlur={(event) =>
-                    runtime?.updateRealtimeEndpoint?.(event.target.value)
-                  }
-                />
-              </FormRow>
-              <FormRow title="连接状态" desc="实时数据服务接入状态">
-                <span
-                  className={
-                    runtime?.dataSourceState?.status === "connected"
-                      ? "online"
-                      : ""
-                  }
-                >
-                  {runtime
-                    ? runtime?.dataSourceState?.status === "connected"
-                      ? "连接正常"
-                      : runtime?.dataSourceState?.message || "等待连接"
-                    : "演示连接正常"}
-                </span>
-                <Button
-                  onClick={() =>
-                    setToast(
-                      runtime
-                        ? runtime?.dataSourceState?.status === "connected"
-                          ? "实时数据服务连接正常"
-                          : "实时数据服务当前未连接"
-                        : "演示连接测试完成，未请求现场服务",
-                    )
-                  }
-                >
-                  测试连接
-                </Button>
-              </FormRow>
-              <FormRow
-                title="出口流量单位"
-                desc="默认解释方式，可由单井关联覆盖"
-              >
-                <select
-                  {...(runtime
-                    ? {
-                        value:
-                          runtimeCurrent.outletSemantic === "ValveOpeningProxy"
-                            ? "ValveOpeningProxy"
-                            : "TrueVolumetricFlow",
-                      }
-                    : {
-                        defaultValue:
-                          runtimeCurrent.outletSemantic === "ValveOpeningProxy"
-                            ? "ValveOpeningProxy"
-                            : "TrueVolumetricFlow",
-                      })}
-                  onChange={async (event) => {
-                    if (!runtime) {
-                      setToast("出口流量单位已在本次演示中保存");
-                      return;
-                    }
-                    try {
-                      await runtime?.saveOutletSignalSemantic?.(
-                        event.target.value,
-                      );
-                      setToast("出口流量单位已保存");
-                    } catch (error) {
-                      setToast(
-                        error instanceof Error
-                          ? error.message
-                          : "出口流量单位保存失败",
-                      );
-                    }
-                  }}
-                >
-                  <option value="ValveOpeningProxy">出口流量 · %</option>
-                  <option value="TrueVolumetricFlow">物理流量 · L/s</option>
-                </select>
-              </FormRow>
-              <FormRow title="数据过期提示" desc="超过设定时间后标记为数据过期">
-                <input type="number" defaultValue="10" />
-                <span>秒</span>
-              </FormRow>
-            </>
-          ) : selected === "报警提示" ? (
-            <>
-              <h2>声光提示</h2>
-              <FormRow title="报警声音" desc="新发或升级至 L3 / L4 的事件触发">
-                <Toggle />
-              </FormRow>
-              <FormRow title="声音音量">
-                <input type="range" defaultValue="65" />
-                <Button
-                  onClick={() => {
-                    let a = new AudioContext(),
-                      o = a.createOscillator(),
-                      g = a.createGain();
-                    o.connect(g);
-                    g.connect(a.destination);
-                    g.gain.value = 0.06;
-                    o.frequency.value = 660;
-                    o.start();
-                    o.stop(a.currentTime + 0.18);
-                    setToast("已播放提示音样例");
-                  }}
-                >
-                  <SpeakerHigh />
-                  试听
-                </Button>
-              </FormRow>
-              <FormRow title="L2 预警">
-                <span className="amber">视觉提示</span>
-              </FormRow>
-              <FormRow title="L3 / L4">
-                <span>短音提示 / 区分等级</span>
-              </FormRow>
-              <div className="inline-note">
-                刷新、重连、回放与人工确认不重复触发声音。
-              </div>
-            </>
-          ) : (
-            <>
-              <h2>账户安全</h2>
-              <FormRow title="当前账户">
-                <b>
-                  {runtime?.user?.displayName ||
-                    runtime?.user?.username ||
-                    "值班工程师"}
-                </b>
-              </FormRow>
-              <FormRow title="当前密码">
-                <input
-                  type="password"
-                  value={currentPassword}
-                  onChange={(event) => setCurrentPassword(event.target.value)}
-                  placeholder="输入当前密码"
-                />
-              </FormRow>
-              <FormRow title="新密码">
-                <input
-                  type="password"
-                  value={newPassword}
-                  onChange={(event) => setNewPassword(event.target.value)}
-                  placeholder="输入新密码"
-                />
-              </FormRow>
-              <FormRow title="确认新密码">
-                <input
-                  type="password"
-                  value={confirmPassword}
-                  onChange={(event) => setConfirmPassword(event.target.value)}
-                  placeholder="再次输入新密码"
-                />
-              </FormRow>
-              <div className="inline-note">
-                {runtime
-                  ? "密码修改立即生效，用于下一次工作站登录。"
-                  : "当前为设计演示账户。账户凭据与访问权限由正式系统管理。"}
-              </div>
-              <Button
-                onClick={async () => {
-                  if (runtime) {
-                    await runtime?.logout?.();
-                    window.location.reload();
-                  } else {
-                    logout();
-                  }
-                }}
-              >
-                <SignOut />
-                退出登录
-              </Button>
-            </>
-          )}
-        </section>
-      </div>
-    );
+    const selected = ["数据连接", "报警提示", "账户安全"].includes(tab) ? tab : "数据连接";
+    return <div className="page narrow">
+      <Heading eyebrow="SYSTEM PREFERENCES" title="系统设置" desc="按设置项分别应用；数据连接和账户操作使用现有服务。" />
+      <Tabs items={["数据连接", "报警提示", "账户安全"]} value={selected} onChange={setTab} />
+      <section className="section">
+        <h2>{selected === "数据连接" ? "实时数据连接" : selected === "报警提示" ? "报警提示" : "账户安全"}</h2>
+        {selected === "数据连接" ? <><ConnectionSettings runtime={runtime} includeEndpoint />{runtime && <WellMeasurementSummary runtime={runtime} selectedWell={selectedWell} />}</> : selected === "报警提示" ? <SoundSettings /> : <PasswordSettings runtime={runtime} />}
+      </section>
+    </div>;
   }
   function Research() {
-    return (
-      <div className="page research">
-        <Heading
-          eyebrow="OFFLINE RESEARCH · ISOLATED WORKSPACE"
-          title="工况离线标注"
-          desc="盲标数据集 J001-20260909 · 窗口 24 / 24"
-        >
-          <Button onClick={exportData}>
-            <DownloadSimple size={16} />
-            导出标注
-          </Button>
-          <Button
-            primary
-            onClick={() => {
-              if (!annotated) {
-                setToast("请先完成全部时间区间覆盖");
-                return;
-              }
-              setReveal(true);
-            }}
-          >
-            {reveal ? "算法结果已揭示" : "完成盲标并揭示"}
-          </Button>
-        </Heading>
-        <div className="annotation-bar">
-          <Badge level={1}>{reveal ? "已揭示 · 原标注冻结" : "盲标模式"}</Badge>
-          <span>覆盖率 {annotated ? "100%" : "83%"}</span>
-          <span className="spacer" />
-          <span className="muted">
-            {reveal ? "修订将作为附加记录保留" : "算法结果在盲标完成前不可见"}
-          </span>
-        </div>
-        <div className="annotation-grid">
-          <section>
-            <div className="annotation-chart">
-              <MiniLegend series={groups[3].series} />
-              <Plot series={groups[3].series} event={false} />
-            </div>
-            <div className="annotation-chart">
-              <MiniLegend series={groups[2].series} />
-              <Plot series={groups[2].series} event={false} />
-            </div>
-            <div className="segments">
-              <button onClick={() => setToast("已选中区间 00:46—00:58")}>
-                00:46—00:58　钻进
-              </button>
-              <button onClick={() => setToast("已选中区间 00:58—01:11")}>
-                00:58—01:11　循环
-              </button>
-              <button className="unmarked" onClick={() => setAnnotated(true)}>
-                01:11—01:16　{annotated ? "钻进" : "待标注"}
-              </button>
-            </div>
-          </section>
-          <aside className="section">
-            <h2>{reveal ? "附加修订" : "区间标注"}</h2>
-            <FormRow title="开始 / 结束">
-              <span>01:11 — 01:16</span>
-            </FormRow>
-            <label className="field-label">
-              工况
-              <select>
-                <option>钻进</option>
-                <option>循环</option>
-                <option>起钻</option>
-                <option>下钻</option>
-                <option>停泵</option>
-              </select>
-            </label>
-            <label className="field-label">
-              钻柱运动
-              <select>
-                <option>下行</option>
-                <option>静止</option>
-                <option>上行</option>
-              </select>
-            </label>
-            <label className="field-label">
-              置信度
-              <select>
-                <option>高</option>
-                <option>中</option>
-                <option>低</option>
-              </select>
-            </label>
-            <label className="field-label">
-              备注
-              <textarea placeholder="记录判断依据" />
-            </label>
-            <Button
-              primary
-              onClick={() => {
-                setAnnotated(true);
-                setToast(reveal ? "附加修订已保存" : "区间已保存，覆盖率 100%");
-              }}
-            >
-              保存区间
-            </Button>
-            <p className="muted">离线标注独立于现场报警与处置记录。</p>
-          </aside>
-        </div>
-      </div>
-    );
+    if (runtime) return <div className="page research"><Heading eyebrow="OFFLINE RESEARCH" title="工况离线标注" desc="从本机导入数据集和标注文件；不写入现场检测服务。" />{runtime.researchWorkspace || <div className="inline-note">当前环境未提供离线标注工具。</div>}</div>;
+    return <AnnotationWorkspace key="J001-20260909" well="J001" charts={<>
+      <div className="annotation-chart"><MiniLegend series={groups[3].series} /><Plot series={groups[3].series} event={false} /></div>
+      <div className="annotation-chart"><MiniLegend series={groups[2].series} /><Plot series={groups[2].series} event={false} /></div>
+    </>} />;
   }
+
   return (
     <div
       key={theme}
@@ -4670,12 +4340,13 @@ export function App({
             WCS<span>井控</span>
           </button>
           <div className="vr" />
-          {["overview", "alarms", "wells", "settings"].includes(page) ? (
+          {["overview", "alarms", "event", "wells", "settings"].includes(page) ? (
             <span className="overview-context">
               {
                 {
                   overview: "多井作业",
-                  alarms: "多井事件",
+                  alarms: "事件工作区",
+                  event: `事件记录 · ${activeEventRecord?.[1] || currentWell.id}`,
                   wells: "井资料",
                   settings: "系统设置",
                 }[page]
@@ -4721,8 +4392,8 @@ export function App({
                 onClick={() => go(p)}
               >
                 {pageNames[p]}
-                {p === "alarms" && pendingCount > 0 && (
-                  <span className="nav-count">{pendingCount}</span>
+                {p === "alarms" && navigationPendingCount > 0 && (
+                  <span className="nav-count">{navigationPendingCount}</span>
                 )}
               </button>
             ))}
@@ -4792,6 +4463,7 @@ export function App({
           </button>
         </header>
       )}
+      {runtime?.checkpointReadiness && !["RESTORED", "READY", "OK"].includes(String(runtime.checkpointReadiness.status).toUpperCase()) && <div role="status" className="checkpoint-notice"><span>{selectedWell?.wellName || runtime.selectedWellId} · 检查点状态：{({ INCOMPATIBLE: "检查点与当前运行版本不兼容", CORRUPT: "检查点数据损坏", SCHEMAMISSING: "检查点存储结构缺失", NOTFOUND: "尚无检查点", NOT_EVALUABLE: "尚未完成检查点评估", UNAVAILABLE: "无法读取检查点状态" })[String(runtime.checkpointReadiness.status).toUpperCase()] || "检查点状态待核实"}</span><details><summary>查看详情</summary><span>{runtime.checkpointReadiness.status} · {runtime.checkpointReadiness.reason}</span></details></div>}
       {page === "login" ? (
         <LoginPage onLogin={login} />
       ) : isMonitor ? (
@@ -4841,16 +4513,16 @@ export function App({
         </div>
       )}
       {modal && (
-        <div className="modal-backdrop">
-          <div role="dialog" aria-modal="true" className="modal">
+          <ReviewDialog onClose={() => setModal(null)} busy={modalSaving}>
             <button
               aria-label="关闭"
               className="close"
+              disabled={modalSaving}
               onClick={() => setModal(null)}
             >
               <X size={20} />
             </button>
-            <h2>
+            <h2 id="review-dialog-title">
               {modal === "ack"
                 ? "确认已知悉此事件"
                 : modal === "reset"
@@ -4861,9 +4533,9 @@ export function App({
                       ? "新增井档案"
                       : "编辑工程资料"}
             </h2>
-            <p className="muted">
+            <p className="muted" id="review-dialog-description">
               {modal === "ack"
-                ? "人工确认将记录账户与时间，事件仍保持活动状态。"
+                ? "确认人、确认时间及备注将保存到事件记录。"
                 : modal === "reset"
                   ? runtime
                     ? "当前工况参考将重新积累，报警判定会继续使用后端算法状态。"
@@ -4883,34 +4555,34 @@ export function App({
               </>
             ) : (
               <label className="field-label">
-                {modal === "ack" ? "备注（选填）" : "说明"}
+                {modal === "ack" ? "备注（选填）" : modal === 'false' ? '复核依据（必填）' : "说明"}
                 <textarea
-                  placeholder="输入说明"
+                  autoFocus
+                  disabled={modalSaving}
+                  maxLength={2000}
+                  required={modal === 'false'}
+                  placeholder={modal === 'false' ? '填写现场核查情况与误报判断依据' : '输入现场核查情况或补充说明'}
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
                 />
               </label>
             )}
+            {modalError && <p className="review-dialog-error" role="alert">{modalError}</p>}
             <div className="actions">
-              <Button onClick={() => setModal(null)}>取消</Button>
+              <Button disabled={modalSaving} onClick={() => setModal(null)}>取消</Button>
               <Button
                 primary
+                disabled={modalSaving || (modal === 'false' && !note.trim())}
                 onClick={async () => {
+                  if (modalSavingRef.current) return;
+                  modalSavingRef.current = true;
+                  setModalSaving(true);
+                  setModalError('');
                   try {
                     if (modal === "ack" || modal === "false") {
                       if (runtime) {
-                        // 合并事件按组确认：组内所有未确认告警逐条提交。
-                        const members = (
-                          activeEventRecord?.[7]?.__members?.length
-                            ? activeEventRecord[7].__members
-                            : [activeEventRecord?.[7]]
-                        ).filter(Boolean);
-                        const targets = members.filter(
-                          (member) =>
-                            member.warningId != null && !member.acknowledged,
-                        );
-                        if (!targets.length)
-                          throw new Error("当前事件缺少可确认的告警编号");
+                        const targets = [activeEventRecord?.[7]].filter(member => member?.warningId && (modal === "false" || !member.acknowledged));
+                        if (!targets.length || typeof runtime.acknowledgeWarningEvent !== "function") throw new Error("事件暂不可提交复核");
                         const action =
                           modal === "false" ? "false-positive" : "acknowledge";
                         for (const member of targets) {
@@ -4920,6 +4592,10 @@ export function App({
                             action,
                           );
                         }
+                        // A successful write must not be reported as failed if its read-back fails.
+                        const refreshedDetail = await Promise.resolve(runtime.loadWarningEventDetail?.(activeEventCode)).catch(() => null);
+                        if (refreshedDetail?.event) setEventDetailSnapshot(refreshedDetail);
+                        window.dispatchEvent(new CustomEvent("wcs:warning-acknowledged", { detail: { eventId: activeEventCode, warningId: targets[0]?.warningId } }));
                         setAcknowledgedEventIds((currentIds) => {
                           const nextIds = new Set(currentIds);
                           targets.forEach((member) =>
@@ -4930,25 +4606,30 @@ export function App({
                       } else {
                         setAck(true);
                       }
-                      if (note) setNotes([...notes, note]);
+                      if (!runtime && note) setNotes([...notes, note]);
                     } else if (modal === "reset") {
-                      runtime?.handleReset?.();
+                      if (runtime) {
+                        if (typeof runtime.resetReferenceBaseline !== 'function') throw new Error('当前环境不支持重置参考基线');
+                        await runtime.resetReferenceBaseline();
+                      }
                     }
                     setModal(null);
                     setNote("");
                     setToast(runtime ? "操作已保存" : "已保存本次演示操作");
                   } catch (error) {
-                    setToast(
+                    setModalError(
                       error instanceof Error ? error.message : "操作保存失败",
                     );
+                  } finally {
+                    modalSavingRef.current = false;
+                    setModalSaving(false);
                   }
                 }}
               >
-                确认{modal === "ack" ? "已知悉" : "保存"}
+                {modalSaving ? '正在保存…' : modal === 'ack' ? '确认已知悉' : '确认保存'}
               </Button>
             </div>
-          </div>
-        </div>
+          </ReviewDialog>
       )}
     </div>
   );

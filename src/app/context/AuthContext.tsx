@@ -5,6 +5,7 @@ import {
   login as loginApi,
   logout as logoutApi,
   refreshToken as refreshTokenApi,
+  AuthApiError,
   type AuthUser,
 } from '../api/authApi';
 import { clearAuthTokens, getAccessToken, getRefreshToken } from '../api/authToken';
@@ -36,16 +37,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         active = false;
       };
     }
+    // fetchMe already refreshes once on 401 through the shared single-flight
+    // refresh, so a second refresh is not chained here.
     const restoreSession = accessToken
-      ? fetchMe().catch(() => refreshTokenApi().then(() => fetchMe()))
+      ? fetchMe()
       : refreshTokenApi().then(() => fetchMe());
 
     restoreSession
       .then((nextUser) => {
         if (active) setUser(nextUser);
       })
-      .catch(() => {
-        clearAuthTokens();
+      .catch((error: unknown) => {
+        // Only drop tokens when the server says the session is over. A network
+        // error or 5xx during a backend restart must keep the refresh token.
+        if (error instanceof AuthApiError && error.status === 401) clearAuthTokens();
         if (active) setUser(null);
       })
       .finally(() => {
@@ -62,13 +67,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(async () => {
-    await logoutApi().catch(() => undefined);
-    clearAuthTokens();
     setUser(null);
+    await logoutApi().catch(() => undefined);
   }, []);
 
   const changePassword = useCallback(async (oldPassword: string, newPassword: string, confirmPassword: string) => {
     await changePasswordApi(oldPassword, newPassword, confirmPassword);
+    clearAuthTokens();
+    setUser(null);
   }, []);
 
   const value = useMemo(

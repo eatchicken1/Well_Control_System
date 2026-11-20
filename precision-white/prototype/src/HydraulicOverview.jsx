@@ -110,6 +110,7 @@ function PipeConnections({ stopped }) {
   return <div ref={ref} className="pipe-connections" aria-hidden="true" />;
 }
 function formatDepth(value) {
+  if (value == null || value === "") return "—";
   const numeric = Number(value);
   return Number.isFinite(numeric) ? Math.round(numeric).toLocaleString("zh-CN") : "—";
 }
@@ -124,6 +125,8 @@ function Reading({ label, value, unit, attention = false }) {
     </div>
   );
 }
+const processLabels = ["循环池", "泵入", "井内循环", "退出"];
+
 function Circuit({ well: w }) {
   const stopped = /停泵/.test(w.operation);
   return (
@@ -150,7 +153,7 @@ function Circuit({ well: w }) {
             <span>
               {w.delta > 0 ? <ArrowUp size={13} /> : null}
               {w.delta > 0 ? "+" : ""}
-              {w.delta.toFixed(1)} m³
+              {w.delta == null || !Number.isFinite(Number(w.delta)) ? "—" : Number(w.delta).toFixed(1)} m³
             </span>
             <small> / 30 分钟</small>
           </div>
@@ -181,7 +184,7 @@ function Circuit({ well: w }) {
       </div>
       <div className="process-station return-station">
         <div className="return-readings">
-          <Reading label="出口流量" value={w.outlet} unit="%" />
+          <Reading label="出口流量" value={w.outlet} unit={w.outletUnit ?? "%"} />
           <Reading label="全烃" value={w.gas} unit="%" />
         </div>
         <div className="return-instruments" aria-hidden="true">
@@ -221,13 +224,16 @@ export default function HydraulicOverview({
   const count = Math.max(1, Math.ceil(filtered.length / size));
   useEffect(() => setPage(0), [search, filter, size]);
   const visible = filtered.slice(page * size, (page + 1) * size);
+  const singleWell = visible.length === 1;
+  const showFilters = wells.length > 1 || search || filter !== "all";
   return (
-    <main className="hydraulic-overview">
+    <main className={"hydraulic-overview" + (singleWell ? " single-well" : "")}>
       <div className="hydraulic-toolbar">
         <div className="overview-heading">
           <h1>循环监测总览</h1>
-          <span>各井独立循环 · 实时监测</span>
+          <span>{wells.length === 1 ? "当前监测 1 口井" : "各井独立循环 · 实时监测"}</span>
         </div>
+        {showFilters && <>
         <div className="hydraulic-filters" aria-label="井状态筛选">
           <button
             className={filter === "all" ? "selected" : ""}
@@ -265,16 +271,17 @@ export default function HydraulicOverview({
             </button>
           )}
         </label>
+        </>}
         <button className="manage-wells" onClick={onManage}>
           <SlidersHorizontal size={16} />
           管理监测井
         </button>
       </div>
       <div className="hydraulic-scroll">
-        <div className="hydraulic-columns">
+        {!singleWell && <div className="hydraulic-columns">
           <span>井 / 工况</span>
           <div>
-            {["循环池", "泵入", "井内循环", "退出"].map((label, i) => (
+            {processLabels.map((label, i) => (
               <span key={label}>
                 <small>0{i + 1}</small>
                 {label}
@@ -282,24 +289,25 @@ export default function HydraulicOverview({
             ))}
           </div>
           <span>状态与操作</span>
-        </div>
+        </div>}
         <div className="hydraulic-rows">
           {visible.map((w) => (
             <section
               className={
                 "hydraulic-row level-" +
                 w.level +
-                (!enabled[w.id] ? " monitoring-paused" : "")
+                (!enabled[w.wellId || w.id] ? " monitoring-paused" : "")
               }
               key={w.id}
             >
               <div className="hydraulic-well">
                 <div className="hydraulic-well-title">
+                  {singleWell && <small className="single-well-eyebrow">当前监测井</small>}
                   <h2>{w.id}</h2>
                 </div>
                 <div className="well-operation">
                   <span className={"badge l" + w.level}>
-                    {["L0 正常", "L1 观察", "L2 预警", "L3 高预警", "L4 确认"][
+                    {w.level == null ? "等待数据" : ["L0 正常", "L1 观察", "L2 预警", "L3 高预警", "L4 确认"][
                       Math.min(w.level, 4)
                     ]}
                   </span>
@@ -317,11 +325,23 @@ export default function HydraulicOverview({
                   </dd>
                 </dl>
               </div>
-              <Circuit well={w} />
+              {singleWell ? (
+                <div className="single-circuit-panel">
+                  <div className="single-circuit-heading">
+                    <h3>循环流程</h3>
+                    <span>{enabled[w.wellId || w.id] ? (w.hasSample === false ? "监测中 · 等待首点" : "实时循环参数") : (w.hasSample === false ? (w.hasStarted ? "已暂停 · 暂无末值" : "未启动 · 等待数据") : "监测已暂停 · 保留末值")}</span>
+                  </div>
+                  <div className="single-circuit-columns" aria-hidden="true">
+                    {processLabels.map((label, i) => <span key={label}><small>0{i + 1}</small>{label}</span>)}
+                  </div>
+                  <Circuit well={w} />
+                </div>
+              ) : <Circuit well={w} />}
               <div className={"hydraulic-event event-level-" + w.level}>
+                {singleWell && <h3 className="single-event-heading">状态与操作</h3>}
                 <div className="event-summary">
                   <span className={"event-level-label l" + w.level}>
-                    {["状态正常", "趋势观察", "需要处置"][Math.min(w.level, 2)]}
+                    {w.hasKnownIncident ? "存在活动事件" : w.level == null ? "等待数据" : ["状态正常", "趋势观察", "需要处置"][Math.min(w.level, 2)]}
                   </span>
                   <strong className={w.level >= 2 ? "amber" : ""}>
                     {w.reason}
@@ -338,17 +358,17 @@ export default function HydraulicOverview({
                             : "持续监测"}
                   </p>
                 </div>
-                {w.level >= 2 && (
+                {(w.level >= 2 || w.hasKnownIncident) && (
                   <button
                     className="primary overview-event-action"
-                    onClick={() => onEvent(w.id)}
+                    onClick={() => onEvent(w.wellId || w.id)}
                   >
                     进入事件处置 <ArrowRight size={14} />
                   </button>
                 )}
                 <div className="well-entry-actions">
                   <button
-                    onClick={() => onMonitor(w.id)}
+                    onClick={() => onMonitor(w.wellId || w.id)}
                     aria-label={w.id + " 实时监测"}
                   >
                     <Waveform size={14} />
@@ -356,7 +376,7 @@ export default function HydraulicOverview({
                     <ArrowRight size={12} />
                   </button>
                   <button
-                    onClick={() => onReplay(w.id)}
+                    onClick={() => onReplay(w.wellId || w.id)}
                     aria-label={w.id + " 历史回放"}
                   >
                     <Clock size={14} />
@@ -367,22 +387,22 @@ export default function HydraulicOverview({
                 <div className="event-footer">
                   <span
                     className={
-                      enabled[w.id] ? "monitor-running" : "monitor-paused"
+                      enabled[w.wellId || w.id] ? "monitor-running" : "monitor-paused"
                     }
                   >
-                    {enabled[w.id] ? "监测中" : "已暂停"}
+                    {enabled[w.wellId || w.id] ? (w.hasSample === false ? "等待首点" : "监测中") : (w.hasSample === false && !w.hasStarted ? "未启动" : "已暂停")}
                   </span>
                   <small title={w.backendState || ""}>
-                    {w.backendState || (enabled[w.id] ? w.updated : "保留末值")}
+                    {w.backendState || (enabled[w.wellId || w.id] ? w.updated : w.hasSample === false ? "等待数据" : "保留末值")}
                   </small>
                   <button
-                    onClick={() => onToggle(w.id)}
+                    onClick={() => onToggle(w.wellId || w.id)}
                     aria-label={
-                      w.id + (enabled[w.id] ? " 暂停监测" : " 开始监测")
+                      w.id + (enabled[w.wellId || w.id] ? " 暂停监测" : " 开始监测")
                     }
                   >
-                    {enabled[w.id] ? <Pause size={12} /> : <Play size={12} />}{" "}
-                    {enabled[w.id] ? "暂停" : "开始"}
+                    {enabled[w.wellId || w.id] ? <Pause size={12} /> : <Play size={12} />}{" "}
+                    {enabled[w.wellId || w.id] ? "暂停" : "开始"}
                   </button>
                 </div>
               </div>
@@ -408,14 +428,14 @@ export default function HydraulicOverview({
       <div className="hydraulic-status">
         <span>
           <CheckCircle size={15} weight="fill" />
-          在线 {wells.length}/{wells.length}
+          已展示 {wells.length} 口井
           <span className="muted">
             {" "}
-            · 监测中 {Object.values(enabled).filter(Boolean).length} /{" "}
+            · 监测中 {wells.filter((w) => enabled[w.wellId || w.id]).length} /{" "}
             {wells.length}
           </span>
         </span>
-        <div className="hydraulic-pagination">
+        {wells.length > 1 && <div className="hydraulic-pagination">
           <span>
             显示 {filtered.length ? page * size + 1 : 0}–
             {Math.min((page + 1) * size, filtered.length)} / {filtered.length}{" "}
@@ -443,7 +463,7 @@ export default function HydraulicOverview({
           >
             <ArrowRight size={13} />
           </button>
-        </div>
+        </div>}
         <small>{stamp && !stamp.includes("--") ? stamp : "等待数据接入"}</small>
       </div>
     </main>

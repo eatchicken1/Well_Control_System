@@ -57,14 +57,14 @@ function BhaDrawing({rows,depth=2814}){
  const labeled=sampleBhaRows(rows);
  const anchors=bhaAnchors[labeled.length]||anchorFor(labeled.length);
  const total=rows.reduce((sum,[,length])=>sum+(parseDepth(length)??0),0);
- const top=(depth||2814)-total;
+ const top=depth ? depth-total : null;
  const fmt=(value)=>value.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
  // 底深按全量组件累计；抽样行携带其真实累计底深。
  let acc=top;
- const bottomByRow=new Map(rows.map((row)=>{acc+=parseDepth(row[1])??0;return [row,acc];}));
- return <div className="realistic-bha"><img src={bhaAsset} alt="写实 BHA：加重钻杆、MWD、无磁钻铤、螺杆钻具和 PDC 钻头"/><div className="bha-start">组合顶部 MD <b>{top>0?`${fmt(top)} m`:'—'}</b></div>{labeled.map((row,i)=>{const [name,length,od]=row;const bottom=fmt(bottomByRow.get(row));const compact=labeled.length>5;return <div className={`realistic-bha-label${compact?' compact':''}`} key={name+i} style={{top:anchors[i]}}>{compact?<><b>{name}</b><small>{length} m · Φ {od} mm · 底深 {bottom} m</small></>:<><b>{name}</b><span>长度 {length} m · Φ {od} mm</span><small>底深 MD {bottom} m</small></>}</div>})}</div>;
+ const bottomByRow=new Map(rows.map((row)=>{if(acc!=null) acc+=parseDepth(row[1])??0;return [row,acc];}));
+ return <div className="realistic-bha"><img src={bhaAsset} alt="写实 BHA：加重钻杆、MWD、无磁钻铤、螺杆钻具和 PDC 钻头"/><div className="bha-start">组合顶部 MD <b>{top>0?`${fmt(top)} m`:'—'}</b></div>{labeled.map((row,i)=>{const [name,length,od]=row;const value=bottomByRow.get(row);const bottom=value==null?'—':fmt(value);const compact=labeled.length>5;return <div className={`realistic-bha-label${compact?' compact':''}`} key={name+i} style={{top:anchors[i]}}>{compact?<><b>{name}</b><small>{length} m · Φ {od} mm · 底深 {bottom} m</small></>:<><b>{name}</b><span>长度 {length} m · Φ {od} mm</span><small>底深 MD {bottom} m</small></>}</div>})}</div>;
 }
-export default function EngineeringDrawing({compact=false,casing=casingRows,bha=bhaRows,well='J001',depth=2814,byDepth=false}){
+export default function EngineeringDrawing({compact=false,casing=casingRows,bha=bhaRows,well='J001',depth=2814,byDepth=false,depthLabel='井深'}){
  let openFrom=null;
  if(byDepth){
   const cased=casing.map((r)=>({shoe:parseDepth(r[1]),od:hasDiameter(r[2])})).filter((r)=>r.shoe!=null&&r.shoe>0&&r.od&&(!depth||r.shoe<=depth));
@@ -73,5 +73,5 @@ export default function EngineeringDrawing({compact=false,casing=casingRows,bha=
   openFrom=parseDepth(casing[casing.length-2]?.[1]);
  }
  const total=bha.reduce((sum,[,length])=>sum+(parseDepth(length)??0),0);
- return <div className={`annotated-engineering ${compact?'compact':''}`}><div className="engineering-schematic-head"><span>{well} · 结构与钻具对应</span><small>参数示意 · 纵横向非等比例</small></div><div className="paired-drawings"><section><h3>井身结构 <small>套管外径 / 裸眼井径</small></h3><CasingDrawing rows={casing} byDepth={byDepth} depth={depth}/></section><section><h3>BHA 局部展开 <small>自上而下</small></h3><BhaDrawing rows={bha} depth={depth}/></section></div><div className="schematic-summary"><span>井深 <b>{depth?depthText(depth):'—'} m</b></span><span>裸眼段 <b>{openFrom!=null?`${depthText(openFrom)}–${depth?depthText(depth):'—'} m`:'—'}</b></span><span>BHA 总长 <b>{total?total.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):'—'} m</b></span></div></div>;
+ return <div className={`annotated-engineering ${compact?'compact':''}`}><div className="engineering-schematic-head"><span>{well} · 结构与钻具对应</span><small>参数示意 · 纵横向非等比例</small></div><div className="paired-drawings"><section><h3>井身结构 <small>套管外径 / 裸眼井径</small></h3><CasingDrawing rows={casing} byDepth={byDepth} depth={depth}/></section><section><h3>BHA 局部展开 <small>自上而下</small></h3><BhaDrawing rows={bha} depth={depth}/></section></div><div className="schematic-summary"><span>{depthLabel} <b>{depth?depthText(depth):'—'} m</b></span><span>裸眼段 <b>{openFrom!=null?`${depthText(openFrom)}–${depth?depthText(depth):'—'} m`:'—'}</b></span><span>BHA 总长 <b>{total?total.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):'—'} m</b></span></div></div>;
 }

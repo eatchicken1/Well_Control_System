@@ -55,6 +55,10 @@ export interface WellboreProfile {
 const profileCache = new Map<string, WellboreProfile>();
 const profileRequests = new Map<string, Promise<WellboreProfile>>();
 
+export function invalidateWellboreProfile(url: string) {
+  profileCache.delete(url);
+}
+
 export function getCachedWellboreProfile(url: string) {
   return profileCache.get(url) || null;
 }
@@ -77,6 +81,7 @@ function asArray<T>(value: unknown): T[] {
 }
 
 function asNumber(value: unknown): number | undefined {
+  if (value === null || value === undefined || value === '') return undefined;
   const number = Number(value);
   return Number.isFinite(number) ? number : undefined;
 }
@@ -143,7 +148,7 @@ export async function fetchWellboreProfile(url: string, signal?: AbortSignal): P
     request = authenticatedFetch(url, { cache: 'no-store' })
       .then(async (response) => {
         const payload = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(payload.error || `HTTP ${response.status}`);
+        if (!response.ok) throw new Error(payload.error || payload.detail || payload.title || `HTTP ${response.status}`);
         const profile = normalizeProfile(payload as Record<string, unknown>);
         profileCache.set(url, profile);
         return profile;

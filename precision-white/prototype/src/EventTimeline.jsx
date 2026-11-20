@@ -23,10 +23,15 @@ export function EventRail({range,onOpen,stages:stagesProp,label}){
   {railStages.filter(s=>s.minute>=30-range).map(s=><button key={`${s.time}-${s.minute}`} className={`rail-node ${s.kind}`} style={{top:`${position(s.minute)}%`}} onClick={onOpen} aria-label={`${s.time} ${s.level} ${s.title}，查看事件时间线`}><i/><time>{s.time}</time>{s.kind==='signal'?<span className="rail-title">{s.title}</span>:<><b>{s.level}</b><span className="rail-title">{s.title}</span>{s.kind==='warn'&&<span className="rail-open">查看演进 <ArrowRight size={12}/></span>}</>}</button>)}
  </div>;
 }
-export function EventChronology({ack,notes=[],records:recordsProp,context:contextProp}){
- const base=recordsProp||stages;
- const pendingDetail=recordsProp?`事件${(contextProp&&contextProp.status)||'活动中'}，等待人工确认。`:'总池体积 102.1 m³，较参考值增加 4.1 m³。';
- const records=[...base,{time:contextProp?.triggered||'01:16',title:ack?'人工确认已知悉':'预警持续 · 等待确认',level:ack?'人工记录':'当前状态',kind:'warn',detail:ack?'值班工程师已确认知悉，事件仍保持活动状态。':pendingDetail},...notes.map((n,i)=>({time:contextProp?.triggered||'01:16',title:'现场处置记录',level:'人工记录',kind:'observe',detail:n,key:`note-${i}`}))];
- const context=contextProp||{eventKey:'J001 · 20260910-011000',title:'池体积持续增加',discovered:'00:58',triggered:'01:10',level:'L2 预警',status:'活动中'};
- return <section className="chronology-layout"><div><div className="chronology-heading"><h2>同一事件的演进</h2><span>{context.eventKey}</span></div><ol className="chronology">{records.map((r,i)=><li key={r.key||i} className={r.kind}><time>{r.time}<small>CST</small></time><i/><div><span className="chronology-level">{r.level}</span><h3>{r.title}</h3><p>{r.detail}</p></div></li>)}</ol></div><aside className="chronology-context"><div className="eyebrow">EVENT CONTEXT</div><h2>{context.title}</h2><p>发现、观察、预警和人工记录沿同一条线关联。</p><dl><dt>发现时间</dt><dd>{context.discovered}</dd><dt>正式触发</dt><dd>{context.triggered}</dd><dt>当前等级</dt><dd className="amber">{context.level}</dd><dt>事件状态</dt><dd>{context.status}</dd><dt>人工状态</dt><dd>{ack?'已确认':'未确认'}</dd></dl><p className="chronology-note">L1 为观察阶段；人工确认不代表事件结束。</p></aside></section>;
+export function EventChronology({ack,notes=[],records:recordsProp,context:contextProp,loadState}) {
+ const records=recordsProp || stages;
+ const context=contextProp || {eventKey:'J001 · 20260910-011000',title:'池体积持续增加',triggered:'01:10',level:'L2',peakLevel:'L2',status:'告警中'};
+ return <section className="chronology-layout"><div>
+  <div className="chronology-heading"><h2>事件时间线</h2><span>{context.eventKey}</span></div>
+  {records.length ? <ol className="chronology">{records.map((record,index)=><li key={record.key || index} className={record.kind} data-level={record.level}>
+   <time>{record.time}<small>{record.date || "CST"}</small></time><i/><div><span className="chronology-level">{record.level}</span><h3>{record.title}</h3>{record.detail && <p>{record.detail}</p>}</div>
+  </li>)}</ol> : <div className="inline-note">{loadState === 'loading' ? '正在读取事件状态记录…' : loadState === 'error' ? '事件状态记录读取失败，请重新加载。' : '暂无事件状态记录'}</div>}
+ </div><aside className="chronology-context"><div className="eyebrow">事件信息</div><h2>{context.title}</h2>
+  <dl><dt>开始时间</dt><dd>{context.triggered}</dd><dt>当前告警</dt><dd>{context.level}</dd><dt>最高告警</dt><dd>{context.peakLevel || context.level}</dd><dt>事件状态</dt><dd>{context.status}</dd><dt>人工确认</dt><dd>{context.manual || (ack?'已确认':'未确认')}</dd></dl>
+ </aside></section>;
 }

@@ -1,0 +1,40 @@
+/* A compact grade plot shares the parameter plots' source-time axis. */
+.app.monitor-app { --event-panel-width:132px; --monitor-axis-width:118px; }
+/* Prevent the previous ECharts SVG height from sizing a grid row after resize. */
+.app.monitor-app .monitor-grid { grid-template-rows:minmax(0,1fr); }
+.app.monitor-app .monitor-grid>.channel,.app.monitor-app .monitor-grid>.axis-lane,.app.monitor-app .monitor-grid>.event-track { min-height:0; }
+.app.monitor-app .monitor-grid>.event-track { display:flex; }
+.app.monitor-app .monitor-grid[data-cursor=on]:after { right:0; }
+.channel-head.event-level-head { position:relative; padding:10px 14px 25px; gap:4px; }
+.event-level-head h2 { margin:0; font-size:12px; line-height:18px; font-weight:600; color:var(--ink,#19324f); }
+.event-level-reading { display:flex; align-items:baseline; justify-content:space-between; font-size:10px; color:var(--muted,#718195); line-height:18px; }
+.event-level-reading strong { font-size:13px; font-weight:600; color:var(--ink,#19324f); font-variant-numeric:tabular-nums; }
+.event-level-reading strong[data-level='2'] { color:#aa701f; }
+.event-level-reading strong[data-level='3'] { color:#b5533d; }
+.event-level-reading strong[data-level='4'] { color:#865c95; }
+.event-level-clock { font-size:10px; line-height:14px; color:var(--muted,#718195); font-variant-numeric:tabular-nums; }
+.event-level-head .event-list-link { border:0; border-radius:0; background:transparent; color:var(--blue,#195bd7); padding:1px 0; gap:5px; font-size:11px; line-height:16px; align-self:flex-start; }
+.event-list-link:focus-visible { outline:2px solid var(--blue,#195bd7); outline-offset:2px; }
+.event-level-scale { position:absolute; left:14px; right:14px; bottom:5px; display:flex; justify-content:space-between; color:var(--muted,#718195); font-size:9px; line-height:13px; }
+.event-level-scale>span { width:0; display:flex; justify-content:center; }
+.event-level-body { min-height:0; overflow:hidden; background:var(--surface,#fff); }
+.event-level-plot { position:absolute; inset:0; cursor:pointer; outline-offset:-2px; }
+.event-level-plot:focus-visible { outline:2px solid var(--blue,#195bd7); }
+.event-level-notice { position:absolute; top:12px; left:8px; right:8px; padding:5px 3px; background:var(--surface,#fff); color:var(--muted,#718195); font-size:10px; line-height:1.6; text-align:center; pointer-events:none; }
+.event-level-notice.is-error { color:var(--amber,#aa701f); }
+@media(min-width:1600px) { .app.monitor-app { --event-panel-width:140px; --monitor-axis-width:126px; } }
+@media(max-width:1180px) { .app.monitor-app { --event-panel-width:124px; --monitor-axis-width:106px; } }
+@media(max-width:900px) { .app.monitor-app { --event-panel-width:120px; --monitor-axis-width:100px; } }
+[data-theme=dark] .event-level-reading strong[data-level='2'] { color:#edc27d; }
+[data-theme=dark] .event-level-reading strong[data-level='3'] { color:#efaa94; }
+[data-theme=dark] .event-level-reading strong[data-level='4'] { color:#d0acdf; }
+
+/* Float outside the narrow, clipped lane; the fixed header always shows the latest sample. */
+.event-level-tooltip { position:fixed; z-index:1000; width:320px; max-width:calc(100vw - 24px); max-height:calc(100vh - 24px); overflow:hidden; pointer-events:none; padding:12px 14px; border:1px solid #d6dfe9; border-radius:5px; background:#fff; color:#19324f; box-shadow:0 5px 20px #16324f26; font-size:12px; line-height:1.7; }
+.event-hover-clock { display:flex; align-items:center; justify-content:space-between; gap:12px; padding-bottom:8px; margin-bottom:9px; border-bottom:1px solid #e5ebf1; color:#63758b; font-size:11px; font-variant-numeric:tabular-nums; }
+.event-hover-title { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; font-size:13px; font-weight:600; overflow-wrap:anywhere; }
+.event-hover-description { display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical; overflow:hidden; margin:6px 0 0; color:#52677f; font-size:12px; line-height:1.7; overflow-wrap:anywhere; }
+.event-hover-meta { display:flex; flex-wrap:wrap; gap:6px 18px; margin-top:10px; color:#63758b; font-size:11px; }
+[data-theme=dark] .event-level-tooltip { background:#18222e; color:#e0e9f5; border-color:#3a4a5f; box-shadow:0 5px 20px #0006; }
+[data-theme=dark] .event-hover-clock { color:#a9b8cb; border-color:#364456; }
+[data-theme=dark] .event-hover-description,[data-theme=dark] .event-hover-meta { color:#b9c7d8; }

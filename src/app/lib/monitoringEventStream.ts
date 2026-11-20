@@ -105,15 +105,11 @@ function ackStatus(alert: Alert): MonitoringAckStatus {
 }
 
 function alertStartTimestamp(alert: Alert, fallback: number) {
-  return parseTimestamp(alert.date, alert.time, fallback);
+  return parseSourceDateMs(alert.startTime) ?? parseTimestamp(alert.date, alert.time, fallback);
 }
 
 function alertLastTimestamp(alert: Alert, fallback: number) {
-  return parseTimestamp(alert.lastDate || alert.date, alert.lastTime || alert.time, fallback);
-}
-
-function dateTimeLabel(date: string | undefined, time: string | undefined) {
-  return date ? `${date} ${time || ''}`.trim() : String(time || '');
+  return parseSourceDateMs(alert.endTime || alert.lastObservedAt) ?? parseTimestamp(alert.lastDate || alert.date, alert.lastTime || alert.time, fallback);
 }
 
 export interface FrameIncident {
@@ -129,6 +125,7 @@ export interface FrameIncident {
   openedAt?: string;
   firstFormalAlertAt?: string;
   lastEvidenceAt?: string;
+  resolvedAt?: string;
 }
 
 /**
@@ -160,6 +157,7 @@ export function readFrameIncident(record: unknown): FrameIncident | null {
     openedAt: readTime('OpenedAt', 'openedAt'),
     firstFormalAlertAt: readTime('FirstFormalAlertAt', 'firstFormalAlertAt'),
     lastEvidenceAt: readTime('LastEvidenceAt', 'lastEvidenceAt'),
+    resolvedAt: readTime('ResolvedAt', 'resolvedAt'),
   };
 }
 
@@ -320,7 +318,12 @@ export function projectL1ObservationWindows(
           anchors.delete(key);
           return;
         }
-        const retentionExpired = Date.now() - anchor.lastTimestamp > L1_SPAN_RETENTION_MS;
+        // Retention follows the telemetry clock in both live mode and replay.
+        // Comparing a source-clock coordinate with the host's UTC wall clock
+        // mixes domains and can expire rows immediately or eight hours late.
+        const latestSourceTimestamp = ordered.at(-1)?.timestamp;
+        const retentionExpired = latestSourceTimestamp !== undefined
+          && latestSourceTimestamp - anchor.lastTimestamp > L1_SPAN_RETENTION_MS;
         if (!retentionExpired && !present.has(anchor.lastItem.id)) {
           projected.push({
             ...anchor.lastItem,
@@ -399,9 +402,8 @@ export function projectAlarmEvents(alerts: Alert[]): MonitoringEventStreamItem[]
       primaryParameter: latest.primaryParameter,
       activeSignals: latest.activeSignals,
     }, latestCurrentLevel);
-    const earliestAlert = group[starts.indexOf(startTimestamp)] || group[0];
-    const canonicalStart = dateTimeLabel(earliestAlert.date, earliestAlert.time);
-    const canonicalEnd = dateTimeLabel(latest.lastDate || latest.date, latest.lastTime || latest.time);
+    const canonicalStart = formatSourceDateTime(startTimestamp);
+    const canonicalEnd = formatSourceDateTime(lastTimestamp);
     return {
       id: `alarm-${backendEventId}`,
       kind: 'alarm' as const,

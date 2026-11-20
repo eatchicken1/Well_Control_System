@@ -16,7 +16,7 @@ export const INLET_SIGNAL_TYPE_UNKNOWN = 'UNKNOWN';
 export const INLET_SIGNAL_TYPE_TRUE_FLOW = OUTLET_SIGNAL_TYPE_TRUE_FLOW;
 export const DEFAULT_OUTLET_PROFILE_VERSION = 'well-master-v1';
 export const DEFAULT_INLET_PROFILE_VERSION = 'unconfigured';
-/** Sentinel that the backend rejects on update (it only accepts it on create). */
+/** An explicit marker for a well that has no approved pit calibration. */
 export const UNCONFIGURED_PIT_CALIBRATION = 'unconfigured';
 
 export interface WellMeasurementContract {
@@ -115,12 +115,12 @@ export function normalizeMeasurementContract(contract: WellMeasurementContract):
  * Client-side mirror of the backend rules. An empty string means "the backend
  * will accept this"; anything else is shown to the operator before submitting.
  *
- * `requirePitCalibration` must be true for updates: the backend's update path
- * passes `allowUnconfigured: false`, so an unconfigured identity is a hard 400.
+ * Updates may preserve the explicit unconfigured marker only when it was
+ * already present; a configured identity may not be cleared.
  */
 export function validateMeasurementContract(
   contract: WellMeasurementContract,
-  options: { requirePitCalibration: boolean },
+  options: { requirePitCalibration: boolean; allowExistingUnconfigured?: boolean },
 ): string {
   const outletType = contract.outletSignalType.trim().toUpperCase();
   const outletUnit = contract.outletSignalUnit.trim();
@@ -151,8 +151,11 @@ export function validateMeasurementContract(
   }
 
   const pitIdentity = contract.pitCalibrationIdentity.trim();
-  if (options.requirePitCalibration && (!pitIdentity || pitIdentity.toLowerCase() === UNCONFIGURED_PIT_CALIBRATION)) {
-    return '保存井档案必须填写已批准的池体积标定标识（不能为空或 unconfigured）；后端 update 接口不接受未配置值。';
+  if (options.requirePitCalibration && !pitIdentity) {
+    return '池体积标定标识不能为空；未配置时请保留 unconfigured。';
+  }
+  if (options.requirePitCalibration && pitIdentity.toLowerCase() === UNCONFIGURED_PIT_CALIBRATION && !options.allowExistingUnconfigured) {
+    return '已批准的池体积标定标识不能清除为未配置。';
   }
   return '';
 }

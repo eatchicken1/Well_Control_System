@@ -4,23 +4,26 @@ export interface OperatorEventPresentation {
   primaryParameter: string;
   abnormalParameters: string[];
   physicalFacts: string[];
+  status?: string;
+  suggestedAction?: string;
+  uncertainties?: string[];
 }
 
-const UNSPECIFIED_SENSOR_PARAMETER = '立压、出口流量或总池体积测量异常';
+const UNSPECIFIED_SENSOR_PARAMETER = '监测异常事件';
 
 type ObjectLike = Record<string, unknown>;
 
 const SIGNAL_LABELS: Array<[string, string]> = [
-  ['PitIncreaseResidual', '总池体积持续增加'],
-  ['PitDecreaseResidual', '总池体积持续减少'],
-  ['OutletIncreaseResidual', '出口流量持续升高'],
-  ['OutletDecreaseResidual', '出口流量持续降低'],
+  ['PitIncreaseResidual', '总池体积偏高'],
+  ['PitDecreaseResidual', '总池体积偏低'],
+  ['OutletIncreaseResidual', '出口流量偏高'],
+  ['OutletDecreaseResidual', '出口流量偏低'],
   ['PressureDropResidual', '立压低于同工况参考'],
   ['PressureRiseResidual', '立压高于同工况参考'],
-  ['CasingPressureRiseResidual', '套压持续升高'],
+  ['CasingPressureRiseResidual', '套压偏高'],
   ['DensityDropResidual', '出口钻井液密度低于参考'],
   ['DensityRiseResidual', '出口钻井液密度高于参考'],
-  ['GasDelayedRise', '全烃持续升高'],
+  ['GasDelayedRise', '全烃短时升高'],
   ['PumpConsistencyFailure', '停泵后出口流量仍未衰减'],
   ['MechanicalResponse', '扭矩或悬重异常变化'],
   ['SensorFault', UNSPECIFIED_SENSOR_PARAMETER],
@@ -34,19 +37,19 @@ const SIGNAL_LABELS: Array<[string, string]> = [
   ['spp_drop', '立压低于同工况参考'],
   ['spp', '立压出现异常变化'],
   ['casing_pressure', '套压出现异常变化'],
-  ['casing_pressure_rise', '套压持续升高'],
+  ['casing_pressure_rise', '套压偏高'],
   ['flow', '出口流量出现异常变化'],
   ['return_response', '出口流量出现异常变化'],
   ['flow_out', '出口流量出现异常变化'],
   ['outlet_flow', '出口流量出现异常变化'],
   ['inlet_flow', '入口流量出现异常变化'],
   ['pit_volume', '总池体积出现异常变化'],
-  ['pit_gain', '总池体积持续增加'],
+  ['pit_gain', '总池体积增加'],
   ['pit', '总池体积出现异常变化'],
   ['pool_delta', '池体积增量出现异常'],
   ['pool_delta_abs', '池体积增量出现异常'],
   ['pool_window_increase', '总池体积窗口增量'],
-  ['total_gas', '全烃持续升高'],
+  ['total_gas', '全烃短时升高'],
   ['gas', '全烃出现异常变化'],
   ['gas_support', '气测升高'],
   ['baseline_invalid', '当前工况参考暂不可用'],
@@ -134,7 +137,9 @@ function rootOrNested(root: ObjectLike | null, nested: ObjectLike | null): Objec
 function label(value: string) {
   if (!value) return '';
   if (/关键测量信号异常|监测参数偏离|待现场复核|^参数异常$|^异常$/i.test(value.trim())) return '';
-  if (/出口挡板开度|出口信号|出口流量信号/.test(value)) return '出口流量出现异常变化';
+  // Public Chinese parameter labels already contain the engine's direction
+  // and measurement semantics. Preserve them, including relative outlet units.
+  if (/[\u4e00-\u9fff]/.test(value) && !isTechnical(value)) return value.replace(/立管压力/g, '立压');
   const physicalChannel = channelLabel(value);
   // Sensor-fault records may carry the physical channel in the same string.
   // Prefer it over the generic evidence-kind label whenever it is available.
@@ -169,11 +174,6 @@ const FABRICATED_DESCRIPTION_PATTERN = /关键测量信号异常|监测参数偏
 
 function normalizeOperatorText(value: unknown) {
   return String(value || '').trim()
-    .replace(/返出响应/g, '出口流量响应')
-    .replace(/返出/g, '出口流量')
-    .replace(/出口挡板开度/g, '出口流量')
-    .replace(/出口流量信号/g, '出口流量')
-    .replace(/出口信号/g, '出口流量')
     .replace(/立管压力/g, '立压');
 }
 
@@ -186,7 +186,7 @@ function safeDescription(value: unknown, parameters: string[]) {
   const normalizedText = normalizeOperatorText(value);
   if (normalizedText && !isTechnical(normalizedText) && !FABRICATED_DESCRIPTION_PATTERN.test(normalizedText)) return normalizedText;
   const subject = parameters.join('、') || UNSPECIFIED_SENSOR_PARAMETER;
-  return `发现${subject}。请查看当前测量值，并结合泵冲、作业状态和现场液位复核。`;
+  return parameters.length ? `${subject}。` : '暂无事件说明';
 }
 
 /**
@@ -210,6 +210,11 @@ export function operatorEventPresentation(source: unknown, suppliedLevel?: unkno
     : [];
   const qualityParameters = unavailableChannelLabels(root, nested);
   const eventLevel = level(suppliedLevel ?? read(root, ['publicLevel', 'public_level', 'currentLevel', 'current_level']) ?? read(warning, ['level']));
+  const copyFields = {
+    status: String(read(nested, ['status']) || ''),
+    suggestedAction: String(read(nested, ['suggestedAction', 'suggested_action']) || ''),
+    uncertainties: Array.isArray(read(nested, ['uncertainties'])) ? read(nested, ['uncertainties']) as string[] : [],
+  };
   const rawParameters = labels(
     read(nested, ['abnormalParameters', 'abnormal_parameters'])
       ?? read(root, ['abnormalParameters', 'abnormal_parameters', 'activeSignals', 'active_signals'])
@@ -244,6 +249,7 @@ export function operatorEventPresentation(source: unknown, suppliedLevel?: unkno
       && !isTechnical(rawDescription)
       && !FABRICATED_DESCRIPTION_PATTERN.test(rawDescription);
     return {
+      ...copyFields,
       title: suppliedUsable ? stripEmbeddedLevel(suppliedTitleRaw) : '当前未发现需提示的参数异常',
       description: descriptionUsable ? rawDescription : '持续监测中，当前未发现需提示的参数异常。',
       primaryParameter: '',
@@ -255,24 +261,23 @@ export function operatorEventPresentation(source: unknown, suppliedLevel?: unkno
     ? parameters.find((item) => item !== UNSPECIFIED_SENSOR_PARAMETER)!
     : suppliedPrimary || parameters[0] || UNSPECIFIED_SENSOR_PARAMETER;
   const normalizedParameters = [primary, ...parameters].filter(Boolean).filter((item, index, all) => all.indexOf(item) === index);
-  const suppliedTitle = safeDescription(read(nested, ['title']) ?? read(root, ['eventTitle', 'event_title', 'title']), []).trim();
+  const suppliedTitle = normalizeOperatorText(read(nested, ['title']) ?? read(root, ['eventTitle', 'event_title', 'title']));
   const title = stripEmbeddedLevel(
     !genericTitle(suppliedTitle) && !isTechnical(suppliedTitle)
       ? suppliedTitle
       : normalizedParameters.slice(0, 3).join('、') || UNSPECIFIED_SENSOR_PARAMETER,
   );
-  const facts = labels(read(nested, ['physicalFacts', 'physical_facts']) ?? read(root, ['physicalFacts', 'physical_facts']));
+  const rawFacts = read(nested, ['physicalFacts', 'physical_facts']) ?? read(root, ['physicalFacts', 'physical_facts']);
+  const facts = Array.isArray(rawFacts) ? rawFacts.map(normalizeOperatorText).filter(Boolean) : [];
   const rawDescription = read(nested, ['description', 'physicalDescription', 'physical_description'])
     ?? read(root, ['physicalDescription', 'physical_description', 'description', 'reason', 'message'])
     ?? read(warning, ['reason']);
 
   const description = safeDescription(rawDescription, normalizedParameters);
   return {
+    ...copyFields,
     title,
-    description: description === `发现${UNSPECIFIED_SENSOR_PARAMETER}。请查看当前测量值，并结合泵冲、作业状态和现场液位复核。`
-      && qualityParameters.length > 0
-      ? `当前${qualityParameters.join('、')}数据缺失、断线或不稳定，无法据此判断井下变化；请先核对对应传感器和采集链路。`
-      : description,
+    description,
     primaryParameter: primary,
     abnormalParameters: normalizedParameters,
     physicalFacts: facts,

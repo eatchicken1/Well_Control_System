@@ -90,7 +90,9 @@ export function readNullableNumber(
   const fallback = previous !== null && Number.isFinite(Number(previous))
     ? Number(previous)
     : null;
+  let supplied = false;
   for (const key of keys) {
+    if (Object.prototype.hasOwnProperty.call(record, key)) supplied = true;
     const value = record[key];
     if (value !== undefined && value !== null && value !== '') {
       const n = typeof value === 'number' ? value : Number(value);
@@ -100,6 +102,7 @@ export function readNullableNumber(
   const entries = Object.entries(record);
   for (const key of keys) {
     const normalizedKey = key.toLowerCase();
+    if (entries.some(([recordKey]) => recordKey.toLowerCase() === normalizedKey)) supplied = true;
     const matched = entries.find(([recordKey, v]) => (
       recordKey.toLowerCase() === normalizedKey
       && v !== undefined
@@ -111,5 +114,5 @@ export function readNullableNumber(
       if (Number.isFinite(n)) return n;
     }
   }
-  return fallback;
+  return supplied ? null : fallback;
 }

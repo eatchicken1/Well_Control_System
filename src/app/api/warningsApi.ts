@@ -1,4 +1,4 @@
-import { authHeaders, authenticatedFetchWithRefresh } from './authToken';
+import { authHeaders, authenticatedFetchWithRefresh } from './authToken.ts';
 
 export interface WarningEventReviewItem {
   eventId: string;
@@ -40,6 +40,8 @@ export interface WarningEventReviewItem {
 }
 
 export interface WarningEventLatestFrame {
+  pressureQuantity?: string;
+  comparedPressureMpa?: number | null;
   frameId: number;
   sourceRowNo?: number | null;
   sampleTime: string;
@@ -90,12 +92,37 @@ export interface WarningEventAcknowledgement {
 }
 
 export interface WarningEventReviewDetail {
+  trendWindowStart?: string;
+  trendIncludesReferenceContext?: boolean;
+  evidenceComparisons?: EvidenceComparison[];
   ok: boolean;
   event: WarningEventReviewItem;
   latestFrame?: WarningEventLatestFrame | null;
+  descriptionSampleTime?: string;
   trend?: WarningEventTrendPoint[];
+  trendNextCursor?: { sampleTime: string; frameId: number } | null;
+  trendPointLimit?: number;
   lifecycle: WarningEventLifecycleLog[];
   acknowledgements: WarningEventAcknowledgement[];
+}
+
+export interface EvidenceComparison {
+  channel: string;
+  parameter: string;
+  quantity: string;
+  basis: string;
+  unit: string;
+  observationTime: string;
+  retained: boolean;
+  referenceValue?: number | null;
+  observedValue?: number | null;
+  change?: number | null;
+  referenceStatistic: string;
+  observedStatistic: string;
+  referenceWindowStart: string;
+  referenceWindowEnd: string;
+  observedWindowStart: string;
+  observedWindowEnd: string;
 }
 
 export interface WarningEventReviewSummary {
@@ -166,18 +193,32 @@ export async function fetchWarningEvents(query: WarningEventQuery = {}, signal?:
   return apiJson<WarningEventReviewPage>(buildWarningEventsUrl(query), { cache: 'no-store', signal });
 }
 
-export async function fetchWarningEventDetail(eventId: string, signal?: AbortSignal, endpoint?: string) {
+export async function fetchWarningEventDetail(eventId: string, signal?: AbortSignal, endpoint?: string, before?: { sampleTime: string; frameId: number }) {
+  return fetchEventWindow<WarningEventReviewDetail>(eventId, 'detail', signal, endpoint, before);
+}
+
+export type WarningEventReviewTrend = Pick<WarningEventReviewDetail, 'ok' | 'trend' | 'trendNextCursor' | 'trendWindowStart' | 'trendIncludesReferenceContext' | 'trendPointLimit'> & { eventId: string };
+
+export async function fetchWarningEventTrend(eventId: string, signal?: AbortSignal, endpoint?: string, before?: { sampleTime: string; frameId: number }) {
+  return fetchEventWindow<WarningEventReviewTrend>(eventId, 'trend', signal, endpoint, before);
+}
+
+function fetchEventWindow<T>(eventId: string, resource: 'detail' | 'trend', signal?: AbortSignal, endpoint?: string, before?: { sampleTime: string; frameId: number }) {
   const normalized = endpoint?.trim().replace(/\/+$/, '') || '';
   // realtimeEndpoint points at /api/realtime while warning review lives at
   // the sibling /api/warnings route on the same host.
   const base = normalized.replace(/\/realtime$/i, '') || '/api';
-  return apiJson<WarningEventReviewDetail>(
-    `${base}/warnings/events/${encodeURIComponent(eventId)}/detail`,
+  const query = before ? `?${new URLSearchParams({ beforeSampleTime: before.sampleTime, beforeFrameId: String(before.frameId) })}` : '';
+  return apiJson<T>(
+    `${base}/warnings/events/${encodeURIComponent(eventId)}/${resource}${query}`,
     { cache: 'no-store', signal },
   );
 }
 
 export interface WarningEventTrendPoint {
+  isReferenceContext?: boolean;
+  pressureQuantity?: string;
+  comparedPressureMpa?: number | null;
   sampleTime: string;
   inletFlow?: number | null;
   outletFlow?: number | null;
@@ -211,6 +252,7 @@ export async function acknowledgeWarningEvents(query: WarningEventQuery = {}, co
       method: 'POST',
       body: JSON.stringify({
         wellId: query.wellId,
+        sessionCode: query.sessionCode,
         level: query.level,
         status: query.status,
         comment: comment || '',

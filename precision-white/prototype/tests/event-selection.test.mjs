@@ -253,6 +253,8 @@ test("history event cards contain only formal events from the current replay ses
     eventSpans: [
       {
         eventId: "replay-current:candidate-1",
+        eventTitle: "总池体积持续增加",
+        primaryParameter: "总池体积持续增加",
         candidateId: 1,
         startTime: "2025-01-22T10:02:16+08:00",
         endTime: "2025-01-22T10:08:16+08:00",
@@ -316,4 +318,13 @@ test("history event cards stay empty before a replay session exists", () => {
       highestLevel: 3,
     }],
   }), []);
+});
+
+test("event window filtering preserves the literal clock across legacy timestamp suffixes", () => {
+  const stages = eventStagesInWindow([
+    {eventId:'same',timestamp:'2026-10-20T17:04:16+08:00'},
+    {eventId:'same',timestamp:'2026-10-20T09:04:16Z'},
+  ],'same','2026-10-20T17:00:00Z','2026-10-20 17:10:00');
+  assert.equal(stages.length,1);
+  assert.equal(stages[0].timestamp,'2026-10-20T17:04:16+08:00');
 });

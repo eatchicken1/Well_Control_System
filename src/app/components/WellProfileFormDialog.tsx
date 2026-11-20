@@ -147,6 +147,7 @@ export function WellProfileFormDialog({
   const [form, setForm] = useState<WellProfileMutationRequest>(() => toForm(profile));
   const [touched, setTouched] = useState({ wellName: false, wellCode: false });
   const isEditing = Boolean(profile);
+  const allowExistingUnconfigured = isEditing && (!profile?.pitCalibrationIdentity?.trim() || profile.pitCalibrationIdentity.trim().toLowerCase() === 'unconfigured');
 
   useEffect(() => {
     if (open) {
@@ -159,10 +160,8 @@ export function WellProfileFormDialog({
     if (!form.wellName.trim()) return '请填写井名。';
     if (isEditing && !form.wellCode?.trim()) return '请填写规范井号。';
     if (form.wellName.trim().length > 128 || (form.wellCode?.trim().length || 0) > 128) return '井名和井号不能超过 128 个字符。';
-    // The backend's update path rejects an unconfigured pit-calibration
-    // identity, so the mirror of that rule must block the request locally.
-    return validateMeasurementContract(form, { requirePitCalibration: isEditing });
-  }, [form, isEditing]);
+    return validateMeasurementContract(form, { requirePitCalibration: isEditing, allowExistingUnconfigured });
+  }, [form, isEditing, allowExistingUnconfigured]);
 
   const visibleValidationMessage = !form.wellName.trim() && touched.wellName
     ? '请填写井名。'
@@ -175,7 +174,7 @@ export function WellProfileFormDialog({
   // identity problems keep priority in the message area.
   const basicIdentityValid = Boolean(form.wellName.trim()) && (!isEditing || Boolean(form.wellCode?.trim()));
   const measurementMessage = basicIdentityValid
-    ? validateMeasurementContract(form, { requirePitCalibration: isEditing })
+    ? validateMeasurementContract(form, { requirePitCalibration: isEditing, allowExistingUnconfigured })
     : '';
 
   const unchanged = isEditing
@@ -210,10 +209,11 @@ export function WellProfileFormDialog({
       <DialogHeader>
         <DialogTitle>{isEditing ? `编辑 ${profile?.wellName}` : '新增井'}</DialogTitle>
         <DialogDescription>
-          维护井主表中的基础属性与测量通道契约。新井只需填写井名，系统会自动生成井号、创建空实时表并完成实时数据集注册。
+          维护井的基本资料与测量通道配置。新增井只需填写井名，系统会自动生成井号。
         </DialogDescription>
       </DialogHeader>
       <form className="space-y-5" onSubmit={submit}>
+        <fieldset disabled={busy} className="space-y-5 border-0 p-0 m-0 min-w-0">
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="well-name">井名 <span className="text-red-500">*</span></Label>
@@ -275,10 +275,9 @@ export function WellProfileFormDialog({
           </div>
         </div>
         <fieldset className="space-y-4 rounded-md border border-slate-200 p-4 dark:border-slate-800">
-          <legend className="px-1 text-sm font-medium">测量通道契约（后端必填）</legend>
+          <legend className="px-1 text-sm font-medium">测量通道配置</legend>
           <p className="text-xs ops-muted">
-            出口/入口信号的物理语义决定是否允许绝对流量差评估；保存井档案时后端会整行重写这些字段，
-            因此编辑时必须原样提交，不能留空。
+            入口和出口信号的物理语义及标定状态决定是否可以评估绝对流量差。保存时会保留当前井的通道配置。
           </p>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
@@ -344,8 +343,8 @@ export function WellProfileFormDialog({
               />
               <p className="text-xs ops-muted">
                 {isEditing
-                  ? '后端保存接口不接受空值或 unconfigured：必须填写已批准的池体积标定标识。'
-                  : '新建井可留空（后端按 unconfigured 记录），但编辑保存前必须补齐。'}
+                  ? allowExistingUnconfigured ? '当前尚未配置标定；可保留 unconfigured，完成标定后填写已批准的标识。' : '请保留或填写已批准的现场池体积标定标识。'
+                  : '尚未完成标定时可留空，系统会记录为未配置。'}
               </p>
             </div>
           </div>
@@ -361,6 +360,7 @@ export function WellProfileFormDialog({
             {busy ? '保存中…' : isEditing ? '保存修改' : '创建井'}
           </Button>
         </DialogFooter>
+        </fieldset>
       </form>
     </DialogContent>
   </Dialog>;

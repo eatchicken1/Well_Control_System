@@ -48,3 +48,6 @@
 :root[data-theme=dark] .channel-head .lane-tag{color:var(--t-text-91a0b0,#a9b8cb)}
 /* 基线参考窗口：标题行内通道下拉。 */
 .evidence-title select{font-size:12px;padding:3px 8px;max-width:150px}
+
+/* The clock, parameter plots, event plot and shared cursor use the same vertical bounds. */
+.monitor-app .time-axis { margin: 0; }

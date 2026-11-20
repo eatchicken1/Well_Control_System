@@ -700,6 +700,85 @@ button:active:not(:disabled) {
   }
 }
 
+/* Single visible well uses a bounded circulation workspace instead of a stretched table row. */
+.single-well .hydraulic-row {
+  grid-template-columns: minmax(0, 1fr) 280px;
+  grid-template-rows: auto minmax(0, 1fr);
+  column-gap: 28px;
+  flex: 1 0 480px;
+  min-height: 480px;
+  min-width: 0;
+  padding: 24px 28px;
+}
+.single-well .hydraulic-well {grid-column: 1 / -1;flex-direction: row;align-items: center;justify-content: flex-start;gap: 24px;padding: 0 0 22px;border-bottom: 1px solid var(--line);}
+.single-well .hydraulic-well-title {display: grid;gap: 3px;min-width: 105px;}
+.single-well-eyebrow {color: var(--muted);font-size: 11px;font-weight: 400;}
+.single-well .hydraulic-well-title h2 {font-size: 30px;line-height: 1.3;}
+.single-well .well-operation {margin: 0;gap: 10px;font-size: 13px;}
+.single-well .well-region {margin: 0;font-size: 12px;}
+.single-well .hydraulic-well dl {margin-left: auto;grid-template-columns: 28px auto 28px auto;gap: 10px;align-items: baseline;}
+.single-well .hydraulic-well dd {font-size: 21px;min-width: 90px;}
+.single-well .hydraulic-well dt,.single-well .hydraulic-well dd small {font-size: 12px;}
+.single-circuit-panel {min-width: 0;align-self: center;padding: 24px 0;}
+.single-circuit-heading {display: flex;align-items: center;justify-content: space-between;padding: 0 12px 24px;gap: 12px;}
+.single-circuit-heading h3,.single-event-heading {margin: 0;font-size: 14px;font-weight: 600;}
+.single-circuit-heading > span {font-size: 11px;color: var(--muted);}
+.single-circuit-columns {display: grid;grid-template-columns: var(--loop-cols);gap: var(--loop-gap);width: 100%;max-width: var(--loop-max);margin: auto;}
+.single-circuit-columns > span {display: flex;gap: 8px;padding-left: 12px;font-size: 12px;font-weight: 600;}
+.single-circuit-columns small {font-size: 10px;font-weight: 400;color: var(--muted);}
+.single-well .circuit {height: clamp(240px, 32vh, 340px);padding-right: 0;}
+.single-well .process-station {padding-bottom: 0;}
+.single-well .return-station {align-items: center;padding-top: 0;}
+.single-well .hydro-reading strong {font-size: 26px;}
+.single-well .hydro-reading > span {font-size: 12px;margin-bottom: 6px;}
+.single-well .hydro-reading small {font-size: 11px;}
+.single-well .tank-station .station-data {width: 119px;}
+.single-well .pump-station > .hydro-reading {width: 87px;}
+.single-well .pressure-station .station-data {width: 99px;}
+.single-well .tank-icon {width: 39px;height: 56px;}
+.single-well .pump-asset {width: 82px;height: 58px;flex-basis: 82px;}
+.single-well .well-asset-frame {width: 36px;height: 112px;}
+.single-well .return-readings {gap: 12px;}
+.single-well .hydraulic-event {align-self: center;margin: 24px 0;padding: 0 0 0 24px;gap: 16px;}
+.single-well .hydraulic-event:before {top: 0;height: 24px;}
+.single-event-heading {color: var(--muted);font-size: 12px;font-weight: 400;}
+.single-well .event-summary {padding: 0;gap: 8px;}
+.single-well .event-summary strong {font-size: 18px;line-height: 1.6;white-space: normal;overflow-wrap: anywhere;}
+.single-well .event-summary p {font-size: 12px;line-height: 1.6;}
+.single-well .hydraulic-event .overview-event-action {position: static;max-width: none;width: 100%;min-height: 38px;font-size: 12px;}
+.single-well .well-entry-actions {grid-template-columns: 1fr;gap: 8px;}
+.single-well .well-entry-actions button {grid-template-columns: auto 1fr auto;min-height: 38px;padding: 8px 12px;font-size: 12px;}
+.single-well .well-entry-actions button svg:last-child {display: block;}
+.single-well .event-footer {border-top: 1px solid var(--line);padding-top: 12px;gap: 8px;white-space: normal;}
+.single-well .event-footer small {display: block;overflow-wrap: anywhere;text-align: left;}
+.single-well .event-footer button {min-height: 28px;}
+@media (min-width: 1600px) {
+  .single-well .hydraulic-row {grid-template-columns: minmax(0, 1fr) 320px;padding: 28px 40px;column-gap: 40px;}
+  .single-well .hydraulic-well {gap: 32px;padding-bottom: 24px;}
+  .single-well .hydraulic-well-title h2 {font-size: 36px;}
+  .single-well .hydro-reading strong {font-size: 30px;}
+  .single-well .pump-asset {width: 110px;height: 76px;flex-basis: 110px;}
+  .single-well .tank-icon {width: 48px;height: 66px;}
+  .single-well .well-asset-frame {width: 44px;height: 136px;}
+  .single-well .return-readings {gap: 20px;}
+  .single-well .hydraulic-event {padding-left: 28px;gap: 20px;}
+  .single-well .event-summary strong {font-size: 20px;}
+}
+@media (max-width: 1199px) {
+  .single-well .hydraulic-row {grid-template-columns: minmax(0, 1fr);grid-template-rows: auto auto auto;flex-basis: auto;min-height: 0;padding: 20px;}
+  .single-well .hydraulic-well {gap: 16px;flex-wrap: wrap;}
+  .single-well .hydraulic-well dl {margin-left: auto;}
+  .single-circuit-panel {min-width: 740px;}
+  .single-well .circuit {height: 240px;}
+  .single-well .hydraulic-event {display: grid;grid-template-columns: minmax(0, 1fr) 260px;gap: 10px 24px;margin: 8px 0 0;padding: 20px 0 0;border-left: 0;border-top: 1px solid var(--line);}
+  .single-well .hydraulic-event:before {display: none;}
+  .single-event-heading {grid-column: 1 / -1;}
+  .single-well .event-summary {grid-column: 1;grid-row: 2 / 4;align-self: center;}
+  .single-well .hydraulic-event .overview-event-action,.single-well .well-entry-actions {grid-column: 2;}
+  .single-well .well-entry-actions {grid-template-columns: 1fr 1fr;}
+  .single-well .event-footer {grid-column: 1 / -1;grid-template-columns: auto 1fr auto;}
+}
+
 /* 固定浏览器视口，但为超出内容保留轻量、可发现的内部滚动。轨道透明，
    仅显示低对比细滑块，悬停时稍增强；鼠标滚轮/触控板始终可用。 */
 html,
@@ -917,3 +996,21 @@ body,
     min-height: 0;
   }
 }
+
+/* Settings and accessible validation */
+.settings-fields { max-width: 760px; }
+.settings-field { display: grid; grid-template-columns: minmax(160px, 1fr) minmax(240px, 370px); gap: 6px 24px; align-items: center; padding: 18px 0; border-bottom: 1px solid var(--line); font-size: 12px; }
+.settings-field b { grid-column: 1; }
+.settings-field small { grid-column: 1; color: var(--muted); }
+.settings-field input, .settings-field select { grid-column: 2; grid-row: 1 / span 2; width: 100%; }
+.engineering-unified .settings-fields, .engineering-unified .settings-field { min-width: 0; width: 100%; }
+.engineering-unified .settings-field { grid-template-columns: minmax(0, 1fr); }
+.engineering-unified .settings-field input, .engineering-unified .settings-field select { grid-column: 1; grid-row: auto; min-width: 0; width: 100%; }
+.settings-fields > button, .settings-fields > p + button { margin-top: 12px; }
+.field-error { color: #b73c39; font-size: 12px; }
+[data-theme='dark'] .field-error { color: #ffada7; }
+.group-setting > div .field-error { grid-column: 1 / -1; }
+.segments button[aria-pressed='true'] { outline: 2px solid var(--blue); outline-offset: -2px; }
+#event-parameter-statistics:focus { outline: 2px solid var(--blue); outline-offset: 4px; }
+@media (max-width: 700px) { .settings-field { grid-template-columns: 1fr; } .settings-field input, .settings-field select { grid-column: 1; grid-row: auto; } }
+.annotation-fields { border: 0; padding: 0; margin: 0; min-width: 0; }

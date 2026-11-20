@@ -1,5 +1,6 @@
 // 后端实时运行时：为设计原型提供与主应用 runtime 契约一致的真数据。
 // 数据全部来自后端 REST / SSE 接口，不再使用 wellData.js 的演示数值。
+import { toSourceDateTimeOffset, shiftSourceTimestamp } from '../../../src/app/lib/sourceTime.ts';
 const TOKEN_KEY = "wcs-proto-token";
 const USER_KEY = "wcs-proto-user";
 const SELECTED_KEY = "wcs-proto-selected-well";
@@ -136,8 +137,11 @@ function writeLocal(key, value) {
   }
 }
 
-async function api(token, path, { method = "GET", body, timeoutMs = 30000 } = {}) {
+async function api(token, path, { method = "GET", body, timeoutMs = 30000, signal } = {}) {
   const controller = new AbortController();
+  const cancel = () => controller.abort();
+  if (signal?.aborted) cancel();
+  else signal?.addEventListener('abort', cancel, { once: true });
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch(`/api${path}`, {
@@ -169,6 +173,7 @@ async function api(token, path, { method = "GET", body, timeoutMs = 30000 } = {}
     return response.json();
   } finally {
     clearTimeout(timer);
+    signal?.removeEventListener('abort', cancel);
   }
 }
 
@@ -271,6 +276,7 @@ function normalizeBaseline(baseline, outletUnit) {
     };
     return {
       channel: key,
+      quantity: textOf(channel.Quantity ?? channel.quantity),
       label: textOf(channel.Label ?? channel.label) || key,
       state: textOf(channel.State ?? channel.state),
       ready: !!(channel.Ready ?? channel.ready),
@@ -297,22 +303,11 @@ function normalizeBaseline(baseline, outletUnit) {
 }
 
 function toOffsetIso(civilTime) {
-  const text = textOf(civilTime).replace("T", " ");
-  if (!text) return "";
-  const match = text.match(/^(\d{4}-\d{2}-\d{2})[ ](\d{2}:\d{2}:\d{2})/);
-  if (!match) return text;
-  return `${match[1]}T${match[2]}+08:00`;
+  return toSourceDateTimeOffset(textOf(civilTime)) || '';
 }
 
 function shiftCivilMinutes(civilTime, minutes) {
-  const text = textOf(civilTime).replace("T", " ");
-  const match = text.match(/^(\d{4}-\d{2}-\d{2})[ ](\d{2}:\d{2}:\d{2})/);
-  if (!match) return "";
-  const parsed = new Date(`${match[1]}T${match[2]}+08:00`);
-  if (Number.isNaN(parsed.getTime())) return "";
-  parsed.setMinutes(parsed.getMinutes() - minutes);
-  const pad = (n) => String(n).padStart(2, "0");
-  return `${parsed.getFullYear()}-${pad(parsed.getMonth() + 1)}-${pad(parsed.getDate())} ${pad(parsed.getHours())}:${pad(parsed.getMinutes())}:${pad(parsed.getSeconds())}`;
+  return shiftSourceTimestamp(textOf(civilTime), -minutes * 60_000);
 }
 
 export function createBackendRuntime() {
@@ -331,6 +326,7 @@ export function createBackendRuntime() {
     realtimeWellView: null,
     historyWellView: null,
     wellboreProfile: null,
+    wellboreProfileStatus: "idle",
     eventSpans: [],
     realtimeEventSpans: [],
     historyEventSpans: [],
@@ -386,6 +382,43 @@ export function createBackendRuntime() {
     } else {
       state.wellRuntimeStates = { ...state.wellRuntimeStates, [wellId]: value };
     }
+  }
+  const stopPending = new Set();
+  async function confirmStop(wellId, action = 'stop') {
+    if (!wellId) return { ok: false, message: '未选择井' };
+    const mode = modeForWell(wellId);
+    const key = `${wellId}:${mode}`;
+    if (stopPending.has(key)) return { ok: false, message: '正在等待后端确认停止' };
+    const previous = runtimeStatesFor(mode)[wellId] || {};
+    const channel = channelFor(mode);
+    const sessionCode = previous.sessionCode || (channel.wellId === wellId ? channel.sessionCode : '');
+    if (mode === 'historyReplay' && !sessionCode) return { ok: false, message: '缺少回放会话编号，无法确认停止' };
+    stopPending.add(key);
+    const path = sessionCode ? `/monitoring/sessions/by-code/${encodeURIComponent(sessionCode)}/stop`
+      : `/monitoring/sessions/${encodeURIComponent(wellId)}/stop`;
+    setRuntimeState(mode, wellId, { ...previous, backendRuntimeStatus: 'Stopping', message: '正在等待后端确认停止' });
+    emit();
+    try {
+      const result = await api(state.token, path, { method: 'POST', timeoutMs: 15000 });
+      if (result?.ok !== true || !(result.stopped === true || result.sessionStopped === true || ['stopped', 'not_running', 'completed'].includes(String(result.status).toLowerCase())))
+        throw new Error('后端尚未确认停止');
+      if (destroyed || runtimeStatesFor(mode)[wellId]?.sessionCode !== previous.sessionCode) return { ok: false, message: '会话已变化' };
+      const message = mode === 'historyReplay' ? action === 'pause' ? '历史回放已暂停' : '历史回放已停止' : '监测已停止';
+      setRuntimeState(mode, wellId, { ...runtimeStatesFor(mode)[wellId], status: 'paused', connectionStatus: 'paused',
+        isRunning: false, isBackendRunning: false, shouldAutoRestore: false, backendRuntimeStatus: 'Stopped',
+        pausedSampleTime: channel.cursor.sampleTime || previous.lastRecordAt || null,
+        runtimeStopReason: action === 'pause' ? undefined : 'ManualBackendStop', message });
+      if (channel.wellId === wellId) { channel.paused = true; channel.status = 'paused'; channel.controller?.abort(); }
+      emit();
+      return { ok: true, message };
+    } catch (error) {
+      const message = `停止未获确认：${error.message || '请求失败'}。请核对会话状态后重试。`;
+      if (!destroyed && runtimeStatesFor(mode)[wellId]?.sessionCode === previous.sessionCode) {
+        setRuntimeState(mode, wellId, { ...runtimeStatesFor(mode)[wellId], backendRuntimeStatus: undefined, runtimeStopReason: 'BackendStopFailed', message });
+        emit();
+      }
+      return { ok: false, message };
+    } finally { stopPending.delete(key); }
   }
   function modeForWell(wellId) {
     if (wellId === state.selectedWellId) return activeViewMode;
@@ -812,12 +845,19 @@ export function createBackendRuntime() {
   async function refreshProfile() {
     const well = selectedWell();
     if (!well) return;
+    state.wellboreProfileStatus = "loading";
+    emit();
     try {
       const profile = await api(state.token, `/realtime/wells/${encodeURIComponent(well.wellId)}/wellbore`, { timeoutMs: 60000 });
+      if (selectedWell()?.wellId !== well.wellId) return;
       state.wellboreProfile = profile && typeof profile === "object" ? profile : null;
+      state.wellboreProfileStatus = "ready";
       emit();
     } catch {
+      if (selectedWell()?.wellId !== well.wellId) return;
       state.wellboreProfile = null;
+      state.wellboreProfileStatus = "error";
+      emit();
     }
   }
 
@@ -855,6 +895,7 @@ export function createBackendRuntime() {
     else state.realtimeWellView = null;
     publishActiveView();
     state.wellboreProfile = null;
+    state.wellboreProfileStatus = "loading";
     channel.eventSpans = [];
     channel.lifecycleNodes = [];
     if (mode === "historyReplay") {
@@ -973,6 +1014,8 @@ export function createBackendRuntime() {
     get wellboreProfile() {
       return state.wellboreProfile;
     },
+    get wellboreProfileStatus() { return state.wellboreProfileStatus; },
+    retryWellboreProfile: refreshProfile,
     get eventSpans() {
       return state.eventSpans;
     },
@@ -1109,36 +1152,7 @@ export function createBackendRuntime() {
         if (well) ensureSessionAndAttach(well, "start", mode);
       }
     },
-    pauseWellMonitoring(wellId) {
-      if (!wellId) return;
-      const mode = modeForWell(wellId);
-      const previous = runtimeStatesFor(mode)[wellId] || {};
-      const channel = channelFor(mode);
-      const pauseCursor = channel.cursor.sampleTime || previous.lastRecordAt || null;
-      setRuntimeState(mode, wellId, {
-        ...previous,
-        status: "paused",
-        connectionStatus: "paused",
-        isRunning: false,
-        isBackendRunning: false,
-        shouldAutoRestore: false,
-        backendRuntimeStatus: "Stopped",
-        pausedSampleTime: pauseCursor,
-        message: mode === "historyReplay" ? "历史回放已暂停" : "实时监测已暂停",
-      });
-      channel.paused = true;
-      channel.status = "paused";
-      if (wellId === state.selectedWellId) channel.controller?.abort();
-      if (mode === "historyReplay") {
-        stopHistorySession(channel);
-      } else {
-        const stopPath = previous.sessionCode
-          ? `/monitoring/sessions/by-code/${encodeURIComponent(previous.sessionCode)}/stop`
-          : `/monitoring/sessions/${encodeURIComponent(wellId)}/stop`;
-        api(state.token, stopPath, { method: "POST", timeoutMs: 60000 }).catch(() => undefined);
-      }
-      emit();
-    },
+    pauseWellMonitoring(wellId) { return confirmStop(wellId, 'pause'); },
     resumeWellMonitoring(wellId) {
       if (!wellId) return;
       const mode = modeForWell(wellId);
@@ -1161,34 +1175,7 @@ export function createBackendRuntime() {
         if (well) ensureSessionAndAttach(well, "continue", mode);
       }
     },
-    stopWellMonitoring(wellId) {
-      if (!wellId) return;
-      const mode = modeForWell(wellId);
-      const channel = channelFor(mode);
-      channel.paused = true;
-      channel.status = "stopped";
-      const previous = runtimeStatesFor(mode)[wellId] || {};
-      setRuntimeState(mode, wellId, {
-        ...previous,
-        status: "stopped",
-        connectionStatus: "stopped",
-        isRunning: false,
-        isBackendRunning: false,
-        shouldAutoRestore: false,
-        runtimeStopReason: "ManualBackendStop",
-        backendRuntimeStatus: "Stopped",
-        message: mode === "historyReplay" ? "回放已停止" : "监测已停止",
-      });
-      if (wellId === state.selectedWellId) channel.controller?.abort();
-      if (mode === "historyReplay") stopHistorySession(channel);
-      emit();
-      // A finite replay is request-owned: aborting its SSE is the stop action.
-      // The well-scoped backend stop endpoint is reserved for explicit realtime
-      // monitoring stops; calling it here would terminate the live detector.
-      if (mode === "realtime") {
-        api(state.token, `/monitoring/sessions/${encodeURIComponent(wellId)}/stop`, { method: "POST", timeoutMs: 60000 }).catch(() => undefined);
-      }
-    },
+    stopWellMonitoring(wellId) { return confirmStop(wellId); },
     restartHistoryReplay(wellId) {
       monitoringMode = "historyReplay";
       const channel = channelFor("historyReplay");
@@ -1230,13 +1217,19 @@ export function createBackendRuntime() {
       await refreshAlerts();
       return result;
     },
-    async loadWarningEventDetail(eventId) {
+    async loadWarningEventDetail(eventId, before, signal) {
       if (!eventId) return null;
       return api(
         state.token,
-        `/warnings/events/${encodeURIComponent(String(eventId))}/detail`,
-        { timeoutMs: 60000 },
+        `/warnings/events/${encodeURIComponent(String(eventId))}/detail${before ? `?${new URLSearchParams({ beforeSampleTime: before.sampleTime, beforeFrameId: String(before.frameId) })}` : ''}`,
+        { timeoutMs: 60000, signal },
       );
+    },
+    async loadWarningEventTrend(eventId, before, signal) {
+      if (!eventId) return null;
+      return api(state.token,
+        `/warnings/events/${encodeURIComponent(String(eventId))}/trend${before ? `?${new URLSearchParams({ beforeSampleTime: before.sampleTime, beforeFrameId: String(before.frameId) })}` : ''}`,
+        { timeoutMs: 60000, signal });
     },
     async stopReplaySession(sessionCode) {
       if (!sessionCode) return;
@@ -1245,7 +1238,7 @@ export function createBackendRuntime() {
         timeoutMs: 60000,
       });
     },
-    async handleReset() {
+    async resetReferenceBaseline() {
       const well = selectedWell();
       if (!well) return;
       await api(state.token, `/realtime/wells/${encodeURIComponent(well.wellId)}/baseline/reset`, { method: "POST", timeoutMs: 60000 });
@@ -1260,14 +1253,21 @@ export function createBackendRuntime() {
         body: { key: "outlet_signal_semantic", value },
       });
     },
-    async updateRealtimeEndpoint() {
-      // 部署内固定走 /api 代理；保留接口以满足设置页交互。
+    async loadOutletSignalSemantic() {
+      const payload = await api(state.token, "/system/settings");
+      const row = (payload.settings || []).find(item => item.key === 'outlet_signal_semantic');
+      return row?.value || null;
     },
     async changePassword(oldPassword, newPassword, confirmPassword) {
-      await api(state.token, "/auth/change-password", {
+      const result = await api(state.token, "/auth/change-password", {
         method: "POST",
         body: { oldPassword, newPassword, confirmPassword },
       });
+      writeLocal(TOKEN_KEY, '');
+      writeLocal(USER_KEY, '');
+      destroy();
+      window.location.reload();
+      return result;
     },
     async logout() {
       try {

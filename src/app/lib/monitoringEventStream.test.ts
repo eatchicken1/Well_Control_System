@@ -18,6 +18,15 @@ function flow(time: string, backendLevel: 0 | 1 | 2 = 1, eventId: string | null 
   return { time, backendLevel, eventId, flowIn: 0, flowOut: 0 };
 }
 
+test('alarm stream duration and labels use full source timestamps rather than shifted display fragments', () => {
+  const [item] = projectAlarmEvents([alert({ startTime: '2025-08-24T00:16:00+08:00',
+    lastObservedAt: '2025-08-24T00:32:45+08:00', date: '2025-08-24', time: '00:16:00',
+    lastDate: '2025-08-24', lastTime: '08:32:45', count: 10 })]);
+  assert.equal(item.duration, 16.5 * 60_000); // existing 30-second display bucket
+  assert.equal(item.startTime, '2025-08-24 00:16:00');
+  assert.equal(item.lastTime, '2025-08-24 00:32:45');
+});
+
 function alert(overrides: Partial<Alert> = {}): Alert {
   return {
     id: 1,
@@ -251,6 +260,20 @@ test('ended L1 span keeps its frame count when the chart window slides', () => {
   assert.equal(firstWindow[0].sampleCount, 3);
   assert.equal(slidWindow[0].lifecycleStatus, 'ended');
   assert.equal(slidWindow[0].sampleCount, 3);
+});
+
+test('historical replay retains a recent observation by source time rather than the host clock', () => {
+  const anchors = new Map();
+  const first = projectL1ObservationWindows([
+    flow('2019-05-31 17:00:00',1,'historic-watch'),
+    flow('2019-05-31 17:00:30',1,'historic-watch'),
+    flow('2019-05-31 17:01:00',0),
+  ],anchors,'well-1');
+  const next = projectL1ObservationWindows([
+    flow('2019-05-31 17:01:00',0),flow('2019-05-31 17:02:00',0),
+  ],anchors,'well-1');
+  assert.equal(first.length,1);
+  assert.ok(next.some(item=>item.id===first[0].id));
 });
 
 test('recent sidebar keeps active acknowledged incidents while older ended events are trimmed', () => {
