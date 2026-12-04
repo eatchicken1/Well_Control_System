@@ -18,3 +18,8 @@ test('a manually stopped or paused backend session permits well removal', () => 
   assert.equal(isMonitoringRuntimeActive(stopped), false);
   assert.equal(wellRemovalBlockReason(stopped, stopped), null);
 });
+
+test('catch-up remains active and a completed replay can be removed', () => {
+  assert.equal(isMonitoringRuntimeActive({ status:'catchingUp' }), true);
+  assert.equal(isMonitoringRuntimeActive({ status:'connected', backendRuntimeStatus:'Completed' }), false);
+});

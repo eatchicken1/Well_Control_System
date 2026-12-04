@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WCS 视觉精修前后对照</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; color: #1a303e; background: #e9eef1; font: 14px/1.5 "Segoe UI", "Microsoft YaHei UI", sans-serif; }
+  main { width: min(100%, 1920px); margin-inline: auto; padding: 20px 24px 28px; }
+  h1 { margin: 0 0 4px; font-size: 24px; }
+  h2 { margin: 16px 0 10px; font-size: 18px; }
+  p { margin: 0 0 14px; }
+  a { color: #1d6289; }
+  a:focus-visible { outline: 2px solid #1d6289; outline-offset: 3px; }
+  nav { display: flex; flex-wrap: wrap; gap: 14px; }
+  .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  figure { min-width: 0; margin: 0; border: 1px solid #cbd7df; background: #fcfdfe; }
+  figcaption { padding: 4px 8px; font-weight: 650; }
+  figure a, img { display: block; width: 100%; }
+</style>
+<main>
+  <h1>WCS 井控工作站视觉精修</h1>
+  <p>同一实测回放选点 · 丰深1 · 04:52:01 CST。左侧为原版，右侧为精修版。点击可查看原尺寸。</p>
+  <nav aria-label="对照尺寸和主题">
+    <a href="#light-1440">1440×900 浅色</a>
+    <a href="#dark-1440">1440×900 深色</a>
+    <a href="#light-1920">1920×1080 浅色</a>
+    <a href="#dark-1920">1920×1080 深色</a>
+  </nav>
+  <section id="light-1440" aria-labelledby="light-1440-title">
+    <h2 id="light-1440-title">1440×900 · 浅色</h2>
+    <div class="pair">
+      <figure><figcaption>改造前</figcaption><a href="../1440x900-light.png"><img width="1440" height="900" style="height:auto" alt="1440×900 浅色原版工作站" src="../1440x900-light.png"></a></figure>
+      <figure><figcaption>改造后</figcaption><a href="./1440x900-light.png"><img width="1440" height="900" style="height:auto" alt="1440×900 浅色精修版工作站" src="./1440x900-light.png"></a></figure>
+    </div>
+  </section>
+  <section id="dark-1440" aria-labelledby="dark-1440-title">
+    <h2 id="dark-1440-title">1440×900 · 深色</h2>
+    <div class="pair">
+      <figure><figcaption>改造前</figcaption><a href="../1440x900-dark.png"><img width="1440" height="900" style="height:auto" alt="1440×900 深色原版工作站" src="../1440x900-dark.png"></a></figure>
+      <figure><figcaption>改造后</figcaption><a href="./1440x900-dark.png"><img width="1440" height="900" style="height:auto" alt="1440×900 深色精修版工作站" src="./1440x900-dark.png"></a></figure>
+    </div>
+  </section>
+  <section id="light-1920" aria-labelledby="light-1920-title">
+    <h2 id="light-1920-title">1920×1080 · 浅色</h2>
+    <div class="pair">
+      <figure><figcaption>改造前</figcaption><a href="../1920x1080-light.png"><img width="1920" height="1080" style="height:auto" alt="1920×1080 浅色原版工作站" src="../1920x1080-light.png"></a></figure>
+      <figure><figcaption>改造后</figcaption><a href="./1920x1080-light.png"><img width="1920" height="1080" style="height:auto" alt="1920×1080 浅色精修版工作站" src="./1920x1080-light.png"></a></figure>
+    </div>
+  </section>
+  <section id="dark-1920" aria-labelledby="dark-1920-title">
+    <h2 id="dark-1920-title">1920×1080 · 深色</h2>
+    <div class="pair">
+      <figure><figcaption>改造前</figcaption><a href="../1920x1080-dark.png"><img width="1920" height="1080" style="height:auto" alt="1920×1080 深色原版工作站" src="../1920x1080-dark.png"></a></figure>
+      <figure><figcaption>改造后</figcaption><a href="./1920x1080-dark.png"><img width="1920" height="1080" style="height:auto" alt="1920×1080 深色精修版工作站" src="./1920x1080-dark.png"></a></figure>
+    </div>
+  </section>
+</main>
+</html>

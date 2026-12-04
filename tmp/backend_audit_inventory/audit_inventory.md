@@ -1,0 +1,454 @@
+# Audit Inventory
+
+- Source root: `D:\swpu_research\project\kick_detection_system\src`
+- Files scanned: 323
+
+## Language Mix
+
+- .NET/C#: 99
+
+## Dependency Manifests
+
+- `KickDetectionSystem.Api/KickDetectionSystem.Api.csproj`: .NET project
+- `KickDetectionSystem.Application/KickDetectionSystem.Application.csproj`: .NET project
+- `KickDetectionSystem.Domain/KickDetectionSystem.Domain.csproj`: .NET project
+- `KickDetectionSystem.Infrastructure/KickDetectionSystem.Infrastructure.csproj`: .NET project
+
+## Route Candidates
+
+- `KickDetectionSystem.Api/Program.cs:33` .NET route: `app.MapGet("/health", (KickDetectionSystem.Infrastructure.Services.RealtimeIngestionHealth ingestion) => Results.Ok(new`
+- `KickDetectionSystem.Api/Program.cs:41` .NET route: `app.MapGet("/health/ready", async (KickDetectionSystem.Application.Abstractions.IRealtimeMonitoringService monitoring, CancellationToken cancellationToken) =>`
+- `KickDetectionSystem.Api/Controllers/AuthController.cs:14` .NET route: `[AllowAnonymous]`
+- `KickDetectionSystem.Api/Controllers/AuthController.cs:86` .NET route: `[AllowAnonymous]`
+- `KickDetectionSystem.Api/Controllers/RealtimeController.cs:37` .NET route: `[HttpGet]`
+- `KickDetectionSystem.Api/Controllers/WellManagementController.cs:11` .NET route: `[HttpGet]`
+- `KickDetectionSystem.Api/Controllers/WellManagementController.cs:29` .NET route: `[HttpPost]`
+
+## Source Candidates
+
+- `KickDetectionSystem.Api/Program.cs:2` Header/Cookie: `using Microsoft.AspNetCore.Authorization;`
+- `KickDetectionSystem.Api/Program.cs:30` Header/Cookie: `app.UseAuthorization();`
+- `KickDetectionSystem.Api/Auth/TokenAuthenticationHandler.cs:40` HTTP input: `var header = Request.Headers.Authorization.ToString();`
+- `KickDetectionSystem.Api/Auth/TokenAuthenticationHandler.cs:42` Header/Cookie: `return header.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)`
+- `KickDetectionSystem.Api/Auth/TokenAuthenticationHandler.cs:43` Header/Cookie: `? header[prefix.Length..].Trim()`
+- `KickDetectionSystem.Api/Auth/TokenAuthenticationHandler.cs:49` HTTP input: `return Request.Query.TryGetValue("access_token", out var token)`
+- `KickDetectionSystem.Api/Controllers/AuthController.cs:3` Header/Cookie: `using Microsoft.AspNetCore.Authorization;`
+- `KickDetectionSystem.Api/Controllers/AuthController.cs:137` HTTP input: `var header = Request.Headers.Authorization.ToString();`
+- `KickDetectionSystem.Api/Controllers/AuthController.cs:139` Header/Cookie: `return header.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)`
+- `KickDetectionSystem.Api/Controllers/AuthController.cs:140` Header/Cookie: `? header[prefix.Length..].Trim()`
+- `KickDetectionSystem.Api/Extensions/ServiceCollectionExtensions.cs:5` Header/Cookie: `using Microsoft.AspNetCore.Authorization;`
+- `KickDetectionSystem.Api/Extensions/ServiceCollectionExtensions.cs:18` Header/Cookie: `services.AddAuthorization(options =>`
+- `KickDetectionSystem.Api/Extensions/ServiceCollectionExtensions.cs:20` Header/Cookie: `options.FallbackPolicy = new AuthorizationPolicyBuilder()`
+- `KickDetectionSystem.Infrastructure/Services/FieldShadowCheckpointRepository.cs:115` Header/Cookie: `// header as invalid UTF-8. Decode remains backward compatible with`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs:851` Header/Cookie: `response.Headers.CacheControl = "no-cache, no-transform";`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs:852` Header/Cookie: `response.Headers.Append("X-Accel-Buffering", "no");`
+
+## Sink Candidates
+
+### File (230)
+- `KickDetectionSystem.Api/Program.cs:7` `// the default provider set can include EventLog; a non-elevated deployment`
+- `KickDetectionSystem.Api/Controllers/RealtimeController.cs:42` `return BadRequest(new { ok = false, error = "wellId required" });`
+- `KickDetectionSystem.Api/Controllers/RealtimeController.cs:173` `return BadRequest(new { ok = false, error = "wellKey required" });`
+- `KickDetectionSystem.Api/Controllers/WellManagementController.cs:13` `=> Ok(new { wells = await profiles.ListAsync(cancellationToken) });`
+- `KickDetectionSystem.Api/Controllers/WellManagementController.cs:18` `var profile = await profiles.GetAsync(id, cancellationToken);`
+- `KickDetectionSystem.Api/Controllers/WellManagementController.cs:25` `var profile = await profiles.GetWellboreAsync(id, cancellationToken);`
+- `KickDetectionSystem.Api/Controllers/WellManagementController.cs:34` `var profile = await profiles.CreateAsync(request, cancellationToken);`
+- `KickDetectionSystem.Api/Controllers/WellManagementController.cs:35` `return CreatedAtAction(nameof(Get), new { id = profile.WellId }, profile);`
+- `KickDetectionSystem.Api/Controllers/WellManagementController.cs:52` `var profile = await profiles.UpdateAsync(id, request, cancellationToken);`
+- `KickDetectionSystem.Api/Controllers/WellManagementController.cs:67` `=> await profiles.DeleteAsync(id, cancellationToken) ? NoContent() : NotFound();`
+- `KickDetectionSystem.Api/Extensions/ServiceCollectionExtensions.cs:22` `.RequireAuthenticatedUser()`
+- `KickDetectionSystem.Application/Abstractions/IKickDetectionOrchestrator.cs:11` `Task<AlgorithmProfileResponse> GetAlgorithmProfileAsync(CancellationToken cancellationToken = default);`
+- `KickDetectionSystem.Application/Abstractions/IRealtimeMonitoringService.cs:13` `Task<RealtimeWellboreProfileResponse> GetWellboreProfileAsync(string wellKey, CancellationToken cancellationToken = default);`
+- `KickDetectionSystem.Application/Abstractions/IWellProfileService.cs:10` `Task<RealtimeWellboreProfileResponse?> GetWellboreAsync(long id, CancellationToken cancellationToken = default);`
+- `KickDetectionSystem.Application/Contracts/Responses/AlgorithmProfileResponse.cs:3` `public sealed class AlgorithmProfileResponse`
+- `KickDetectionSystem.Application/Contracts/Responses/RealtimeDtos.cs:47` `/// <summary>Native inlet-flow unit declared by the approved profile.</summary>`
+- `KickDetectionSystem.Application/Contracts/Responses/RealtimeDtos.cs:56` `/// True only when the required outlet-profile columns are present in`
+- `KickDetectionSystem.Application/Contracts/Responses/RealtimeDtos.cs:212` `public sealed class RealtimeWellboreProfileResponse`
+- `KickDetectionSystem.Application/Contracts/Responses/RealtimeDtos.cs:377` `public string RequiredRecoveryFamilies { get; init; } = "None";`
+- `KickDetectionSystem.Application/Contracts/Responses/RealtimeDtos.cs:594` `public double RequiredHorizonSeconds { get; init; }`
+- `KickDetectionSystem.Application/Contracts/Warnings/WarningEventReviewDtos.cs:12` `public bool IncludeAcknowledged { get; set; } = true;`
+- `KickDetectionSystem.Application/Contracts/Wells/WellManagementDtos.cs:37` `[Required, StringLength(128)]`
+- `KickDetectionSystem.Application/Contracts/Wells/WellManagementDtos.cs:43` `/// Updates still require a non-empty key.`
+- `KickDetectionSystem.Application/Contracts/Wells/WellManagementDtos.cs:66` `[Required, StringLength(32)]`
+- `KickDetectionSystem.Application/Contracts/Wells/WellManagementDtos.cs:69` `[Required, StringLength(16)]`
+- `KickDetectionSystem.Application/Contracts/Wells/WellManagementDtos.cs:74` `[Required, StringLength(64)]`
+- `KickDetectionSystem.Application/Contracts/Wells/WellManagementDtos.cs:77` `[Required, StringLength(32)]`
+- `KickDetectionSystem.Application/Contracts/Wells/WellManagementDtos.cs:80` `[Required, StringLength(16)]`
+- `KickDetectionSystem.Application/Contracts/Wells/WellManagementDtos.cs:85` `[Required, StringLength(64)]`
+- `KickDetectionSystem.Application/Contracts/Wells/WellManagementDtos.cs:89` `[Required, StringLength(128)]`
+- `KickDetectionSystem.Application/Contracts/Wells/WellMasterOutletSignalContract.cs:60` `/// authorize absolute Qout-Qin without calibration and a versioned profile.`
+- `KickDetectionSystem.Application/Services/KickDetectionOrchestrator.cs:46` `public Task<AlgorithmProfileResponse> GetAlgorithmProfileAsync(CancellationToken cancellationToken = default)`
+- `KickDetectionSystem.Application/Services/KickDetectionOrchestrator.cs:47` `=> Task.FromResult(new AlgorithmProfileResponse`
+- `KickDetectionSystem.Domain/Algorithms/ProvidedActcodOperationRecognition.cs:140` `"supplied-rule recognition unavailable: required mechanical input is missing");`
+- `KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs:64` `private IncidentEvidenceFamily _requiredRecoveryFamilies;`
+- `KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs:256` `// from isolated pit spikes. Regular (non-anchored) pit evidence requires at least 3 independent`
+- `KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs:265` `// from isolated outlet spikes. Require at least 4 independent observations (quad-sample confirmation)`
+- `KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs:288` `// trailing 15 minutes). Influx confirmation therefore requires a`
+- `KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs:345` `// but the outlet alone remains capped at L2. L3/L4 requires an`
+- `KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs:439` `// Causal corroboration always requires two distinct families, and the`
+- `KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs:453` `// L4 requires the conserved-volume leg to be MATURE (current or`
+- `KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs:633` `// opening-carried confirmation therefore requires a MATURE pit leg`
+- `KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs:686` `// during recovery. Reuse the post-closure duration floor, require the`
+- `KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs:687` `// run to start after recovery began, and require a current observation.`
+- `KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs:841` `// Keep recovery requirements for diagnostic families (casing, gas,`
+- `KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs:843` `_requiredRecoveryFamilies |= RecoveryFamilyMask(evidence);`
+- `KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs:933` `"qualified pressure residual is retained as a precursor watch; conserved pit/outlet evidence is required for a formal L2+ warning",`
+- `KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs:971` `_requiredRecoveryFamilies,`
+- `KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs:1007` `_requiredRecoveryFamilies = snapshot.RequiredRecoveryFamilies;`
+- `KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs:1059` `_requiredRecoveryFamilies = IncidentEvidenceFamily.None;`
+- `KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs:1263` `// quiet only requires the families that constitute THAT incident.`
+- `KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs:1269` `if (_requiredRecoveryFamilies.HasFlag(IncidentEvidenceFamily.Pressure)`
+- `KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs:1274` `if (_requiredRecoveryFamilies.HasFlag(IncidentEvidenceFamily.Casing)`
+- `KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs:1283` `if (_requiredRecoveryFamilies.HasFlag(IncidentEvidenceFamily.Pit)`
+- `KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs:1286` `if (_requiredRecoveryFamilies.HasFlag(IncidentEvidenceFamily.Outlet)`
+- `KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs:1290` `if (_requiredRecoveryFamilies.HasFlag(IncidentEvidenceFamily.Mechanical)`
+- `KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs:1294` `if (_requiredRecoveryFamilies.HasFlag(IncidentEvidenceFamily.Gas)`
+- `KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs:1297` `if (_requiredRecoveryFamilies.HasFlag(IncidentEvidenceFamily.Density)`
+- `KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs:1308` `if (_requiredRecoveryFamilies.HasFlag(IncidentEvidenceFamily.Pit)`
+- `KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs:1320` `if ((_requiredRecoveryFamilies & (IncidentEvidenceFamily.Pit | IncidentEvidenceFamily.Outlet)) != 0`
+- `KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs:1357` `// stability inside the producing window, so it only requires the`
+- `KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs:1361` `// Casing pressure is deliberately not included in this gate.`
+- `KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs:1719` `TimeSpan requiredPersistence) =>`
+- `KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs:1725` `// candidates still require an entirely new run after closure.`
+- `KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs:1727` `return item.Persistence >= requiredPersistence`
+- `KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs:1729` `|| renewedPhysicalRun && item.EventTime - boundary >= requiredPersistence);`
+- `KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs:1760` `_requiredRecoveryFamilies = IncidentEvidenceFamily.None;`
+- `KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs:1797` `_requiredRecoveryFamilies);`
+- `KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs:1904` `IncidentEvidenceFamily RequiredRecoveryFamilies = IncidentEvidenceFamily.None,`
+- `KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs:1962` `/// <summary>Continuous-evidence persistence required to reopen an incident inside the cooldown window at candidate level.</summary>`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedDetectionContracts.cs:199` `IncidentEvidenceFamily RequiredRecoveryFamilies = IncidentEvidenceFamily.None);`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedDetectionOptions.cs:46` `/// <summary>Continuous event-time exposure required before median/MAD innovation classification starts.</summary>`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedDetectionOptions.cs:50` `/// <summary>Continuous event-time duration required to promote a same-direction deviation to PersistentShift.</summary>`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedDetectionOptions.cs:54` `/// <summary>Continuous event-time duration required to raise the diagnostic-only flatline flag.</summary>`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedDetectionOptions.cs:129` `/// <summary>Continuous valid event-time exposure required before a reference can become active.</summary>`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedDetectionOptions.cs:159` `/// RequireIndependentEvidenceForL2, AllowAutomaticL4=false) previously`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedDetectionOptions.cs:166` `/// Standardized-residual magnitude required before any innovation becomes strong evidence.`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedDetectionOptions.cs:175` `/// <summary>Persistence required for pit/outlet/pressure atoms to qualify as fresh strong evidence.</summary>`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedDetectionOptions.cs:177` `/// <summary>Independent observations required for a strong evidence atom.</summary>`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedDetectionOptions.cs:188` `/// <summary>Independent observations required with <see cref="MinimumUnanchoredPitCandidatePersistence"/>.</summary>`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedDetectionOptions.cs:246` `/// <summary>Continuous-evidence persistence required to reopen an incident inside the cooldown window at candidate level.</summary>`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedDetectionOptions.cs:319` `var required = nominalSampleInterval * MinimumCadenceIntervalsPerReferenceGap;`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedDetectionOptions.cs:320` `if (Reference.MaximumReferenceGap >= required)`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedDetectionOptions.cs:326` `+ $"{MinimumCadenceIntervalsPerReferenceGap} intervals ({required.TotalSeconds:F0} s) are required, "`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedDetectionOptions.cs:329` `+ "Set Reference.MaximumReferenceGap to at least the required value (the runtime derives it from "`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:177` `$"FromSi requires the canonical SI unit for channel '{channel}', but received '{unit}'. "`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:639` `// post-stop return require an independently recognized PumpStopped`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:939` `// PumpStopped requires the measured stop boundary (inlet≈0 and SPM≈0);`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:1461` `// because the shared event-time buffer did not retain their required`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:1485` `double RequiredHorizonSeconds,`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:1487` `int RequiredSamples,`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:2285` `throw new InvalidOperationException("A signed innovation requires a ready prediction and an admitted observation.");`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:4160` `// Qin stability is required.  SPM stability is checked whenever the`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:4456` `// Require evidence that inventory is still rising inside this same`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:4537` `// Anchor-grade confirmation therefore additionally requires the`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:4573` `// increased during this operation. Both meanings are required before`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:4616` `// candidates and require current rising support and material net gain.`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:4646` `// material movement. Require a continuing rise, not a completed step.`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:4841` `// may publish it as an L1 operator watch, but still requires an`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:4971` `// completed plateau. Require measured, current rising support too.`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:5237` `double requiredHorizonSeconds,`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:5249` `requiredHorizonSeconds,`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:5410` `// True flow references require pumping plus stable inlet and`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:5423` `// Valve opening: require inlet > 3 L/s (pump running) and valve opening stable`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:5514` `// pump-rate oscillation has only just started. Require the most recent`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:5823` `// observable.  A valve-opening proxy is intentionally included here:`
+- `KickDetectionSystem.Domain/Algorithms/Mechanical/DrillingMechanicalIndexCalculator.cs:169` `"d exponent requires continuous rotary drilling with the bit on bottom.");`
+- `KickDetectionSystem.Domain/Algorithms/Mechanical/DrillingMechanicalIndexCalculator.cs:179` `"d exponent requires positive finite ROP, weight on bit, rotary speed, and bit diameter.");`
+- `KickDetectionSystem.Domain/Algorithms/Mechanical/DrillingMechanicalIndexCalculator.cs:225` `"Corrected d exponent requires an explicit normal density and actual mud-density or ECD basis.");`
+- `KickDetectionSystem.Domain/Algorithms/Mechanical/DrillingMechanicalIndexCalculator.cs:252` `const string reason = "MSE requires continuous rotary drilling with the bit on bottom.";`
+- `KickDetectionSystem.Domain/Algorithms/Mechanical/DrillingMechanicalIndexCalculator.cs:262` `const string reason = "MSE requires positive finite ROP, WOB, RPM and bit diameter, plus finite non-negative torque.";`
+- `KickDetectionSystem.Domain/Algorithms/Physical/HardEvidencePairEvaluator.cs:225` `// difference and volume integration require a true measured rate and`
+- `KickDetectionSystem.Infrastructure/DependencyInjection.cs:37` `"RealtimeIngestion requires WellKey, valid endpoint/limits, and the defined TCP-v1 field count when enabled.")`
+- `KickDetectionSystem.Infrastructure/DependencyInjection.cs:42` `serviceProvider.GetRequiredService<IOptions<KickDetectionBackendOptions>>().Value,`
+- `KickDetectionSystem.Infrastructure/DependencyInjection.cs:43` `serviceProvider.GetRequiredService<IOptions<RealtimeIngestionOptions>>().Value));`
+- `KickDetectionSystem.Infrastructure/DependencyInjection.cs:48` `serviceProvider.GetRequiredService<IOptions<KickDetectionBackendOptions>>().Value));`
+- `KickDetectionSystem.Infrastructure/DependencyInjection.cs:54` `var ingestion = serviceProvider.GetRequiredService<IOptions<RealtimeIngestionOptions>>().Value;`
+- `KickDetectionSystem.Infrastructure/DependencyInjection.cs:77` `services.AddSingleton<IRealtimeMonitoringService>(serviceProvider => serviceProvider.GetRequiredService<RealtimeMonitoringService>());`
+- `KickDetectionSystem.Infrastructure/Options/KickDetectionBackendOptions.cs:35` `public string RequireMysqlPassword()`
+- `KickDetectionSystem.Infrastructure/Options/KickDetectionBackendOptions.cs:70` `&& OutletSignalProfiles.TryGetValue(wellKey, out var profile))`
+- `KickDetectionSystem.Infrastructure/Services/FieldShadowCheckpointRepository.cs:161` `Password = _database.RequireMysqlPassword(),`
+- `KickDetectionSystem.Infrastructure/Services/MonitoringEventPersistenceRepository.cs:967` `Password = _database.RequireMysqlPassword(),`
+- `KickDetectionSystem.Infrastructure/Services/MonitoringRuntimeManager.cs:87` `throw new ArgumentException("Session code is required.", nameof(sessionCode));`
+- `KickDetectionSystem.Infrastructure/Services/MonitoringRuntimeManager.cs:89` `throw new ArgumentException("Well key is required.", nameof(wellKey));`
+- `KickDetectionSystem.Infrastructure/Services/MonitoringRuntimeManager.cs:335` `var engine = scope.ServiceProvider.GetRequiredService<IKickDetectionEngine>();`
+- `KickDetectionSystem.Infrastructure/Services/MonitoringRuntimeManager.cs:339` `var sourceGap = SourceContinuityProfiles.Resolve(_ingestionOptions.SourceContinuityProfile, _ingestionOptions.MaximumSampleGapSeconds);`
+- `KickDetectionSystem.Infrastructure/Services/MonitoringRuntimeManager.cs:350` `return profile.Trim().ToLowerInvariant() switch`
+- `KickDetectionSystem.Infrastructure/Services/MonitoringRuntimeManager.cs:355` `_ => throw new ArgumentOutOfRangeException(nameof(profile), profile, "Unknown source continuity profile."),`
+- `KickDetectionSystem.Infrastructure/Services/MonitoringRuntimeManager.cs:380` `: InvalidOperationException("SSE subscriber fell behind the bounded realtime buffer; reconnect is required to catch up.");`
+- `KickDetectionSystem.Infrastructure/Services/MySqlAuthUserService.cs:169` `Password = _options.RequireMysqlPassword(),`
+- `KickDetectionSystem.Infrastructure/Services/MySqlAuthUserService.cs:180` `connection.Open();`
+- `KickDetectionSystem.Infrastructure/Services/MySqlSystemSettingsService.cs:115` `Password = _options.RequireMysqlPassword(),`
+- `KickDetectionSystem.Infrastructure/Services/MySqlSystemSettingsService.cs:123` `connection.Open();`
+- `KickDetectionSystem.Infrastructure/Services/MySqlTokenSessionService.cs:156` `Password = _options.RequireMysqlPassword(),`
+- `KickDetectionSystem.Infrastructure/Services/MySqlTokenSessionService.cs:166` `connection.Open();`
+- `KickDetectionSystem.Infrastructure/Services/MySqlWarningEventReviewService.cs:238` `IncludeAcknowledged = false,`
+- `KickDetectionSystem.Infrastructure/Services/MySqlWarningEventReviewService.cs:301` `Password = _options.RequireMysqlPassword(),`
+- `KickDetectionSystem.Infrastructure/Services/MySqlWarningEventReviewService.cs:1069` `// not met the continuity requirement for an operator event.`
+- `KickDetectionSystem.Infrastructure/Services/MySqlWarningEventReviewService.cs:1103` `else if (!query.IncludeAcknowledged)`
+- `KickDetectionSystem.Infrastructure/Services/MySqlWellProfileService.cs:56` `public async Task<RealtimeWellboreProfileResponse?> GetWellboreAsync(long id, CancellationToken cancellationToken = default)`
+- `KickDetectionSystem.Infrastructure/Services/MySqlWellProfileService.cs:72` `var (wellName, requestedWellCode) = RequiredIdentity(request, allowGeneratedCode: true);`
+- `KickDetectionSystem.Infrastructure/Services/MySqlWellProfileService.cs:73` `var outletProfile = RequiredOutletProfile(request);`
+- `KickDetectionSystem.Infrastructure/Services/MySqlWellProfileService.cs:74` `var inletProfile = RequiredInletProfile(request);`
+- `KickDetectionSystem.Infrastructure/Services/MySqlWellProfileService.cs:75` `var pitCalibrationIdentity = RequiredPitCalibrationIdentity(request, allowUnconfigured: true);`
+- `KickDetectionSystem.Infrastructure/Services/MySqlWellProfileService.cs:142` `outlet_signal_type = outletProfile.SignalType,`
+- `KickDetectionSystem.Infrastructure/Services/MySqlWellProfileService.cs:143` `outlet_signal_unit = outletProfile.Unit,`
+- `KickDetectionSystem.Infrastructure/Services/MySqlWellProfileService.cs:144` `outlet_calibrated = outletProfile.Calibrated,`
+- `KickDetectionSystem.Infrastructure/Services/MySqlWellProfileService.cs:145` `inlet_signal_type = inletProfile.SignalType,`
+- `KickDetectionSystem.Infrastructure/Services/MySqlWellProfileService.cs:146` `inlet_signal_unit = inletProfile.Unit,`
+- `KickDetectionSystem.Infrastructure/Services/MySqlWellProfileService.cs:147` `inlet_calibrated = inletProfile.Calibrated,`
+- `KickDetectionSystem.Infrastructure/Services/MySqlWellProfileService.cs:200` `var (wellName, wellCode) = RequiredIdentity(request, allowGeneratedCode: false);`
+- `KickDetectionSystem.Infrastructure/Services/MySqlWellProfileService.cs:201` `var outletProfile = RequiredOutletProfile(request);`
+- `KickDetectionSystem.Infrastructure/Services/MySqlWellProfileService.cs:202` `var inletProfile = RequiredInletProfile(request);`
+- `KickDetectionSystem.Infrastructure/Services/MySqlWellProfileService.cs:284` `UserID = _options.MysqlUser, Password = _options.RequireMysqlPassword(), SslMode = MySqlSslMode.Disabled, CharacterSet = "utf8mb4",`
+- `KickDetectionSystem.Infrastructure/Services/MySqlWellProfileService.cs:296` `/// migration instruction instead of issuing an incomplete well profile.`
+- `KickDetectionSystem.Infrastructure/Services/MySqlWellProfileService.cs:316` `private static (string WellName, string WellCode) RequiredIdentity(WellProfileMutationRequest request, bool allowGeneratedCode)`
+- `KickDetectionSystem.Infrastructure/Services/MySqlWellProfileService.cs:331` `private static WellMasterOutletSignalProfile RequiredOutletProfile(WellProfileMutationRequest request)`
+- `KickDetectionSystem.Infrastructure/Services/MySqlWellProfileService.cs:346` `command.Parameters.AddWithValue("@outletSignalType", profile.SignalType);`
+- `KickDetectionSystem.Infrastructure/Services/MySqlWellProfileService.cs:347` `command.Parameters.AddWithValue("@outletSignalUnit", profile.Unit);`
+- `KickDetectionSystem.Infrastructure/Services/MySqlWellProfileService.cs:348` `command.Parameters.AddWithValue("@outletCalibrated", profile.Calibrated);`
+- `KickDetectionSystem.Infrastructure/Services/MySqlWellProfileService.cs:349` `command.Parameters.AddWithValue("@outletProfileVersion", profile.ProfileVersion);`
+- `KickDetectionSystem.Infrastructure/Services/MySqlWellProfileService.cs:352` `private static WellMasterInletSignalProfile RequiredInletProfile(WellProfileMutationRequest request)`
+- `KickDetectionSystem.Infrastructure/Services/MySqlWellProfileService.cs:379` `private static string RequiredPitCalibrationIdentity(WellProfileMutationRequest request, bool allowUnconfigured)`
+- `KickDetectionSystem.Infrastructure/Services/MySqlWellProfileService.cs:459` `// runtime-required column while retaining every template column,`
+- `KickDetectionSystem.Infrastructure/Services/MySqlWellProfileService.cs:537` `command.Parameters.AddWithValue("@inletSignalType", inletProfile.SignalType);`
+- `KickDetectionSystem.Infrastructure/Services/MySqlWellProfileService.cs:538` `command.Parameters.AddWithValue("@inletSignalUnit", inletProfile.Unit);`
+- `KickDetectionSystem.Infrastructure/Services/MySqlWellProfileService.cs:539` `command.Parameters.AddWithValue("@inletCalibrated", inletProfile.Calibrated);`
+- `KickDetectionSystem.Infrastructure/Services/MySqlWellProfileService.cs:540` `command.Parameters.AddWithValue("@inletProfileVersion", inletProfile.ProfileVersion);`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeFrameMapper.cs:51` `RequiredRecoveryFamilies = c.RequiredRecoveryFamilies.ToString(),`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeFrameMapper.cs:285` `RequiredHorizonSeconds = item.RequiredHorizonSeconds,`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeIngestionHostedService.cs:12` `/// one datagram per frame; TCP requires explicit LF framing and never guesses`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeIngestionRepository.cs:249` `foreach (var required in new[] { "well_id", "source_row_no", "ingest_raw_id", "sample_time" })`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeIngestionRepository.cs:250` `if (!actualColumns.Contains(required))`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeIngestionRepository.cs:251` `throw new TargetTableMissingException($"target_table_missing_required_column:{required}");`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeIngestionRepository.cs:395` `Password = _database.RequireMysqlPassword(),`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs:121` `|| inletProfile.SignalType != WellMasterOutletSignalContract.TrueFlowRate)`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs:156` `Passed = inletConfigured && inletProfile.SignalType == WellMasterOutletSignalContract.TrueFlowRate,`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs:157` `Status = !inletConfigured ? "FAIL" : inletProfile.SignalType == WellMasterOutletSignalContract.TrueFlowRate ? "PASS" : "NOT_EVALUABLE",`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs:158` `Reason = inletConfigured && inletProfile.SignalType == WellMasterOutletSignalContract.TrueFlowRate`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs:177` `? "UDP requires exactly one complete telemetry frame per datagram; source IP is not restricted."`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs:270` `? $"well_master profile valid: {outletProfile.SignalType}/{outletProfile.Unit}"`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs:275` `SignalType = inletProfile.SignalType,`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs:276` `Unit = inletProfile.Unit,`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs:277` `Calibrated = inletProfile.Calibrated,`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs:278` `ProfileVersion = inletProfile.ProfileVersion,`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs:609` `public async Task<RealtimeWellboreProfileResponse> GetWellboreProfileAsync(`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs:1078` `reconnectRequired = true,`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs:1200` `// whether the backend detector is still required.`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs:1234` `// Session-scoped stop is required for finite replay: stopping by well`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeTelemetryRepository.cs:31` `private static readonly string[] RequiredOutletProfileColumns =`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeTelemetryRepository.cs:48` `var outletProfileSchemaReady = RequiredOutletProfileColumns.All(masterColumns.Contains);`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeTelemetryRepository.cs:136` `=> await ReadTelemetryRowsAsync(well, startTime, endTime, limit, includeOfflineRecordedOperation: false, cancellationToken);`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeTelemetryRepository.cs:149` `=> await ReadTelemetryRowsAsync(well, startTime, endTime, limit, includeOfflineRecordedOperation: true, cancellationToken);`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeTelemetryRepository.cs:185` `bool includeOfflineRecordedOperation,`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeTelemetryRepository.cs:192` `if (includeOfflineRecordedOperation && actualColumns.Contains("ACTCOD"))`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeTelemetryRepository.cs:320` `public async Task<RealtimeWellboreProfileResponse> ReadWellboreProfileAsync(`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeTelemetryRepository.cs:358` `return new RealtimeWellboreProfileResponse`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeTelemetryRepository.cs:467` `Password = Options.RequireMysqlPassword(),`
+- `KickDetectionSystem.Infrastructure/Services/TelemetryFieldContract.cs:25` `bool Required);`
+- `KickDetectionSystem.Infrastructure/Services/TelemetryFieldContract.cs:31` `private static TelemetryFieldDefinition Field(int? index, string name, string source, string output, string rawUnit, string canonicalUnit, double multiplier, TelemetryFieldKind kind, TelemetrySemanticAuthority authority = TelemetrySemanticA`
+
+### SQL (251)
+- `KickDetectionSystem.Api/Auth/TokenAuthenticationHandler.cs:49` `return Request.Query.TryGetValue("access_token", out var token)`
+- `KickDetectionSystem.Api/Controllers/AuthController.cs:60` `.Where(item => !string.IsNullOrWhiteSpace(item))`
+- `KickDetectionSystem.Api/Controllers/RealtimeController.cs:38` `public async Task<IActionResult> GetPreview([FromQuery] string? wellId, [FromQuery] RealtimeQueryOptions query, CancellationToken cancellationToken)`
+- `KickDetectionSystem.Api/Controllers/RealtimeController.cs:47` `var data = await realtime.GetPreviewAsync(wellId, query, User.Identity?.Name, cancellationToken);`
+- `KickDetectionSystem.Api/Controllers/RealtimeController.cs:95` `.Where(item => !string.IsNullOrWhiteSpace(item.LastTime))`
+- `KickDetectionSystem.Api/Controllers/RealtimeController.cs:149` `public async Task<IActionResult> GetHistory(string wellKey, [FromQuery] RealtimeQueryOptions query, CancellationToken cancellationToken)`
+- `KickDetectionSystem.Api/Controllers/RealtimeController.cs:153` `var data = await realtime.GetHistoryPageAsync(wellKey, query, cancellationToken);`
+- `KickDetectionSystem.Api/Controllers/RealtimeController.cs:246` `public async Task<IActionResult> GetWellPreview(string wellKey, [FromQuery] RealtimeQueryOptions query, CancellationToken cancellationToken)`
+- `KickDetectionSystem.Api/Controllers/RealtimeController.cs:248` `var data = await realtime.GetPreviewAsync(wellKey, query, User.Identity?.Name, cancellationToken);`
+- `KickDetectionSystem.Api/Controllers/RealtimeController.cs:253` `public async Task Stream(string wellKey, [FromQuery] RealtimeQueryOptions query, CancellationToken cancellationToken)`
+- `KickDetectionSystem.Api/Controllers/RealtimeController.cs:262` `await realtime.WriteStreamAsync(Response, username, wellKey, query, cancellationToken);`
+- `KickDetectionSystem.Api/Controllers/WarningsController.cs:13` `public async Task<IActionResult> ListEvents([FromQuery] WarningEventReviewQuery query, CancellationToken cancellationToken)`
+- `KickDetectionSystem.Api/Controllers/WarningsController.cs:15` `var data = await warnings.ListAsync(query, cancellationToken);`
+- `KickDetectionSystem.Api/Controllers/WarningsController.cs:20` `public async Task<IActionResult> GetSummary([FromQuery] WarningEventReviewQuery query, CancellationToken cancellationToken)`
+- `KickDetectionSystem.Api/Controllers/WarningsController.cs:22` `var data = await warnings.GetSummaryAsync(query, cancellationToken);`
+- `KickDetectionSystem.Application/Abstractions/IRealtimeMonitoringService.cs:18` `Task<RealtimePreviewResponse> GetPreviewAsync(string wellKey, RealtimeQueryOptions query, string? username = null, CancellationToken cancellationToken = default);`
+- `KickDetectionSystem.Application/Abstractions/IRealtimeMonitoringService.cs:19` `Task<RealtimeHistoryPageResponse> GetHistoryPageAsync(string wellKey, RealtimeQueryOptions query, CancellationToken cancellationToken = default);`
+- `KickDetectionSystem.Application/Abstractions/IRealtimeMonitoringService.cs:21` `Task<MonitoringStopResult> StartSessionAsync(string username, string wellKey, RealtimeQueryOptions query, CancellationToken cancellationToken = default);`
+- `KickDetectionSystem.Application/Abstractions/IRealtimeMonitoringService.cs:25` `Task WriteStreamAsync(HttpResponse response, string username, string wellKey, RealtimeQueryOptions query, CancellationToken cancellationToken = default);`
+- `KickDetectionSystem.Application/Abstractions/IWarningEventReviewService.cs:7` `Task<WarningEventReviewPageResponse> ListAsync(WarningEventReviewQuery query, CancellationToken cancellationToken = default);`
+- `KickDetectionSystem.Application/Abstractions/IWarningEventReviewService.cs:9` `Task<WarningEventReviewSummaryResponse> GetSummaryAsync(WarningEventReviewQuery query, CancellationToken cancellationToken = default);`
+- `KickDetectionSystem.Domain/Algorithms/ConfigurationFingerprint.cs:72` `.Where(p => p.CanRead && p.CanWrite && p.GetIndexParameters().Length == 0)`
+- `KickDetectionSystem.Domain/Algorithms/PhysicalQualificationEngine.cs:501` `.Where(certificate => certificate.CompletedAt < _currentStoppedPumpCycle.StopStartedAt`
+- `KickDetectionSystem.Domain/Algorithms/ProvidedActcodOperationRecognition.cs:147` `}.Where(reason => reason is not null));`
+- `KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs:332` `.Where(IsAnchoredPitFamily)`
+- `KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs:336` `.Where(item => item.Kind == EvidenceKind.OutletIncreaseResidual)`
+- `KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs:551` `&& !evidence.Where(IsPitFamily).Any(item =>`
+- `KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs:880` `}.Where(item => item is not null).ToArray();`
+- `KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs:887` `}.Where(item => item is not null).ToArray();`
+- `KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs:900` `}.Where(item => item is not null).ToArray();`
+- `KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs:1203` `.Where(item => item is not null)`
+- `KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs:1657` `.Where(item => FamilyOf(item) == SeverityEvidenceDomain.Pressure)`
+- `KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs:1669` `.Where(IsPitFamily)`
+- `KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs:1683` `.Where(item => IsOutletFamily(item) && !IsSlowOutletTrend(item))`
+- `KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs:1694` `.Where(IsDensityFamily)`
+- `KickDetectionSystem.Domain/Algorithms/SignalPreprocessing.cs:240` `// density observations remain raw at query time.`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:1223` `/// answering from a per-channel queue turns each query into a scan of that`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:1225` `/// between O(capacity) and O(capacity/channels) per query, multiplied by every`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:2854` `foreach (var response in new[] { torque, hookLoad }.Where(item => item is not null))`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:2982` `_activeEvidence.Where(item => item.Direction is EvidenceDirection.Supporting or EvidenceDirection.Context).OrderBy(item => item.EventTime).ToArray(),`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:2983` `_activeEvidence.Where(item => item.Direction == EvidenceDirection.Opposing).OrderBy(item => item.EventTime).ToArray(),`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:3055` `.Where(item => item.Direction == EvidenceDirection.Supporting && item.Kind != EvidenceKind.HydraulicContradiction)`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:3347` `.Where(_duplicateIdentities.ContainsKey)`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:3712` `.Where(item => admitted.Get(item.Value.ChannelId).IsUsable)`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:3820` `.Where(item => item.Key.Contains(":" + channel + ":", StringComparison.OrdinalIgnoreCase))`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:3825` `.Where(item => item.Key.Contains(":" + channel + ":", StringComparison.OrdinalIgnoreCase))`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:3827` `.Where(item => item is not null)`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:3865` `.Where(item => item.Key.Contains(":" + channel + ":", StringComparison.OrdinalIgnoreCase))`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:3870` `.Where(item => item.Key.Contains(":" + channel + ":", StringComparison.OrdinalIgnoreCase))`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:3872` `.Where(item => item is not null)`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:3900` `.Where(item => item.Key.Contains(":" + channel + ":", StringComparison.OrdinalIgnoreCase)`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:4414` `.Where(values => values.Length > 0)`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:4480` `.Where(values => values.Length > 0)`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:4621` `.Where(item => item.Quality == ObservationQuality.Good).ToArray();`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:4648` `var bins = Enumerable.Range(0, 6).Select(index => pit.Where(item =>`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:4668` `.Where(item => item.Quality == ObservationQuality.Good).ToArray();`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:4683` `var settled = historical.Where(item => item.EventTime >= settledStart).ToArray();`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:4685` `.Where(item => item.Quality == ObservationQuality.Good).ToArray();`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:4772` `var anchor = values.Where(item => item.EventTime < split).ToArray();`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:4773` `var current = values.Where(item => item.EventTime >= split).ToArray();`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:4868` `var anchor = values.Where(item => item.EventTime < anchorBoundary).ToArray();`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:4869` `var current = values.Where(item => item.EventTime >= anchorBoundary).ToArray();`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:4887` `.Where(bin => bin.Length > 0)`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:4962` `var bins=Enumerable.Range(0,6).Select(i=>values.Where(v=>v.EventTime>=start+TimeSpan.FromSeconds(i*200)`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:4975` `var supportStart=values.Where(v=>v.Value>clean.Upper).Select(v=>v.EventTime).DefaultIfEmpty(bins[^1][0].EventTime).First();`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:5038` `var first = values.Where(item => item.EventTime < midpoint).ToArray();`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:5039` `var second = values.Where(item => item.EventTime >= midpoint).ToArray();`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:5056` `.Where(bin => bin.Length > 0)`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:5100` `.Where(item => item.Quality == ObservationQuality.Good).ToArray();`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:5103` `.Where(item => item.Quality == ObservationQuality.Good).ToArray();`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:5133` `var settledInlet = inlet.Where(item => item.EventTime >= settledStart).ToArray();`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:5134` `var settledSpm = spm.Where(item => item.EventTime >= settledStart).ToArray();`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:5135` `var settledOutlet = outlet.Where(item => item.EventTime >= settledStart).ToArray();`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:5175` `var earlyReturn = settledOutlet.Where(item => item.EventTime < trendMidpoint).ToArray();`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:5176` `var lateReturn = settledOutlet.Where(item => item.EventTime >= trendMidpoint).ToArray();`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:5219` `.Where(item => item.Disposition == ObservationDisposition.Measured`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:5266` `var ordered = values.Where(double.IsFinite).OrderBy(value => value).ToArray();`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:5492` `var firstMedian = Median(values.Where(item => item.EventTime < midpoint).Select(item => item.Value));`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:5493` `var secondMedian = Median(values.Where(item => item.EventTime >= midpoint).Select(item => item.Value));`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:5518` `.Where(item => item.EventTime >= eventTime - TimeSpan.FromSeconds(15))`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:5720` `.Where(item => item.Direction == EvidenceDirection.Supporting`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:5780` `.Where(IsMaturePitGainIncident)`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:5870` `.Where(item => item.IsUsable && admitted.Get(item.ChannelId).IsUsable && item.SiValue is { } value && value >= 0)`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:5885` `.Where(item => item.Direction == EvidenceDirection.Supporting`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:5959` `.Where(item => Family(item.Kind) == family`
+- `KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs:5963` `var supporting = current.Where(item => item.Direction == EvidenceDirection.Supporting).ToArray();`
+- `KickDetectionSystem.Domain/Algorithms/Physical/HardEvidencePairEvaluator.cs:88` `.Where(item => item.EventTime <= decisionTime`
+- `KickDetectionSystem.Domain/Algorithms/Physical/HardEvidencePairEvaluator.cs:105` `.Where(IsQualified)`
+- `KickDetectionSystem.Domain/Algorithms/Physical/HardEvidencePairEvaluator.cs:110` `.Where(item => item.Kind != EvidenceKind.PitIncreaseResidual`
+- `KickDetectionSystem.Domain/Algorithms/Physical/HardEvidencePairEvaluator.cs:211` `evidence = evidence.Where(item => !(`
+- `KickDetectionSystem.Domain/Algorithms/Physical/HardEvidencePairEvaluator.cs:261` `var left = evidence.Where(item => item.Kind == first`
+- `KickDetectionSystem.Domain/Algorithms/Physical/HardEvidencePairEvaluator.cs:263` `var right = evidence.Where(item => item.Kind == second`
+- `KickDetectionSystem.Infrastructure/Services/FieldShadowCheckpointRepository.cs:71` `// tail query, however, compares against rt_* sample_time in`
+- `KickDetectionSystem.Infrastructure/Services/MonitoringEventPersistenceRepository.cs:1034` `=> string.Join("、", signals.Where(static item => !string.IsNullOrWhiteSpace(item))).Trim();`
+- `KickDetectionSystem.Infrastructure/Services/MonitoringRuntimeManager.cs:148` `.Where(item => string.Equals(item.WellKey, wellKey, StringComparison.OrdinalIgnoreCase)`
+- `KickDetectionSystem.Infrastructure/Services/MonitoringRuntimeManager.cs:196` `.Where(runtime => runtime.LiveIngestionOwner == LiveIngestionOwner.RealtimeSession)`
+- `KickDetectionSystem.Infrastructure/Services/MonitoringRuntimeManager.cs:247` `.Where(pair => string.Equals(pair.Key, wellKey, StringComparison.OrdinalIgnoreCase))`
+- `KickDetectionSystem.Infrastructure/Services/MonitoringRuntimeManager.cs:250` `.Where(runtime => string.Equals(runtime.WellKey, wellKey, StringComparison.OrdinalIgnoreCase)))`
+- `KickDetectionSystem.Infrastructure/Services/MonitoringRuntimeManager.cs:321` `.Where(pair => ReferenceEquals(pair.Value, runtime))`
+- `KickDetectionSystem.Infrastructure/Services/MonitoringRuntimeManager.cs:724` `.Where(frame => IsAfter(frame, afterSampleTime, afterSourceRowNo))`
+- `KickDetectionSystem.Infrastructure/Services/MonitoringRuntimeManager.cs:750` `.Where(frame => IsAfter(frame, afterSampleTime, afterSourceRowNo))`
+- `KickDetectionSystem.Infrastructure/Services/MySqlAuthUserService.cs:54` `var json = JsonSerializer.Serialize(selectedWellIds.Where(item => !string.IsNullOrWhiteSpace(item)).Select(item => item.Trim()).Distinct(StringComparer.Ordinal).ToArray());`
+- `KickDetectionSystem.Infrastructure/Services/MySqlAuthUserService.cs:239` `return values.Where(item => !string.IsNullOrWhiteSpace(item)).Select(item => item.Trim()).Distinct(StringComparer.Ordinal).ToArray();`
+- `KickDetectionSystem.Infrastructure/Services/MySqlMonitoringSubscriptionStore.cs:84` `.Where(item => !string.Equals(item, normalizedWell, StringComparison.Ordinal))`
+- `KickDetectionSystem.Infrastructure/Services/MySqlMonitoringSubscriptionStore.cs:91` `.Where(item => !string.Equals(item, normalizedUser, StringComparison.Ordinal))`
+- `KickDetectionSystem.Infrastructure/Services/MySqlMonitoringSubscriptionStore.cs:137` `.Where(static item => !string.IsNullOrWhiteSpace(item))`
+- `KickDetectionSystem.Infrastructure/Services/MySqlMonitoringSubscriptionStore.cs:152` `.Where(static item => !string.IsNullOrWhiteSpace(item))`
+- `KickDetectionSystem.Infrastructure/Services/MySqlTokenSessionService.cs:182` `return values.Where(item => !string.IsNullOrWhiteSpace(item)).Select(item => item.Trim()).Distinct(StringComparer.Ordinal).ToArray();`
+- `KickDetectionSystem.Infrastructure/Services/MySqlWarningEventReviewService.cs:138` `public async Task<WarningEventReviewPageResponse> ListAsync(WarningEventReviewQuery query, CancellationToken cancellationToken = default)`
+- `KickDetectionSystem.Infrastructure/Services/MySqlWarningEventReviewService.cs:140` `var page = Math.Max(1, query.Page);`
+- `KickDetectionSystem.Infrastructure/Services/MySqlWarningEventReviewService.cs:141` `var pageSize = Math.Max(1, Math.Min(query.PageSize, 200));`
+- `KickDetectionSystem.Infrastructure/Services/MySqlWarningEventReviewService.cs:143` `var filter = WarningEventFilter.From(query);`
+- `KickDetectionSystem.Infrastructure/Services/MySqlWarningEventReviewService.cs:161` `public async Task<WarningEventReviewSummaryResponse> GetSummaryAsync(WarningEventReviewQuery query, CancellationToken cancellationToken = default)`
+- `KickDetectionSystem.Infrastructure/Services/MySqlWarningEventReviewService.cs:164` `return await ReadSummaryAsync(connection, WarningEventFilter.From(query), cancellationToken);`
+- `KickDetectionSystem.Infrastructure/Services/MySqlWarningEventReviewService.cs:246` `explicitIds = request.WarningIds.Where(id => id > 0).Distinct().Take(maxCount).ToArray();`
+- `KickDetectionSystem.Infrastructure/Services/MySqlWarningEventReviewService.cs:710` `.Where(static signal => !IsGenericParameter(signal))`
+- `KickDetectionSystem.Infrastructure/Services/MySqlWarningEventReviewService.cs:943` `.Where(static signal => !IsGenericParameter(signal))`
+- `KickDetectionSystem.Infrastructure/Services/MySqlWarningEventReviewService.cs:963` `.Where(static signal => !string.IsNullOrWhiteSpace(signal))`
+- `KickDetectionSystem.Infrastructure/Services/MySqlWarningEventReviewService.cs:965` `.Where(static signal => !string.IsNullOrWhiteSpace(signal))`
+- `KickDetectionSystem.Infrastructure/Services/MySqlWarningEventReviewService.cs:1065` `public static WarningEventFilter From(WarningEventReviewQuery query)`
+- `KickDetectionSystem.Infrastructure/Services/MySqlWarningEventReviewService.cs:1078` `var wellId = string.IsNullOrWhiteSpace(query.WellId) ? null : query.WellId.Trim();`
+- `KickDetectionSystem.Infrastructure/Services/MySqlWarningEventReviewService.cs:1079` `var sessionCode = string.IsNullOrWhiteSpace(query.SessionCode) ? null : query.SessionCode.Trim();`
+- `KickDetectionSystem.Infrastructure/Services/MySqlWarningEventReviewService.cs:1080` `var status = NormalizeStatus(query.Status);`
+- `KickDetectionSystem.Infrastructure/Services/MySqlWarningEventReviewService.cs:1081` `var level = query.Level is >= 0 and <= 4 ? query.Level : null;`
+- `KickDetectionSystem.Infrastructure/Services/MySqlWarningEventReviewService.cs:1103` `else if (!query.IncludeAcknowledged)`
+- `KickDetectionSystem.Infrastructure/Services/OperatorEventPresentationBuilder.cs:26` `.Where(item => !string.Equals(item.Channel, "post_stop_pit_trend", StringComparison.OrdinalIgnoreCase))`
+- `KickDetectionSystem.Infrastructure/Services/OperatorEventPresentationBuilder.cs:27` `.Where(item => stoppedPhase ? IsStoppedOutlet(item) : !IsStoppedOutlet(item))`
+- `KickDetectionSystem.Infrastructure/Services/OperatorEventPresentationBuilder.cs:28` `.Where(item => item.Direction == EvidenceDirection.Supporting)`
+- `KickDetectionSystem.Infrastructure/Services/OperatorEventPresentationBuilder.cs:29` `.Where(item => item.Quality == ObservationQuality.Good && item.Availability == EvidenceAvailability.Observed)`
+- `KickDetectionSystem.Infrastructure/Services/OperatorEventPresentationBuilder.cs:30` `.Where(item => input.DecisionAt is not { } at`
+- `KickDetectionSystem.Infrastructure/Services/OperatorEventPresentationBuilder.cs:32` `.Where(item => item.Measurement is not { } measurement`
+- `KickDetectionSystem.Infrastructure/Services/OperatorEventPresentationBuilder.cs:39` `.Where(item => item.Channel != "operation_pit_stabilization")`
+- `KickDetectionSystem.Infrastructure/Services/OperatorEventPresentationBuilder.cs:41` `.Where(static label => !string.IsNullOrWhiteSpace(label))`
+- `KickDetectionSystem.Infrastructure/Services/OperatorEventPresentationBuilder.cs:52` `.Concat((input.UnavailableChannels ?? Array.Empty<string>()).Select(channel => ChannelLabel(channel, null)).Where(static item => !string.IsNullOrWhiteSpace(item)).Select(static item => item!))`
+- `KickDetectionSystem.Infrastructure/Services/OperatorEventPresentationBuilder.cs:53` `.Where(static item => !string.IsNullOrWhiteSpace(item))`
+- `KickDetectionSystem.Infrastructure/Services/OperatorEventPresentationBuilder.cs:87` `.Where(item => item.Kind != EvidenceKind.MechanicalResponse && item.Channel != "operation_pit_stabilization")`
+- `KickDetectionSystem.Infrastructure/Services/OperatorEventPresentationBuilder.cs:89` `.Where(static label => !string.IsNullOrWhiteSpace(label))`
+- `KickDetectionSystem.Infrastructure/Services/OperatorEventPresentationBuilder.cs:140` `foreach (var atom in evidence.Where(item => item.Kind == EvidenceKind.PitIncreaseResidual).DistinctBy(item => item.Channel))`
+- `KickDetectionSystem.Infrastructure/Services/OperatorEventPresentationBuilder.cs:169` `.Where(item => item.Kind == EvidenceKind.SensorFaultEvidence)`
+- `KickDetectionSystem.Infrastructure/Services/OperatorEventPresentationBuilder.cs:171` `.Where(static label => !string.IsNullOrWhiteSpace(label))`
+- `KickDetectionSystem.Infrastructure/Services/OperatorEventPresentationBuilder.cs:175` `.Concat((input.UnavailableChannels ?? Array.Empty<string>()).Select(channel => ChannelLabel(channel, null)).Where(static item => !string.IsNullOrWhiteSpace(item)).Select(static item => item!))`
+- `KickDetectionSystem.Infrastructure/Services/OperatorEventPresentationBuilder.cs:176` `.Where(static label => !string.IsNullOrWhiteSpace(label))`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeFieldShadowRuntimeHostedService.cs:66` `// catch-up, even when the source tail query briefly`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeFieldShadowRuntimeHostedService.cs:183` `// exact source-civil cursor used by the query.`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeFrameMapper.cs:59` `Raw(row, "standpipe_pressure_mpa"),`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeFrameMapper.cs:60` `Raw(row, "casing_pressure_mpa"),`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeFrameMapper.cs:61` `Raw(row, "total_pit_volume_m3"),`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeFrameMapper.cs:62` `Raw(row, "outlet_flow_raw"),`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeFrameMapper.cs:65` `Raw(row, "outlet_density_g_cm3"),`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeFrameMapper.cs:66` `Raw(row, "total_gas_pct"),`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeFrameMapper.cs:91` `InletRaw = Raw(row, "inlet_flow_raw"),`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeFrameMapper.cs:92` `OutletRaw = Raw(row, "outlet_flow_raw"),`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeFrameMapper.cs:93` `PoolRaw = Raw(row, "total_pit_volume_m3"),`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeFrameMapper.cs:94` `Spp = Raw(row, "standpipe_pressure_mpa"),`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeFrameMapper.cs:95` `Cp = Raw(row, "casing_pressure_mpa"),`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeFrameMapper.cs:96` `Gas = Raw(row, "total_gas_pct"),`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeFrameMapper.cs:97` `BitDepth = Raw(row, "bit_depth_m"),`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeFrameMapper.cs:98` `WellDepth = Raw(row, "well_depth_m"),`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeFrameMapper.cs:99` `HookLoad = Raw(row, "hook_load_kn"),`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeFrameMapper.cs:100` `Wob = Raw(row, "wob_kn"),`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeFrameMapper.cs:101` `RotaryRpm = Raw(row, "rotary_rpm"),`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeFrameMapper.cs:102` `Torque = Raw(row, "torque_knm"),`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeFrameMapper.cs:106` `HookHeight = Raw(row, "hook_height_m"),`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeFrameMapper.cs:118` `InletDensity = Raw(row, "inlet_density_g_cm3"),`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeFrameMapper.cs:119` `OutletDensity = Raw(row, "outlet_density_g_cm3"),`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeFrameMapper.cs:120` `InletTemperature = Raw(row, "inlet_temperature_c"),`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeFrameMapper.cs:121` `OutletTemperature = Raw(row, "outlet_temperature_c"),`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeFrameMapper.cs:122` `C1 = Raw(row, "methane_c1_pct"),`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeFrameMapper.cs:125` `CO2 = Raw(row, "carbon_dioxide_pct"),`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeFrameMapper.cs:162` `.Where(item => item.Direction == EvidenceDirection.Supporting)`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeFrameMapper.cs:348` `var channelStates = states.Where(item => IsStateForChannel(item.Key, definition.Channel)).ToArray();`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeFrameMapper.cs:434` `private static double? Raw(IReadOnlyDictionary<string, string?> row, string key)`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeIngestionParser.cs:51` `foreach (var field in TelemetryFieldContract.MainlineFields.Where(item => item.TcpIndex.HasValue && item.TcpIndex.Value != 0))`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeIngestionRepository.cs:169` `WHERE (wm.well_key = @wellKey OR wm.well_name_std = @wellKey)`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeIngestionRepository.cs:262` `.Where(field => field.TcpIndex.HasValue && field.TcpIndex.Value != 0 && actualColumns.Contains(field.SourceColumn))`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs:313` `RealtimeQueryOptions query,`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs:321` `// method so the query cannot accidentally become a finite replay.`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs:322` `var previewMode = string.IsNullOrWhiteSpace(query.MonitoringMode)`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs:324` `: query.MonitoringMode.Trim();`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs:326` `var window = ResolveWindow(well, query);`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs:327` `if (!isHistoryReplay && string.IsNullOrWhiteSpace(query.EndTime))`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs:340` `var afterSampleTime = NormalizeSourceWindowBound(query.AfterSampleTime);`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs:341` `var afterSourceRowNo = query.AfterSourceRowNo is { } requestedRowNo && requestedRowNo >= 0`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs:344` `var warmupMinutes = ResolveWarmupMinutes(query, isHistoryReplay);`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs:346` `var previewLimit = Math.Clamp(query.Limit ?? MaxInMemoryPreviewFrames, 1, MaxInMemoryPreviewFrames);`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs:347` `var effectiveSessionCode = query.SessionCode`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs:351` `var canonicalRuntime = !string.IsNullOrWhiteSpace(query.SessionCode)`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs:352` `? _runtimeManager.Find(query.SessionCode)`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs:369` `SessionCode = query.SessionCode ?? canonicalRuntime.SessionCode,`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs:400` `using var ephemeralRuntime = query.PersistEvents ? null`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs:404` `// the response. Returning a different preview id made the UI query an`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs:411` `if (query.PersistEvents)`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs:438` `if (query.PersistEvents) runtime.Publish(frame);`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs:449` `if (query.PersistEvents)`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs:451` `.Where(frame => IsAtOrAfter(frame.SampleTime, window.Start)`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs:490` `RealtimeQueryOptions query,`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs:494` `var window = ResolveWindow(well, query);`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs:495` `var warmupMinutes = ResolveWarmupMinutes(query, isHistoryReplay: true);`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs:497` `var pageSize = Math.Clamp(query.PageSize ?? 500, 1, MaxHistoryPageSize);`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs:498` `var page = Math.Max(1, query.Page ?? 1);`
+
+### Upload (2)
+- `KickDetectionSystem.Infrastructure/Services/FieldShadowCheckpointRepository.cs:94` `public async Task SaveAsync(`
+- `KickDetectionSystem.Infrastructure/Services/RealtimeFieldShadowRuntimeHostedService.cs:223` `await checkpoints.SaveAsync(`

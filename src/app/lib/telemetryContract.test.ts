@@ -4,6 +4,7 @@ import {
   computeObservedFlowDelta,
   outletDisplayLabel,
   outletDisplayUnit,
+  outletParameterText,
   wellMasterOutletProfile,
   isTrueFlowSemantic,
   isValveOpeningSemantic,
@@ -68,6 +69,12 @@ test('outlet semantic label: proxy → 出口流量', () => {
 test('outlet semantic label: Unknown → 出口流量', () => {
   assert.equal(outletDisplayLabel('UnknownProxy'), '出口流量');
   assert.equal(outletDisplayLabel(undefined), '出口流量');
+});
+
+test('legacy outlet labels use the log sheet name without altering values or units', () => {
+  assert.equal(outletParameterText('出口挡板开度由 20% 升至 32%'), '出口流量由 20% 升至 32%');
+  assert.equal(outletParameterText('出口开度、出口信号、出口流量信号'), '出口流量、出口流量、出口流量');
+  assert.equal(outletParameterText('出口流量 18 L/s'), '出口流量 18 L/s');
 });
 
 test('outlet display unit: ValveOpening → %', () => {

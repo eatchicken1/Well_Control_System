@@ -2,6 +2,21 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { operatorEventPresentation } from './operatorEventPresentation.ts';
 
+test('PascalCase replay evidence preserves zero readings, units, and observation time', () => {
+  const observationTime = '2025-08-25T04:53:57+08:00';
+  const presentation = operatorEventPresentation({ Warning: { Presentation: {
+    SuggestedAction:'核对现场记录',
+    Comparisons:[{
+      Channel:'outlet_flow', Parameter:'出口流量', Unit:'%', ObservationTime:observationTime,
+      Retained:true, ReferenceValue:0, ObservedValue:8.2, Change:8.2,
+    }],
+  } } }, 2);
+  const [comparison] = presentation.comparisons ?? [];
+  assert.equal(presentation.suggestedAction, '核对现场记录');
+  assert.deepEqual([comparison.channel,comparison.observationTime,comparison.unit,comparison.retained,comparison.referenceValue,comparison.change],
+    ['outlet_flow',observationTime,'%',true,0,8.2]);
+});
+
 /**
  * The realtime SSE frames are serialized by the backend with
  * `System.Text.Json` defaults (PascalCase), while every MVC endpoint answers in

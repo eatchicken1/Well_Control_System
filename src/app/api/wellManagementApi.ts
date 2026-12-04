@@ -5,6 +5,7 @@ export interface WellProfile {
   wellId: number;
   wellName: string;
   wellCode: string;
+  profileVersion?: string;
   blockName?: string | null;
   fieldName?: string | null;
   targetLayer?: string | null;
@@ -62,7 +63,7 @@ export interface WellProfileMutationRequest extends WellProfileMeasurementContra
 }
 
 export type CreateWellProfileRequest = WellProfileMutationRequest;
-export type UpdateWellProfileRequest = Omit<WellProfileMutationRequest, 'wellCode'> & { wellCode: string };
+export type UpdateWellProfileRequest = Omit<WellProfileMutationRequest, 'wellCode'> & { wellCode: string; profileVersion?: string };
 
 const baseUrl = '/api/well-management';
 

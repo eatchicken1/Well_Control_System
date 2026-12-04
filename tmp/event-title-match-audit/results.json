@@ -1,0 +1,432 @@
+[
+  {
+    "id": "丰深1-EV-0001/first_l4",
+    "source": "D:\\swpu_research\\data\\ret\\detection_optimization_20261022\\candidate_fixed\\part2\\丰深1-EV-0001.full.window.algorithm.csv",
+    "sampleTime": "2025-08-25 04:52:01.000000",
+    "publicLevel": "4",
+    "hydraulicPhase": "StablePumping",
+    "pit": 203.69,
+    "pressure": 26.3,
+    "outlet": 25.37,
+    "presentation": {
+      "status": "溢流风险告警",
+      "suggestedAction": "请按现场井控程序复核池量、地面补液记录和停泵流动情况。",
+      "uncertainties": [],
+      "title": "L4：总池体积偏高、总池体积短时增加、立压短时下降",
+      "description": "总池体积（03:31:34–04:52:01）：本工况锚点203.59m³，末段中位数204.36m³，高0.77m³；04:51:38 总池体积（04:51:08–04:51:38）：窗口前段参考202.87m³，末段中位数204.74m³，高1.87m³；立压（04:47:02–04:52:01）：窗口前段参考28.39MPa，末段中位数26.61MPa，低1.78MPa。",
+      "primaryParameter": "总池体积偏高",
+      "abnormalParameters": [
+        "总池体积偏高",
+        "总池体积短时增加",
+        "立压短时下降"
+      ],
+      "physicalFacts": [
+        "总池体积（03:31:34–04:52:01）：本工况锚点203.59m³，末段中位数204.36m³，高0.77m³",
+        "04:51:38 总池体积（04:51:08–04:51:38）：窗口前段参考202.87m³，末段中位数204.74m³，高1.87m³",
+        "立压（04:47:02–04:52:01）：窗口前段参考28.39MPa，末段中位数26.61MPa，低1.78MPa"
+      ]
+    },
+    "persistedReview": {
+      "title": "L4：总池体积偏高、总池体积短时增加、立压短时下降",
+      "primaryParameter": "总池体积偏高",
+      "parameters": [
+        "总池体积偏高",
+        "总池体积短时增加",
+        "立压短时下降"
+      ],
+      "description": "总池体积（03:31:34–04:52:01）：本工况锚点203.59m³，末段中位数204.36m³，高0.77m³；04:51:38 总池体积（04:51:08–04:51:38）：窗口前段参考202.87m³，末段中位数204.74m³，高1.87m³；立压（04:47:02–04:52:01）：窗口前段参考28.39MPa，末段中位数26.61MPa，低1.78MPa。"
+    },
+    "projectionAfterObservation": {
+      "eventSpans": [
+        {
+          "eventTitle": "L4：总池体积偏高、总池体积短时增加、立压短时下降",
+          "physicalDescription": "总池体积（03:31:34–04:52:01）：本工况锚点203.59m³，末段中位数204.36m³，高0.77m³；04:51:38 总池体积（04:51:08–04:51:38）：窗口前段参考202.87m³，末段中位数204.74m³，高1.87m³；立压（04:47:02–04:52:01）：窗口前段参考28.39MPa，末段中位数26.61MPa，低1.78MPa。",
+          "primaryParameter": "总池体积偏高",
+          "abnormalParameters": [
+            "总池体积偏高",
+            "总池体积短时增加",
+            "立压短时下降"
+          ],
+          "eventId": "audit-fengshen:candidate-2",
+          "incidentId": 2,
+          "sampleCount": 1,
+          "startTime": "2025-08-25 04:51:02.000000",
+          "endTime": null,
+          "currentLevel": 4,
+          "highestLevel": 4,
+          "status": "Open",
+          "lifecycleStatus": "Open",
+          "resolution": null
+        }
+      ],
+      "lifecycleEvents": [
+        {
+          "eventId": "",
+          "incidentId": 2,
+          "timestamp": "2025-08-25 04:52:01.000000",
+          "eventName": "public_level_changed",
+          "eventState": "Open",
+          "reason": "",
+          "publicLevel": 4,
+          "formalEvalLevel": 4
+        }
+      ]
+    }
+  },
+  {
+    "id": "丰深1-EV-0001/first_post_stop",
+    "source": "D:\\swpu_research\\data\\ret\\detection_optimization_20261022\\candidate_fixed\\part2\\丰深1-EV-0001.full.window.algorithm.csv",
+    "sampleTime": "2025-08-25 04:52:48.000000",
+    "publicLevel": "4",
+    "hydraulicPhase": "PumpStopped",
+    "pit": 204.08,
+    "pressure": 1.52,
+    "outlet": 23.01,
+    "presentation": {
+      "status": "停泵流动核查",
+      "suggestedAction": "核查停泵后的出口流动状态。",
+      "uncertainties": [
+        "出口为相对信号，不能计算返出体积或进出口流量差"
+      ],
+      "title": "L4：停泵后出口流量持续不断流",
+      "description": "停泵后出口流量持续非零。",
+      "primaryParameter": "停泵后出口流量持续不断流",
+      "abnormalParameters": [
+        "停泵后出口流量持续不断流"
+      ],
+      "physicalFacts": [
+        "停泵后出口流量持续非零"
+      ]
+    },
+    "persistedReview": {
+      "title": "L4：停泵后出口流量持续不断流",
+      "primaryParameter": "停泵后出口流量持续不断流",
+      "parameters": [
+        "停泵后出口流量持续不断流"
+      ],
+      "description": "停泵后出口流量持续非零。"
+    },
+    "projectionAfterObservation": {
+      "eventSpans": [
+        {
+          "eventTitle": "L4：停泵后出口流量持续不断流",
+          "physicalDescription": "停泵后出口流量持续非零。",
+          "primaryParameter": "停泵后出口流量持续不断流",
+          "abnormalParameters": [
+            "停泵后出口流量持续不断流"
+          ],
+          "eventId": "audit-fengshen:candidate-2",
+          "incidentId": 2,
+          "sampleCount": 2,
+          "startTime": "2025-08-25 04:51:02.000000",
+          "endTime": null,
+          "currentLevel": 4,
+          "highestLevel": 4,
+          "status": "Open",
+          "lifecycleStatus": "Open",
+          "resolution": null
+        }
+      ],
+      "lifecycleEvents": [
+        {
+          "eventId": "",
+          "incidentId": 2,
+          "timestamp": "2025-08-25 04:52:01.000000",
+          "eventName": "public_level_changed",
+          "eventState": "Open",
+          "reason": "",
+          "publicLevel": 4,
+          "formalEvalLevel": 4
+        }
+      ]
+    }
+  },
+  {
+    "id": "丰深1-EV-0001/first_l2",
+    "source": "D:\\swpu_research\\data\\ret\\detection_optimization_20261022\\candidate_fixed\\part2\\丰深1-EV-0001.full.window.algorithm.csv",
+    "sampleTime": "2025-08-25 04:56:23.000000",
+    "publicLevel": "2",
+    "hydraulicPhase": "PumpStopped",
+    "pit": 207.61,
+    "pressure": 0,
+    "outlet": 3.78,
+    "presentation": {
+      "status": "停泵流动核查",
+      "suggestedAction": "核查停泵后的出口流动状态。",
+      "uncertainties": [
+        "出口为相对信号，不能计算返出体积或进出口流量差"
+      ],
+      "title": "L2：停泵后出口流量持续不断流",
+      "description": "停泵后出口流量持续非零。",
+      "primaryParameter": "停泵后出口流量持续不断流",
+      "abnormalParameters": [
+        "停泵后出口流量持续不断流"
+      ],
+      "physicalFacts": [
+        "停泵后出口流量持续非零"
+      ]
+    },
+    "persistedReview": {
+      "title": "L4：停泵后出口流量持续不断流",
+      "primaryParameter": "停泵后出口流量持续不断流",
+      "parameters": [
+        "停泵后出口流量持续不断流"
+      ],
+      "description": "停泵后出口流量持续非零。"
+    },
+    "projectionAfterObservation": {
+      "eventSpans": [
+        {
+          "eventTitle": "L2：停泵后出口流量持续不断流",
+          "physicalDescription": "停泵后出口流量持续非零。",
+          "primaryParameter": "停泵后出口流量持续不断流",
+          "abnormalParameters": [
+            "停泵后出口流量持续不断流"
+          ],
+          "eventId": "audit-fengshen:candidate-2",
+          "incidentId": 2,
+          "sampleCount": 3,
+          "startTime": "2025-08-25 04:51:02.000000",
+          "endTime": null,
+          "currentLevel": 2,
+          "highestLevel": 4,
+          "status": "Open",
+          "lifecycleStatus": "Open",
+          "resolution": null
+        }
+      ],
+      "lifecycleEvents": [
+        {
+          "eventId": "",
+          "incidentId": 2,
+          "timestamp": "2025-08-25 04:52:01.000000",
+          "eventName": "public_level_changed",
+          "eventState": "Open",
+          "reason": "",
+          "publicLevel": 4,
+          "formalEvalLevel": 4
+        },
+        {
+          "eventId": "",
+          "incidentId": 2,
+          "timestamp": "2025-08-25 04:56:23.000000",
+          "eventName": "public_level_changed",
+          "eventState": "Open",
+          "reason": "",
+          "publicLevel": 2,
+          "formalEvalLevel": 2
+        }
+      ]
+    }
+  },
+  {
+    "id": "蓬兴1-EV-0002/first_l2",
+    "source": "D:\\swpu_research\\data\\ret\\detection_optimization_20261022\\candidate_fixed\\part2\\蓬兴1-EV-0002.full.window.algorithm.csv",
+    "sampleTime": "2024-09-13 10:52:05.000000",
+    "publicLevel": "2",
+    "hydraulicPhase": "StablePumping",
+    "pit": 150.63,
+    "pressure": 31.88,
+    "outlet": 51.26,
+    "presentation": {
+      "status": "溢流待核查",
+      "suggestedAction": "请按现场井控程序复核池量、地面补液记录和停泵流动情况。",
+      "uncertainties": [],
+      "title": "L2：总池体积短时增加",
+      "description": "总池体积（10:51:35–10:52:05）：窗口前段参考149.78m³，末段中位数150.75m³，高0.97m³。",
+      "primaryParameter": "总池体积短时增加",
+      "abnormalParameters": [
+        "总池体积短时增加"
+      ],
+      "physicalFacts": [
+        "总池体积（10:51:35–10:52:05）：窗口前段参考149.78m³，末段中位数150.75m³，高0.97m³"
+      ]
+    },
+    "persistedReview": {
+      "title": "L2：总池体积短时增加",
+      "primaryParameter": "总池体积短时增加",
+      "parameters": [
+        "总池体积短时增加"
+      ],
+      "description": "总池体积（10:51:35–10:52:05）：窗口前段参考149.78m³，末段中位数150.75m³，高0.97m³。"
+    },
+    "projectionAfterObservation": null
+  },
+  {
+    "id": "蓬兴1-EV-0002/first_post_stop",
+    "source": "D:\\swpu_research\\data\\ret\\detection_optimization_20261022\\candidate_fixed\\part2\\蓬兴1-EV-0002.full.window.algorithm.csv",
+    "sampleTime": "2024-09-13 12:53:09.000000",
+    "publicLevel": "2",
+    "hydraulicPhase": "PumpStopped",
+    "pit": 152.01,
+    "pressure": 0,
+    "outlet": 33.82,
+    "presentation": {
+      "status": "停泵流动核查",
+      "suggestedAction": "核查停泵后的出口流动状态。",
+      "uncertainties": [
+        "出口为相对信号，不能计算返出体积或进出口流量差"
+      ],
+      "title": "L2：停泵后出口流量持续不断流",
+      "description": "停泵后出口流量持续非零。",
+      "primaryParameter": "停泵后出口流量持续不断流",
+      "abnormalParameters": [
+        "停泵后出口流量持续不断流"
+      ],
+      "physicalFacts": [
+        "停泵后出口流量持续非零"
+      ]
+    },
+    "persistedReview": {
+      "title": "L2：停泵后出口流量持续不断流",
+      "primaryParameter": "停泵后出口流量持续不断流",
+      "parameters": [
+        "停泵后出口流量持续不断流"
+      ],
+      "description": "停泵后出口流量持续非零。"
+    },
+    "projectionAfterObservation": null
+  },
+  {
+    "id": "蓬阳113-EV-0001/first_l2",
+    "source": "D:\\swpu_research\\data\\ret\\detection_optimization_20261022\\candidate_fixed\\part2\\蓬阳113-EV-0001.full.window.algorithm.csv",
+    "sampleTime": "2025-06-07 09:22:03.000000",
+    "publicLevel": "2",
+    "hydraulicPhase": "StablePumping",
+    "pit": 142.5,
+    "pressure": 18.82,
+    "outlet": 37.24,
+    "presentation": {
+      "status": "溢流待核查",
+      "suggestedAction": "请按现场井控程序复核池量、地面补液记录和停泵流动情况。",
+      "uncertainties": [],
+      "title": "L2：总池体积偏高",
+      "description": "总池体积（09:11:39–09:22:03）：本工况锚点141.88m³，末段中位数143.45m³，高1.57m³。",
+      "primaryParameter": "总池体积偏高",
+      "abnormalParameters": [
+        "总池体积偏高"
+      ],
+      "physicalFacts": [
+        "总池体积（09:11:39–09:22:03）：本工况锚点141.88m³，末段中位数143.45m³，高1.57m³"
+      ]
+    },
+    "persistedReview": {
+      "title": "L2：总池体积偏高",
+      "primaryParameter": "总池体积偏高",
+      "parameters": [
+        "总池体积偏高"
+      ],
+      "description": "总池体积（09:11:39–09:22:03）：本工况锚点141.88m³，末段中位数143.45m³，高1.57m³。"
+    },
+    "projectionAfterObservation": null
+  },
+  {
+    "id": "蓬阳113-EV-0001/first_post_stop",
+    "source": "D:\\swpu_research\\data\\ret\\detection_optimization_20261022\\candidate_fixed\\part2\\蓬阳113-EV-0001.full.window.algorithm.csv",
+    "sampleTime": "2025-06-07 09:43:33.000000",
+    "publicLevel": "2",
+    "hydraulicPhase": "PumpStopped",
+    "pit": 147.68,
+    "pressure": 1.05,
+    "outlet": 35.28,
+    "presentation": {
+      "status": "停泵流动核查",
+      "suggestedAction": "核查停泵后的出口流动状态。",
+      "uncertainties": [
+        "出口为相对信号，不能计算返出体积或进出口流量差"
+      ],
+      "title": "L2：停泵后出口流量持续不断流",
+      "description": "停泵后出口流量持续非零。",
+      "primaryParameter": "停泵后出口流量持续不断流",
+      "abnormalParameters": [
+        "停泵后出口流量持续不断流"
+      ],
+      "physicalFacts": [
+        "停泵后出口流量持续非零"
+      ]
+    },
+    "persistedReview": {
+      "title": "L2：停泵后出口流量持续不断流",
+      "primaryParameter": "停泵后出口流量持续不断流",
+      "parameters": [
+        "停泵后出口流量持续不断流"
+      ],
+      "description": "停泵后出口流量持续非零。"
+    },
+    "projectionAfterObservation": null
+  },
+  {
+    "id": "包004-X6-EV-0001/first_l2",
+    "source": "D:\\swpu_research\\data\\ret\\detection_optimization_20261022\\candidate_fixed\\part0\\包004-X6-EV-0001.full.window.algorithm.csv",
+    "sampleTime": "2019-05-31 21:45:55.000000",
+    "publicLevel": "2",
+    "hydraulicPhase": "StablePumping",
+    "pit": 148.58,
+    "pressure": 24.8,
+    "outlet": 79.6918,
+    "presentation": {
+      "status": "溢流待核查",
+      "suggestedAction": "请按现场井控程序复核池量、地面补液记录和停泵流动情况。",
+      "uncertainties": [
+        "出口为相对信号，不能计算返出体积或进出口流量差"
+      ],
+      "title": "L2：出口流量短时抬升、出口钻井液密度低于参考",
+      "description": "出口流量（21:40:55–21:45:55）：窗口前段参考72.76%，末段中位数79.18%，高6.42个百分点；出口钻井液密度：同工况参考2.13g/cm³，观测值2.05g/cm³，低0.08g/cm³。",
+      "primaryParameter": "出口流量短时抬升",
+      "abnormalParameters": [
+        "出口流量短时抬升",
+        "出口钻井液密度低于参考"
+      ],
+      "physicalFacts": [
+        "出口流量（21:40:55–21:45:55）：窗口前段参考72.76%，末段中位数79.18%，高6.42个百分点",
+        "出口钻井液密度：同工况参考2.13g/cm³，观测值2.05g/cm³，低0.08g/cm³"
+      ]
+    },
+    "persistedReview": {
+      "title": "L2：出口流量短时抬升、出口钻井液密度低于参考",
+      "primaryParameter": "出口流量短时抬升",
+      "parameters": [
+        "出口流量短时抬升",
+        "出口钻井液密度低于参考"
+      ],
+      "description": "出口流量（21:40:55–21:45:55）：窗口前段参考72.76%，末段中位数79.18%，高6.42个百分点；出口钻井液密度：同工况参考2.13g/cm³，观测值2.05g/cm³，低0.08g/cm³。"
+    },
+    "projectionAfterObservation": null
+  },
+  {
+    "id": "包004-X6-EV-0001/first_l4",
+    "source": "D:\\swpu_research\\data\\ret\\detection_optimization_20261022\\candidate_fixed\\part0\\包004-X6-EV-0001.full.window.algorithm.csv",
+    "sampleTime": "2019-05-31 23:34:46.000000",
+    "publicLevel": "4",
+    "hydraulicPhase": "StablePumping",
+    "pit": 153.4,
+    "pressure": 12.75,
+    "outlet": 63.0137,
+    "presentation": {
+      "status": "溢流风险告警",
+      "suggestedAction": "请按现场井控程序复核池量、地面补液记录和停泵流动情况。",
+      "uncertainties": [],
+      "title": "L4：总池体积偏高、立压短时下降",
+      "description": "总池体积（22:56:29–23:34:46）：本工况锚点149.22m³，末段中位数153.18m³，高3.96m³；立压（23:29:47–23:34:46）：窗口前段参考13.69MPa，末段中位数12.73MPa，低0.96MPa。",
+      "primaryParameter": "总池体积偏高",
+      "abnormalParameters": [
+        "总池体积偏高",
+        "立压短时下降"
+      ],
+      "physicalFacts": [
+        "总池体积（22:56:29–23:34:46）：本工况锚点149.22m³，末段中位数153.18m³，高3.96m³",
+        "立压（23:29:47–23:34:46）：窗口前段参考13.69MPa，末段中位数12.73MPa，低0.96MPa"
+      ]
+    },
+    "persistedReview": {
+      "title": "L4：总池体积偏高、立压短时下降",
+      "primaryParameter": "总池体积偏高",
+      "parameters": [
+        "总池体积偏高",
+        "立压短时下降"
+      ],
+      "description": "总池体积（22:56:29–23:34:46）：本工况锚点149.22m³，末段中位数153.18m³，高3.96m³；立压（23:29:47–23:34:46）：窗口前段参考13.69MPa，末段中位数12.73MPa，低0.96MPa。"
+    },
+    "projectionAfterObservation": null
+  }
+]

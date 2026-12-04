@@ -1,4 +1,5 @@
 import { authHeaders, authenticatedFetchWithRefresh } from './authToken.ts';
+import type { HydraulicPressureLoss } from '../lib/hydraulicPressureLoss';
 
 export interface WarningEventReviewItem {
   eventId: string;
@@ -40,6 +41,7 @@ export interface WarningEventReviewItem {
 }
 
 export interface WarningEventLatestFrame {
+  hydraulicPressureLoss?: HydraulicPressureLoss | null;
   pressureQuantity?: string;
   comparedPressureMpa?: number | null;
   frameId: number;
@@ -158,6 +160,25 @@ export interface WarningEventQuery {
   maxCount?: number;
 }
 
+export class WarningRequestError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = 'WarningRequestError';
+    this.status = status;
+  }
+}
+
+export function warningRequestMessage(cause: unknown, fallback: string) {
+  if (cause instanceof WarningRequestError) {
+    if (cause.status === 401) return '登录已失效，请重新登录。';
+    if (cause.status === 403) return '当前账号无此操作权限。';
+    if (cause.status === 404) return '找不到该事件，或当前账号无法查看。请返回事件列表重新打开。';
+  }
+  return cause instanceof Error && /[\u4e00-\u9fff]/.test(cause.message) ? cause.message : fallback;
+}
+
 async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
   // Shared auth path: an expired access token is refreshed once and retried,
   // like every other API module, instead of failing the review screen with 401.
@@ -169,10 +190,11 @@ async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
       ...authHeaders(init?.headers),
     },
   });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok || data.ok === false) {
-    throw new Error(data.error || data.message || `HTTP ${response.status}`);
+  const data = await response.json().catch(() => null);
+  if (!response.ok || data?.ok === false) {
+    throw new WarningRequestError(response.status, data?.error || data?.message || `HTTP ${response.status}`);
   }
+  if (!data || typeof data !== 'object') throw new Error('服务返回格式异常，请刷新重试。');
   return data as T;
 }
 
@@ -190,11 +212,17 @@ export function buildWarningEventsUrl(query: WarningEventQuery = {}) {
 }
 
 export async function fetchWarningEvents(query: WarningEventQuery = {}, signal?: AbortSignal) {
-  return apiJson<WarningEventReviewPage>(buildWarningEventsUrl(query), { cache: 'no-store', signal });
+  const list = await apiJson<WarningEventReviewPage>(buildWarningEventsUrl(query), { cache: 'no-store', signal });
+  if (!Array.isArray(list.events) || !list.summary) throw new Error('事件列表返回不完整，请刷新重试。');
+  return list;
 }
 
-export async function fetchWarningEventDetail(eventId: string, signal?: AbortSignal, endpoint?: string, before?: { sampleTime: string; frameId: number }) {
-  return fetchEventWindow<WarningEventReviewDetail>(eventId, 'detail', signal, endpoint, before);
+export async function fetchWarningEventDetail(eventId: string, signal?: AbortSignal, endpoint?: string, before?: { sampleTime: string; frameId: number }, includeTrend = true) {
+  const detail = await fetchEventWindow<WarningEventReviewDetail>(eventId, 'detail', signal, endpoint, before, includeTrend);
+  if (!detail.event?.eventId || !Array.isArray(detail.lifecycle) || !Array.isArray(detail.acknowledgements)) {
+    throw new Error('事件详情返回不完整，请刷新重试。');
+  }
+  return detail;
 }
 
 export type WarningEventReviewTrend = Pick<WarningEventReviewDetail, 'ok' | 'trend' | 'trendNextCursor' | 'trendWindowStart' | 'trendIncludesReferenceContext' | 'trendPointLimit'> & { eventId: string };
@@ -203,12 +231,14 @@ export async function fetchWarningEventTrend(eventId: string, signal?: AbortSign
   return fetchEventWindow<WarningEventReviewTrend>(eventId, 'trend', signal, endpoint, before);
 }
 
-function fetchEventWindow<T>(eventId: string, resource: 'detail' | 'trend', signal?: AbortSignal, endpoint?: string, before?: { sampleTime: string; frameId: number }) {
+function fetchEventWindow<T>(eventId: string, resource: 'detail' | 'trend', signal?: AbortSignal, endpoint?: string, before?: { sampleTime: string; frameId: number }, includeTrend = true) {
   const normalized = endpoint?.trim().replace(/\/+$/, '') || '';
   // realtimeEndpoint points at /api/realtime while warning review lives at
   // the sibling /api/warnings route on the same host.
   const base = normalized.replace(/\/realtime$/i, '') || '/api';
-  const query = before ? `?${new URLSearchParams({ beforeSampleTime: before.sampleTime, beforeFrameId: String(before.frameId) })}` : '';
+  const params = new URLSearchParams(before ? { beforeSampleTime: before.sampleTime, beforeFrameId: String(before.frameId) } : undefined);
+  if (resource === 'detail' && !includeTrend) params.set('includeTrend', 'false');
+  const query = params.size ? `?${params}` : '';
   return apiJson<T>(
     `${base}/warnings/events/${encodeURIComponent(eventId)}/${resource}${query}`,
     { cache: 'no-store', signal },
@@ -216,6 +246,8 @@ function fetchEventWindow<T>(eventId: string, resource: 'detail' | 'trend', sign
 }
 
 export interface WarningEventTrendPoint {
+  frameId?: number;
+  hydraulicPressureLoss?: HydraulicPressureLoss | null;
   isReferenceContext?: boolean;
   pressureQuantity?: string;
   comparedPressureMpa?: number | null;

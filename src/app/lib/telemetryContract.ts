@@ -70,6 +70,10 @@ export function outletDisplayLabel(semantic: string | undefined | null): string 
   return '出口流量';
 }
 
+export function outletParameterText(text: string): string {
+  return text.replace(/出口(?:挡板)?开度|出口(?:流量)?信号/g, '出口流量');
+}
+
 export function outletDisplayUnit(
   semantic: string | undefined | null,
   configuredUnit: string | undefined | null,

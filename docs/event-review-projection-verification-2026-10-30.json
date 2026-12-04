@@ -1,0 +1,16 @@
+[
+  {
+    "source": "../kick_detection_system/output/event_description_consistency_20261030/丰深1-EV-0001/api-frames.json",
+    "frames": 3524,
+    "comparedNarratives": 1172,
+    "mismatches": 0,
+    "sourceSha256": "5FEFC3C219C6CC848A20E5354D047FD4CEB8EC3F6C40005F8EF14634E5C3DCD6"
+  },
+  {
+    "source": "../kick_detection_system/output/event_description_consistency_20261030/蓬阳113-EV-0001/api-frames.json",
+    "frames": 3737,
+    "comparedNarratives": 564,
+    "mismatches": 0,
+    "sourceSha256": "320AECB0F3829EB57BE6F7A957E5AE1CE6EF885402DA09F9855ABAD49A4A7712"
+  }
+]

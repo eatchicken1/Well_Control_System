@@ -143,7 +143,7 @@ export function validateMeasurementContract(
   } else if (inletType === INLET_SIGNAL_TYPE_TRUE_FLOW) {
     if (!contract.inletCalibrated) return '入口信号类型为真实体积流量时，必须先完成现场标定（勾选“已标定”）。';
     if (!isTrueFlowUnit(inletUnit)) return '已标定的入口真实流量，单位必须是 L/s 或 m3/s。';
-    if (inletVersion.toLowerCase() === DEFAULT_INLET_PROFILE_VERSION) {
+    if (!inletVersion || inletVersion.toLowerCase() === DEFAULT_INLET_PROFILE_VERSION) {
       return `入口已标定时，入口配置版本不能是 ${DEFAULT_INLET_PROFILE_VERSION}，请填写实际标定版本号。`;
     }
   } else {

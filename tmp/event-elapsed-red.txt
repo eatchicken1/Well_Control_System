@@ -1,0 +1,57 @@
+✖ alarm stream duration and labels use full source timestamps rather than shifted display fragments (2.4149ms)
+✔ single L1 frame is not projected as an event (0.5731ms)
+✔ L1IsNeutralObservation (0.4132ms)
+✔ L1DoesNotEnterBackendAlertQueue (0.467ms)
+✔ BackendHoldStateKeepsTheIncidentLive (0.2707ms)
+✔ ClosedUnresolvedIsTerminalNotActive (0.1805ms)
+✔ WatchStateMapsToObservationLifecycle (0.1514ms)
+✔ L1AndL2AppearInSameChronologicalStream (0.5481ms)
+✔ SameBackendEventIdProducesOneRow (0.2088ms)
+✔ monitoring row keeps client merge identity separate from detail route id (0.2332ms)
+✔ monitoring row can recover detail route id from a well-prefixed merge key (0.1777ms)
+✔ SameBackendEventIdProducesOneRow across L1 and L2 projections (0.2492ms)
+✔ L2UsesAlarmVisualPriority (0.1315ms)
+✔ RecoveredL4DoesNotRemainFullRedActiveRow (0.1179ms)
+✔ ended alarm normalizes current urgency while preserving peak (0.1802ms)
+✔ PeakLevelIsPreservedSeparatelyFromCurrentLevel (0.1231ms)
+✔ UserScrollPausesAutoFollow (0.083ms)
+✔ NewEventsDoNotStealScrollPosition (0.0838ms)
+✔ FollowLatestRestoresAutoScroll (0.0643ms)
+✔ EmptyStateOnlyWhenNoObservationAndNoAlarm (0.1397ms)
+✔ L1DoesNotRequireAck (0.1706ms)
+✔ consecutive L1 frames form one span and non-L1 closes it (0.1086ms)
+✔ ended L1 span keeps its frame count when the chart window slides (0.2072ms)
+✔ historical replay retains a recent observation by source time rather than the host clock (0.2759ms)
+✔ recent sidebar keeps active acknowledged incidents while older ended events are trimmed (0.2006ms)
+✔ visual tones encode L3 and active L4 independently of peak history (0.0461ms)
+ℹ tests 26
+ℹ suites 0
+ℹ pass 25
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 98.2421
+
+✖ failing tests:
+
+test at src\app\lib\monitoringEventStream.test.ts:21:1
+✖ alarm stream duration and labels use full source timestamps rather than shifted display fragments (2.4149ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 29790000
+  - 990000
+  
+      at TestContext.<anonymous> (file:///D:/swpu_research/project/Well_Control_System/src/app/lib/monitoringEventStream.test.ts:25:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1325:25)
+      at Test.start (node:internal/test_runner/test:1191:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:385:17) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 29790000,
+    expected: 990000,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

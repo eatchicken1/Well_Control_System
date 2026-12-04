@@ -1,0 +1,2590 @@
+{
+  "root": "D:\\swpu_research\\project\\kick_detection_system\\src",
+  "files_scanned": 323,
+  "languages": {
+    ".NET/C#": 99
+  },
+  "manifests": [
+    {
+      "path": "KickDetectionSystem.Api/KickDetectionSystem.Api.csproj",
+      "type": ".NET project"
+    },
+    {
+      "path": "KickDetectionSystem.Application/KickDetectionSystem.Application.csproj",
+      "type": ".NET project"
+    },
+    {
+      "path": "KickDetectionSystem.Domain/KickDetectionSystem.Domain.csproj",
+      "type": ".NET project"
+    },
+    {
+      "path": "KickDetectionSystem.Infrastructure/KickDetectionSystem.Infrastructure.csproj",
+      "type": ".NET project"
+    }
+  ],
+  "routes": [
+    {
+      "kind": ".NET route",
+      "path": "KickDetectionSystem.Api/Program.cs",
+      "line": 33,
+      "text": "app.MapGet(\"/health\", (KickDetectionSystem.Infrastructure.Services.RealtimeIngestionHealth ingestion) => Results.Ok(new"
+    },
+    {
+      "kind": ".NET route",
+      "path": "KickDetectionSystem.Api/Program.cs",
+      "line": 41,
+      "text": "app.MapGet(\"/health/ready\", async (KickDetectionSystem.Application.Abstractions.IRealtimeMonitoringService monitoring, CancellationToken cancellationToken) =>"
+    },
+    {
+      "kind": ".NET route",
+      "path": "KickDetectionSystem.Api/Controllers/AuthController.cs",
+      "line": 14,
+      "text": "[AllowAnonymous]"
+    },
+    {
+      "kind": ".NET route",
+      "path": "KickDetectionSystem.Api/Controllers/AuthController.cs",
+      "line": 86,
+      "text": "[AllowAnonymous]"
+    },
+    {
+      "kind": ".NET route",
+      "path": "KickDetectionSystem.Api/Controllers/RealtimeController.cs",
+      "line": 37,
+      "text": "[HttpGet]"
+    },
+    {
+      "kind": ".NET route",
+      "path": "KickDetectionSystem.Api/Controllers/WellManagementController.cs",
+      "line": 11,
+      "text": "[HttpGet]"
+    },
+    {
+      "kind": ".NET route",
+      "path": "KickDetectionSystem.Api/Controllers/WellManagementController.cs",
+      "line": 29,
+      "text": "[HttpPost]"
+    }
+  ],
+  "sources": [
+    {
+      "kind": "Header/Cookie",
+      "path": "KickDetectionSystem.Api/Program.cs",
+      "line": 2,
+      "text": "using Microsoft.AspNetCore.Authorization;"
+    },
+    {
+      "kind": "Header/Cookie",
+      "path": "KickDetectionSystem.Api/Program.cs",
+      "line": 30,
+      "text": "app.UseAuthorization();"
+    },
+    {
+      "kind": "HTTP input",
+      "path": "KickDetectionSystem.Api/Auth/TokenAuthenticationHandler.cs",
+      "line": 40,
+      "text": "var header = Request.Headers.Authorization.ToString();"
+    },
+    {
+      "kind": "Header/Cookie",
+      "path": "KickDetectionSystem.Api/Auth/TokenAuthenticationHandler.cs",
+      "line": 42,
+      "text": "return header.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)"
+    },
+    {
+      "kind": "Header/Cookie",
+      "path": "KickDetectionSystem.Api/Auth/TokenAuthenticationHandler.cs",
+      "line": 43,
+      "text": "? header[prefix.Length..].Trim()"
+    },
+    {
+      "kind": "HTTP input",
+      "path": "KickDetectionSystem.Api/Auth/TokenAuthenticationHandler.cs",
+      "line": 49,
+      "text": "return Request.Query.TryGetValue(\"access_token\", out var token)"
+    },
+    {
+      "kind": "Header/Cookie",
+      "path": "KickDetectionSystem.Api/Controllers/AuthController.cs",
+      "line": 3,
+      "text": "using Microsoft.AspNetCore.Authorization;"
+    },
+    {
+      "kind": "HTTP input",
+      "path": "KickDetectionSystem.Api/Controllers/AuthController.cs",
+      "line": 137,
+      "text": "var header = Request.Headers.Authorization.ToString();"
+    },
+    {
+      "kind": "Header/Cookie",
+      "path": "KickDetectionSystem.Api/Controllers/AuthController.cs",
+      "line": 139,
+      "text": "return header.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)"
+    },
+    {
+      "kind": "Header/Cookie",
+      "path": "KickDetectionSystem.Api/Controllers/AuthController.cs",
+      "line": 140,
+      "text": "? header[prefix.Length..].Trim()"
+    },
+    {
+      "kind": "Header/Cookie",
+      "path": "KickDetectionSystem.Api/Extensions/ServiceCollectionExtensions.cs",
+      "line": 5,
+      "text": "using Microsoft.AspNetCore.Authorization;"
+    },
+    {
+      "kind": "Header/Cookie",
+      "path": "KickDetectionSystem.Api/Extensions/ServiceCollectionExtensions.cs",
+      "line": 18,
+      "text": "services.AddAuthorization(options =>"
+    },
+    {
+      "kind": "Header/Cookie",
+      "path": "KickDetectionSystem.Api/Extensions/ServiceCollectionExtensions.cs",
+      "line": 20,
+      "text": "options.FallbackPolicy = new AuthorizationPolicyBuilder()"
+    },
+    {
+      "kind": "Header/Cookie",
+      "path": "KickDetectionSystem.Infrastructure/Services/FieldShadowCheckpointRepository.cs",
+      "line": 115,
+      "text": "// header as invalid UTF-8. Decode remains backward compatible with"
+    },
+    {
+      "kind": "Header/Cookie",
+      "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+      "line": 851,
+      "text": "response.Headers.CacheControl = \"no-cache, no-transform\";"
+    },
+    {
+      "kind": "Header/Cookie",
+      "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+      "line": 852,
+      "text": "response.Headers.Append(\"X-Accel-Buffering\", \"no\");"
+    }
+  ],
+  "sinks": {
+    "File": [
+      {
+        "path": "KickDetectionSystem.Api/Program.cs",
+        "line": 7,
+        "text": "// the default provider set can include EventLog; a non-elevated deployment"
+      },
+      {
+        "path": "KickDetectionSystem.Api/Controllers/RealtimeController.cs",
+        "line": 42,
+        "text": "return BadRequest(new { ok = false, error = \"wellId required\" });"
+      },
+      {
+        "path": "KickDetectionSystem.Api/Controllers/RealtimeController.cs",
+        "line": 173,
+        "text": "return BadRequest(new { ok = false, error = \"wellKey required\" });"
+      },
+      {
+        "path": "KickDetectionSystem.Api/Controllers/WellManagementController.cs",
+        "line": 13,
+        "text": "=> Ok(new { wells = await profiles.ListAsync(cancellationToken) });"
+      },
+      {
+        "path": "KickDetectionSystem.Api/Controllers/WellManagementController.cs",
+        "line": 18,
+        "text": "var profile = await profiles.GetAsync(id, cancellationToken);"
+      },
+      {
+        "path": "KickDetectionSystem.Api/Controllers/WellManagementController.cs",
+        "line": 25,
+        "text": "var profile = await profiles.GetWellboreAsync(id, cancellationToken);"
+      },
+      {
+        "path": "KickDetectionSystem.Api/Controllers/WellManagementController.cs",
+        "line": 34,
+        "text": "var profile = await profiles.CreateAsync(request, cancellationToken);"
+      },
+      {
+        "path": "KickDetectionSystem.Api/Controllers/WellManagementController.cs",
+        "line": 35,
+        "text": "return CreatedAtAction(nameof(Get), new { id = profile.WellId }, profile);"
+      },
+      {
+        "path": "KickDetectionSystem.Api/Controllers/WellManagementController.cs",
+        "line": 52,
+        "text": "var profile = await profiles.UpdateAsync(id, request, cancellationToken);"
+      },
+      {
+        "path": "KickDetectionSystem.Api/Controllers/WellManagementController.cs",
+        "line": 67,
+        "text": "=> await profiles.DeleteAsync(id, cancellationToken) ? NoContent() : NotFound();"
+      },
+      {
+        "path": "KickDetectionSystem.Api/Extensions/ServiceCollectionExtensions.cs",
+        "line": 22,
+        "text": ".RequireAuthenticatedUser()"
+      },
+      {
+        "path": "KickDetectionSystem.Application/Abstractions/IKickDetectionOrchestrator.cs",
+        "line": 11,
+        "text": "Task<AlgorithmProfileResponse> GetAlgorithmProfileAsync(CancellationToken cancellationToken = default);"
+      },
+      {
+        "path": "KickDetectionSystem.Application/Abstractions/IRealtimeMonitoringService.cs",
+        "line": 13,
+        "text": "Task<RealtimeWellboreProfileResponse> GetWellboreProfileAsync(string wellKey, CancellationToken cancellationToken = default);"
+      },
+      {
+        "path": "KickDetectionSystem.Application/Abstractions/IWellProfileService.cs",
+        "line": 10,
+        "text": "Task<RealtimeWellboreProfileResponse?> GetWellboreAsync(long id, CancellationToken cancellationToken = default);"
+      },
+      {
+        "path": "KickDetectionSystem.Application/Contracts/Responses/AlgorithmProfileResponse.cs",
+        "line": 3,
+        "text": "public sealed class AlgorithmProfileResponse"
+      },
+      {
+        "path": "KickDetectionSystem.Application/Contracts/Responses/RealtimeDtos.cs",
+        "line": 47,
+        "text": "/// <summary>Native inlet-flow unit declared by the approved profile.</summary>"
+      },
+      {
+        "path": "KickDetectionSystem.Application/Contracts/Responses/RealtimeDtos.cs",
+        "line": 56,
+        "text": "/// True only when the required outlet-profile columns are present in"
+      },
+      {
+        "path": "KickDetectionSystem.Application/Contracts/Responses/RealtimeDtos.cs",
+        "line": 212,
+        "text": "public sealed class RealtimeWellboreProfileResponse"
+      },
+      {
+        "path": "KickDetectionSystem.Application/Contracts/Responses/RealtimeDtos.cs",
+        "line": 377,
+        "text": "public string RequiredRecoveryFamilies { get; init; } = \"None\";"
+      },
+      {
+        "path": "KickDetectionSystem.Application/Contracts/Responses/RealtimeDtos.cs",
+        "line": 594,
+        "text": "public double RequiredHorizonSeconds { get; init; }"
+      },
+      {
+        "path": "KickDetectionSystem.Application/Contracts/Warnings/WarningEventReviewDtos.cs",
+        "line": 12,
+        "text": "public bool IncludeAcknowledged { get; set; } = true;"
+      },
+      {
+        "path": "KickDetectionSystem.Application/Contracts/Wells/WellManagementDtos.cs",
+        "line": 37,
+        "text": "[Required, StringLength(128)]"
+      },
+      {
+        "path": "KickDetectionSystem.Application/Contracts/Wells/WellManagementDtos.cs",
+        "line": 43,
+        "text": "/// Updates still require a non-empty key."
+      },
+      {
+        "path": "KickDetectionSystem.Application/Contracts/Wells/WellManagementDtos.cs",
+        "line": 66,
+        "text": "[Required, StringLength(32)]"
+      },
+      {
+        "path": "KickDetectionSystem.Application/Contracts/Wells/WellManagementDtos.cs",
+        "line": 69,
+        "text": "[Required, StringLength(16)]"
+      },
+      {
+        "path": "KickDetectionSystem.Application/Contracts/Wells/WellManagementDtos.cs",
+        "line": 74,
+        "text": "[Required, StringLength(64)]"
+      },
+      {
+        "path": "KickDetectionSystem.Application/Contracts/Wells/WellManagementDtos.cs",
+        "line": 77,
+        "text": "[Required, StringLength(32)]"
+      },
+      {
+        "path": "KickDetectionSystem.Application/Contracts/Wells/WellManagementDtos.cs",
+        "line": 80,
+        "text": "[Required, StringLength(16)]"
+      },
+      {
+        "path": "KickDetectionSystem.Application/Contracts/Wells/WellManagementDtos.cs",
+        "line": 85,
+        "text": "[Required, StringLength(64)]"
+      },
+      {
+        "path": "KickDetectionSystem.Application/Contracts/Wells/WellManagementDtos.cs",
+        "line": 89,
+        "text": "[Required, StringLength(128)]"
+      },
+      {
+        "path": "KickDetectionSystem.Application/Contracts/Wells/WellMasterOutletSignalContract.cs",
+        "line": 60,
+        "text": "/// authorize absolute Qout-Qin without calibration and a versioned profile."
+      },
+      {
+        "path": "KickDetectionSystem.Application/Services/KickDetectionOrchestrator.cs",
+        "line": 46,
+        "text": "public Task<AlgorithmProfileResponse> GetAlgorithmProfileAsync(CancellationToken cancellationToken = default)"
+      },
+      {
+        "path": "KickDetectionSystem.Application/Services/KickDetectionOrchestrator.cs",
+        "line": 47,
+        "text": "=> Task.FromResult(new AlgorithmProfileResponse"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/ProvidedActcodOperationRecognition.cs",
+        "line": 140,
+        "text": "\"supplied-rule recognition unavailable: required mechanical input is missing\");"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs",
+        "line": 64,
+        "text": "private IncidentEvidenceFamily _requiredRecoveryFamilies;"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs",
+        "line": 256,
+        "text": "// from isolated pit spikes. Regular (non-anchored) pit evidence requires at least 3 independent"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs",
+        "line": 265,
+        "text": "// from isolated outlet spikes. Require at least 4 independent observations (quad-sample confirmation)"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs",
+        "line": 288,
+        "text": "// trailing 15 minutes). Influx confirmation therefore requires a"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs",
+        "line": 345,
+        "text": "// but the outlet alone remains capped at L2. L3/L4 requires an"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs",
+        "line": 439,
+        "text": "// Causal corroboration always requires two distinct families, and the"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs",
+        "line": 453,
+        "text": "// L4 requires the conserved-volume leg to be MATURE (current or"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs",
+        "line": 633,
+        "text": "// opening-carried confirmation therefore requires a MATURE pit leg"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs",
+        "line": 686,
+        "text": "// during recovery. Reuse the post-closure duration floor, require the"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs",
+        "line": 687,
+        "text": "// run to start after recovery began, and require a current observation."
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs",
+        "line": 841,
+        "text": "// Keep recovery requirements for diagnostic families (casing, gas,"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs",
+        "line": 843,
+        "text": "_requiredRecoveryFamilies |= RecoveryFamilyMask(evidence);"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs",
+        "line": 933,
+        "text": "\"qualified pressure residual is retained as a precursor watch; conserved pit/outlet evidence is required for a formal L2+ warning\","
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs",
+        "line": 971,
+        "text": "_requiredRecoveryFamilies,"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs",
+        "line": 1007,
+        "text": "_requiredRecoveryFamilies = snapshot.RequiredRecoveryFamilies;"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs",
+        "line": 1059,
+        "text": "_requiredRecoveryFamilies = IncidentEvidenceFamily.None;"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs",
+        "line": 1263,
+        "text": "// quiet only requires the families that constitute THAT incident."
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs",
+        "line": 1269,
+        "text": "if (_requiredRecoveryFamilies.HasFlag(IncidentEvidenceFamily.Pressure)"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs",
+        "line": 1274,
+        "text": "if (_requiredRecoveryFamilies.HasFlag(IncidentEvidenceFamily.Casing)"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs",
+        "line": 1283,
+        "text": "if (_requiredRecoveryFamilies.HasFlag(IncidentEvidenceFamily.Pit)"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs",
+        "line": 1286,
+        "text": "if (_requiredRecoveryFamilies.HasFlag(IncidentEvidenceFamily.Outlet)"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs",
+        "line": 1290,
+        "text": "if (_requiredRecoveryFamilies.HasFlag(IncidentEvidenceFamily.Mechanical)"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs",
+        "line": 1294,
+        "text": "if (_requiredRecoveryFamilies.HasFlag(IncidentEvidenceFamily.Gas)"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs",
+        "line": 1297,
+        "text": "if (_requiredRecoveryFamilies.HasFlag(IncidentEvidenceFamily.Density)"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs",
+        "line": 1308,
+        "text": "if (_requiredRecoveryFamilies.HasFlag(IncidentEvidenceFamily.Pit)"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs",
+        "line": 1320,
+        "text": "if ((_requiredRecoveryFamilies & (IncidentEvidenceFamily.Pit | IncidentEvidenceFamily.Outlet)) != 0"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs",
+        "line": 1357,
+        "text": "// stability inside the producing window, so it only requires the"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs",
+        "line": 1361,
+        "text": "// Casing pressure is deliberately not included in this gate."
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs",
+        "line": 1719,
+        "text": "TimeSpan requiredPersistence) =>"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs",
+        "line": 1725,
+        "text": "// candidates still require an entirely new run after closure."
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs",
+        "line": 1727,
+        "text": "return item.Persistence >= requiredPersistence"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs",
+        "line": 1729,
+        "text": "|| renewedPhysicalRun && item.EventTime - boundary >= requiredPersistence);"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs",
+        "line": 1760,
+        "text": "_requiredRecoveryFamilies = IncidentEvidenceFamily.None;"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs",
+        "line": 1797,
+        "text": "_requiredRecoveryFamilies);"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs",
+        "line": 1904,
+        "text": "IncidentEvidenceFamily RequiredRecoveryFamilies = IncidentEvidenceFamily.None,"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs",
+        "line": 1962,
+        "text": "/// <summary>Continuous-evidence persistence required to reopen an incident inside the cooldown window at candidate level.</summary>"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedDetectionContracts.cs",
+        "line": 199,
+        "text": "IncidentEvidenceFamily RequiredRecoveryFamilies = IncidentEvidenceFamily.None);"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedDetectionOptions.cs",
+        "line": 46,
+        "text": "/// <summary>Continuous event-time exposure required before median/MAD innovation classification starts.</summary>"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedDetectionOptions.cs",
+        "line": 50,
+        "text": "/// <summary>Continuous event-time duration required to promote a same-direction deviation to PersistentShift.</summary>"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedDetectionOptions.cs",
+        "line": 54,
+        "text": "/// <summary>Continuous event-time duration required to raise the diagnostic-only flatline flag.</summary>"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedDetectionOptions.cs",
+        "line": 129,
+        "text": "/// <summary>Continuous valid event-time exposure required before a reference can become active.</summary>"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedDetectionOptions.cs",
+        "line": 159,
+        "text": "/// RequireIndependentEvidenceForL2, AllowAutomaticL4=false) previously"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedDetectionOptions.cs",
+        "line": 166,
+        "text": "/// Standardized-residual magnitude required before any innovation becomes strong evidence."
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedDetectionOptions.cs",
+        "line": 175,
+        "text": "/// <summary>Persistence required for pit/outlet/pressure atoms to qualify as fresh strong evidence.</summary>"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedDetectionOptions.cs",
+        "line": 177,
+        "text": "/// <summary>Independent observations required for a strong evidence atom.</summary>"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedDetectionOptions.cs",
+        "line": 188,
+        "text": "/// <summary>Independent observations required with <see cref=\"MinimumUnanchoredPitCandidatePersistence\"/>.</summary>"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedDetectionOptions.cs",
+        "line": 246,
+        "text": "/// <summary>Continuous-evidence persistence required to reopen an incident inside the cooldown window at candidate level.</summary>"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedDetectionOptions.cs",
+        "line": 319,
+        "text": "var required = nominalSampleInterval * MinimumCadenceIntervalsPerReferenceGap;"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedDetectionOptions.cs",
+        "line": 320,
+        "text": "if (Reference.MaximumReferenceGap >= required)"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedDetectionOptions.cs",
+        "line": 326,
+        "text": "+ $\"{MinimumCadenceIntervalsPerReferenceGap} intervals ({required.TotalSeconds:F0} s) are required, \""
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedDetectionOptions.cs",
+        "line": 329,
+        "text": "+ \"Set Reference.MaximumReferenceGap to at least the required value (the runtime derives it from \""
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 177,
+        "text": "$\"FromSi requires the canonical SI unit for channel '{channel}', but received '{unit}'. \""
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 639,
+        "text": "// post-stop return require an independently recognized PumpStopped"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 939,
+        "text": "// PumpStopped requires the measured stop boundary (inlet≈0 and SPM≈0);"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 1461,
+        "text": "// because the shared event-time buffer did not retain their required"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 1485,
+        "text": "double RequiredHorizonSeconds,"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 1487,
+        "text": "int RequiredSamples,"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 2285,
+        "text": "throw new InvalidOperationException(\"A signed innovation requires a ready prediction and an admitted observation.\");"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 4160,
+        "text": "// Qin stability is required.  SPM stability is checked whenever the"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 4456,
+        "text": "// Require evidence that inventory is still rising inside this same"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 4537,
+        "text": "// Anchor-grade confirmation therefore additionally requires the"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 4573,
+        "text": "// increased during this operation. Both meanings are required before"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 4616,
+        "text": "// candidates and require current rising support and material net gain."
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 4646,
+        "text": "// material movement. Require a continuing rise, not a completed step."
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 4841,
+        "text": "// may publish it as an L1 operator watch, but still requires an"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 4971,
+        "text": "// completed plateau. Require measured, current rising support too."
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 5237,
+        "text": "double requiredHorizonSeconds,"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 5249,
+        "text": "requiredHorizonSeconds,"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 5410,
+        "text": "// True flow references require pumping plus stable inlet and"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 5423,
+        "text": "// Valve opening: require inlet > 3 L/s (pump running) and valve opening stable"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 5514,
+        "text": "// pump-rate oscillation has only just started. Require the most recent"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 5823,
+        "text": "// observable.  A valve-opening proxy is intentionally included here:"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/Mechanical/DrillingMechanicalIndexCalculator.cs",
+        "line": 169,
+        "text": "\"d exponent requires continuous rotary drilling with the bit on bottom.\");"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/Mechanical/DrillingMechanicalIndexCalculator.cs",
+        "line": 179,
+        "text": "\"d exponent requires positive finite ROP, weight on bit, rotary speed, and bit diameter.\");"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/Mechanical/DrillingMechanicalIndexCalculator.cs",
+        "line": 225,
+        "text": "\"Corrected d exponent requires an explicit normal density and actual mud-density or ECD basis.\");"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/Mechanical/DrillingMechanicalIndexCalculator.cs",
+        "line": 252,
+        "text": "const string reason = \"MSE requires continuous rotary drilling with the bit on bottom.\";"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/Mechanical/DrillingMechanicalIndexCalculator.cs",
+        "line": 262,
+        "text": "const string reason = \"MSE requires positive finite ROP, WOB, RPM and bit diameter, plus finite non-negative torque.\";"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/Physical/HardEvidencePairEvaluator.cs",
+        "line": 225,
+        "text": "// difference and volume integration require a true measured rate and"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/DependencyInjection.cs",
+        "line": 37,
+        "text": "\"RealtimeIngestion requires WellKey, valid endpoint/limits, and the defined TCP-v1 field count when enabled.\")"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/DependencyInjection.cs",
+        "line": 42,
+        "text": "serviceProvider.GetRequiredService<IOptions<KickDetectionBackendOptions>>().Value,"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/DependencyInjection.cs",
+        "line": 43,
+        "text": "serviceProvider.GetRequiredService<IOptions<RealtimeIngestionOptions>>().Value));"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/DependencyInjection.cs",
+        "line": 48,
+        "text": "serviceProvider.GetRequiredService<IOptions<KickDetectionBackendOptions>>().Value));"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/DependencyInjection.cs",
+        "line": 54,
+        "text": "var ingestion = serviceProvider.GetRequiredService<IOptions<RealtimeIngestionOptions>>().Value;"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/DependencyInjection.cs",
+        "line": 77,
+        "text": "services.AddSingleton<IRealtimeMonitoringService>(serviceProvider => serviceProvider.GetRequiredService<RealtimeMonitoringService>());"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Options/KickDetectionBackendOptions.cs",
+        "line": 35,
+        "text": "public string RequireMysqlPassword()"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Options/KickDetectionBackendOptions.cs",
+        "line": 70,
+        "text": "&& OutletSignalProfiles.TryGetValue(wellKey, out var profile))"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/FieldShadowCheckpointRepository.cs",
+        "line": 161,
+        "text": "Password = _database.RequireMysqlPassword(),"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MonitoringEventPersistenceRepository.cs",
+        "line": 967,
+        "text": "Password = _database.RequireMysqlPassword(),"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MonitoringRuntimeManager.cs",
+        "line": 87,
+        "text": "throw new ArgumentException(\"Session code is required.\", nameof(sessionCode));"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MonitoringRuntimeManager.cs",
+        "line": 89,
+        "text": "throw new ArgumentException(\"Well key is required.\", nameof(wellKey));"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MonitoringRuntimeManager.cs",
+        "line": 335,
+        "text": "var engine = scope.ServiceProvider.GetRequiredService<IKickDetectionEngine>();"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MonitoringRuntimeManager.cs",
+        "line": 339,
+        "text": "var sourceGap = SourceContinuityProfiles.Resolve(_ingestionOptions.SourceContinuityProfile, _ingestionOptions.MaximumSampleGapSeconds);"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MonitoringRuntimeManager.cs",
+        "line": 350,
+        "text": "return profile.Trim().ToLowerInvariant() switch"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MonitoringRuntimeManager.cs",
+        "line": 355,
+        "text": "_ => throw new ArgumentOutOfRangeException(nameof(profile), profile, \"Unknown source continuity profile.\"),"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MonitoringRuntimeManager.cs",
+        "line": 380,
+        "text": ": InvalidOperationException(\"SSE subscriber fell behind the bounded realtime buffer; reconnect is required to catch up.\");"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlAuthUserService.cs",
+        "line": 169,
+        "text": "Password = _options.RequireMysqlPassword(),"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlAuthUserService.cs",
+        "line": 180,
+        "text": "connection.Open();"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlSystemSettingsService.cs",
+        "line": 115,
+        "text": "Password = _options.RequireMysqlPassword(),"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlSystemSettingsService.cs",
+        "line": 123,
+        "text": "connection.Open();"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlTokenSessionService.cs",
+        "line": 156,
+        "text": "Password = _options.RequireMysqlPassword(),"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlTokenSessionService.cs",
+        "line": 166,
+        "text": "connection.Open();"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlWarningEventReviewService.cs",
+        "line": 238,
+        "text": "IncludeAcknowledged = false,"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlWarningEventReviewService.cs",
+        "line": 301,
+        "text": "Password = _options.RequireMysqlPassword(),"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlWarningEventReviewService.cs",
+        "line": 1069,
+        "text": "// not met the continuity requirement for an operator event."
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlWarningEventReviewService.cs",
+        "line": 1103,
+        "text": "else if (!query.IncludeAcknowledged)"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlWellProfileService.cs",
+        "line": 56,
+        "text": "public async Task<RealtimeWellboreProfileResponse?> GetWellboreAsync(long id, CancellationToken cancellationToken = default)"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlWellProfileService.cs",
+        "line": 72,
+        "text": "var (wellName, requestedWellCode) = RequiredIdentity(request, allowGeneratedCode: true);"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlWellProfileService.cs",
+        "line": 73,
+        "text": "var outletProfile = RequiredOutletProfile(request);"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlWellProfileService.cs",
+        "line": 74,
+        "text": "var inletProfile = RequiredInletProfile(request);"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlWellProfileService.cs",
+        "line": 75,
+        "text": "var pitCalibrationIdentity = RequiredPitCalibrationIdentity(request, allowUnconfigured: true);"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlWellProfileService.cs",
+        "line": 142,
+        "text": "outlet_signal_type = outletProfile.SignalType,"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlWellProfileService.cs",
+        "line": 143,
+        "text": "outlet_signal_unit = outletProfile.Unit,"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlWellProfileService.cs",
+        "line": 144,
+        "text": "outlet_calibrated = outletProfile.Calibrated,"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlWellProfileService.cs",
+        "line": 145,
+        "text": "inlet_signal_type = inletProfile.SignalType,"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlWellProfileService.cs",
+        "line": 146,
+        "text": "inlet_signal_unit = inletProfile.Unit,"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlWellProfileService.cs",
+        "line": 147,
+        "text": "inlet_calibrated = inletProfile.Calibrated,"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlWellProfileService.cs",
+        "line": 200,
+        "text": "var (wellName, wellCode) = RequiredIdentity(request, allowGeneratedCode: false);"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlWellProfileService.cs",
+        "line": 201,
+        "text": "var outletProfile = RequiredOutletProfile(request);"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlWellProfileService.cs",
+        "line": 202,
+        "text": "var inletProfile = RequiredInletProfile(request);"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlWellProfileService.cs",
+        "line": 284,
+        "text": "UserID = _options.MysqlUser, Password = _options.RequireMysqlPassword(), SslMode = MySqlSslMode.Disabled, CharacterSet = \"utf8mb4\","
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlWellProfileService.cs",
+        "line": 296,
+        "text": "/// migration instruction instead of issuing an incomplete well profile."
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlWellProfileService.cs",
+        "line": 316,
+        "text": "private static (string WellName, string WellCode) RequiredIdentity(WellProfileMutationRequest request, bool allowGeneratedCode)"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlWellProfileService.cs",
+        "line": 331,
+        "text": "private static WellMasterOutletSignalProfile RequiredOutletProfile(WellProfileMutationRequest request)"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlWellProfileService.cs",
+        "line": 346,
+        "text": "command.Parameters.AddWithValue(\"@outletSignalType\", profile.SignalType);"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlWellProfileService.cs",
+        "line": 347,
+        "text": "command.Parameters.AddWithValue(\"@outletSignalUnit\", profile.Unit);"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlWellProfileService.cs",
+        "line": 348,
+        "text": "command.Parameters.AddWithValue(\"@outletCalibrated\", profile.Calibrated);"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlWellProfileService.cs",
+        "line": 349,
+        "text": "command.Parameters.AddWithValue(\"@outletProfileVersion\", profile.ProfileVersion);"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlWellProfileService.cs",
+        "line": 352,
+        "text": "private static WellMasterInletSignalProfile RequiredInletProfile(WellProfileMutationRequest request)"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlWellProfileService.cs",
+        "line": 379,
+        "text": "private static string RequiredPitCalibrationIdentity(WellProfileMutationRequest request, bool allowUnconfigured)"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlWellProfileService.cs",
+        "line": 459,
+        "text": "// runtime-required column while retaining every template column,"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlWellProfileService.cs",
+        "line": 537,
+        "text": "command.Parameters.AddWithValue(\"@inletSignalType\", inletProfile.SignalType);"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlWellProfileService.cs",
+        "line": 538,
+        "text": "command.Parameters.AddWithValue(\"@inletSignalUnit\", inletProfile.Unit);"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlWellProfileService.cs",
+        "line": 539,
+        "text": "command.Parameters.AddWithValue(\"@inletCalibrated\", inletProfile.Calibrated);"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlWellProfileService.cs",
+        "line": 540,
+        "text": "command.Parameters.AddWithValue(\"@inletProfileVersion\", inletProfile.ProfileVersion);"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeFrameMapper.cs",
+        "line": 51,
+        "text": "RequiredRecoveryFamilies = c.RequiredRecoveryFamilies.ToString(),"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeFrameMapper.cs",
+        "line": 285,
+        "text": "RequiredHorizonSeconds = item.RequiredHorizonSeconds,"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeIngestionHostedService.cs",
+        "line": 12,
+        "text": "/// one datagram per frame; TCP requires explicit LF framing and never guesses"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeIngestionRepository.cs",
+        "line": 249,
+        "text": "foreach (var required in new[] { \"well_id\", \"source_row_no\", \"ingest_raw_id\", \"sample_time\" })"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeIngestionRepository.cs",
+        "line": 250,
+        "text": "if (!actualColumns.Contains(required))"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeIngestionRepository.cs",
+        "line": 251,
+        "text": "throw new TargetTableMissingException($\"target_table_missing_required_column:{required}\");"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeIngestionRepository.cs",
+        "line": 395,
+        "text": "Password = _database.RequireMysqlPassword(),"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 121,
+        "text": "|| inletProfile.SignalType != WellMasterOutletSignalContract.TrueFlowRate)"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 156,
+        "text": "Passed = inletConfigured && inletProfile.SignalType == WellMasterOutletSignalContract.TrueFlowRate,"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 157,
+        "text": "Status = !inletConfigured ? \"FAIL\" : inletProfile.SignalType == WellMasterOutletSignalContract.TrueFlowRate ? \"PASS\" : \"NOT_EVALUABLE\","
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 158,
+        "text": "Reason = inletConfigured && inletProfile.SignalType == WellMasterOutletSignalContract.TrueFlowRate"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 177,
+        "text": "? \"UDP requires exactly one complete telemetry frame per datagram; source IP is not restricted.\""
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 270,
+        "text": "? $\"well_master profile valid: {outletProfile.SignalType}/{outletProfile.Unit}\""
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 275,
+        "text": "SignalType = inletProfile.SignalType,"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 276,
+        "text": "Unit = inletProfile.Unit,"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 277,
+        "text": "Calibrated = inletProfile.Calibrated,"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 278,
+        "text": "ProfileVersion = inletProfile.ProfileVersion,"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 609,
+        "text": "public async Task<RealtimeWellboreProfileResponse> GetWellboreProfileAsync("
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 1078,
+        "text": "reconnectRequired = true,"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 1200,
+        "text": "// whether the backend detector is still required."
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 1234,
+        "text": "// Session-scoped stop is required for finite replay: stopping by well"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeTelemetryRepository.cs",
+        "line": 31,
+        "text": "private static readonly string[] RequiredOutletProfileColumns ="
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeTelemetryRepository.cs",
+        "line": 48,
+        "text": "var outletProfileSchemaReady = RequiredOutletProfileColumns.All(masterColumns.Contains);"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeTelemetryRepository.cs",
+        "line": 136,
+        "text": "=> await ReadTelemetryRowsAsync(well, startTime, endTime, limit, includeOfflineRecordedOperation: false, cancellationToken);"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeTelemetryRepository.cs",
+        "line": 149,
+        "text": "=> await ReadTelemetryRowsAsync(well, startTime, endTime, limit, includeOfflineRecordedOperation: true, cancellationToken);"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeTelemetryRepository.cs",
+        "line": 185,
+        "text": "bool includeOfflineRecordedOperation,"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeTelemetryRepository.cs",
+        "line": 192,
+        "text": "if (includeOfflineRecordedOperation && actualColumns.Contains(\"ACTCOD\"))"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeTelemetryRepository.cs",
+        "line": 320,
+        "text": "public async Task<RealtimeWellboreProfileResponse> ReadWellboreProfileAsync("
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeTelemetryRepository.cs",
+        "line": 358,
+        "text": "return new RealtimeWellboreProfileResponse"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeTelemetryRepository.cs",
+        "line": 467,
+        "text": "Password = Options.RequireMysqlPassword(),"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/TelemetryFieldContract.cs",
+        "line": 25,
+        "text": "bool Required);"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/TelemetryFieldContract.cs",
+        "line": 31,
+        "text": "private static TelemetryFieldDefinition Field(int? index, string name, string source, string output, string rawUnit, string canonicalUnit, double multiplier, TelemetryFieldKind kind, TelemetrySemanticAuthority authority = TelemetrySemanticA"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/TelemetryFieldContract.cs",
+        "line": 32,
+        "text": "new(index, name, source, output, rawUnit, canonicalUnit, multiplier, offset, 99999d, color, kind, authority, qualification, required);"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/TelemetryFieldContract.cs",
+        "line": 36,
+        "text": "Field(null, \"记录标识\", \"id\", \"id\", \"integer\", \"integer\", 1, TelemetryFieldKind.Identity, required: true),"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/TelemetryFieldContract.cs",
+        "line": 37,
+        "text": "Field(null, \"源行号\", \"source_row_no\", \"source_row_no\", \"integer\", \"integer\", 1, TelemetryFieldKind.Identity, required: true),"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/TelemetryFieldContract.cs",
+        "line": 38,
+        "text": "Field(0, \"采样时间\", \"sample_time\", \"sample_time\", \"timestamp\", \"timestamp\", 1, TelemetryFieldKind.Timestamp, required: true),"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/TelemetryFieldContract.cs",
+        "line": 56,
+        "text": "TelemetrySemanticAuthority.NotDefined, \"WellMasterOutletSignalProfileRequired\", color: true),"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/TelemetryFieldContract.cs",
+        "line": 80,
+        "text": "var missingRequired = Definitions"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/TelemetryFieldContract.cs",
+        "line": 81,
+        "text": ".Where(item => item.Required && !actualColumns.Contains(item.SourceColumn))"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/TelemetryFieldContract.cs",
+        "line": 84,
+        "text": "if (missingRequired.Length > 0)"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/TelemetryFieldContract.cs",
+        "line": 87,
+        "text": "$\"TCP-v1 telemetry table is missing required columns: {string.Join(\", \", missingRequired)}.\");"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/TelemetryMapper.cs",
+        "line": 52,
+        "text": "var eventTime = ParseRequiredTime(Get(row, \"sample_time\"), \"sample_time\");"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/TelemetryMapper.cs",
+        "line": 158,
+        "text": "// profile. TCP field 61 itself does not make that claim; runtime code"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/TelemetryMapper.cs",
+        "line": 160,
+        "text": "var unitMatchesContract = profile.Unit.Equals(\"L/s\", StringComparison.OrdinalIgnoreCase);"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/TelemetryMapper.cs",
+        "line": 161,
+        "text": "var multiplierMatchesContract = profile.RawToSiMultiplier is { } configured"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/TelemetryMapper.cs",
+        "line": 163,
+        "text": "if (profile.IsExplicitProfile"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/TelemetryMapper.cs",
+        "line": 164,
+        "text": "&& profile.Semantic is (OutletSignalSemantic.TrueReturnFlow or OutletSignalSemantic.TrueVolumetricFlow)"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/TelemetryMapper.cs",
+        "line": 169,
+        "text": "profile.Semantic,"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/TelemetryMapper.cs",
+        "line": 172,
+        "text": "$\"legacy-profile:{profile.ProfileVersion}; semantic={profile.Semantic}; configured-source=L/s\","
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/TelemetryMapper.cs",
+        "line": 173,
+        "text": "profile.ProfileVersion,"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/TelemetryMapper.cs",
+        "line": 180,
+        "text": "// quantitative material balance. Require an explicit percent-unit"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/TelemetryMapper.cs",
+        "line": 183,
+        "text": "var paddleOpeningProfile = profile.Semantic is OutletSignalSemantic.ValveOpeningProxy"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/TelemetryMapper.cs",
+        "line": 184,
+        "text": "&& MeasurementUnitContract.Normalize(profile.Unit) == \"%\""
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/TelemetryMapper.cs",
+        "line": 185,
+        "text": "&& !string.IsNullOrWhiteSpace(profile.ProfileVersion)"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/TelemetryMapper.cs",
+        "line": 186,
+        "text": "&& !profile.ProfileVersion.Equals(\"unconfigured\", StringComparison.OrdinalIgnoreCase);"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/TelemetryMapper.cs",
+        "line": 193,
+        "text": "$\"legacy-profile:{profile.ProfileVersion}; flow-paddle-opening; relative-return-only; no_qout_qin\","
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/TelemetryMapper.cs",
+        "line": 194,
+        "text": "profile.ProfileVersion,"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/TelemetryMapper.cs",
+        "line": 202,
+        "text": "profile.IsExplicitProfile"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/TelemetryMapper.cs",
+        "line": 205,
+        "text": "profile.ProfileVersion);"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/TelemetryMapper.cs",
+        "line": 321,
+        "text": "// has not yet been backfilled with the versioned profile."
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/TelemetryMapper.cs",
+        "line": 431,
+        "text": "private static DateTimeOffset ParseRequiredTime(string? value, string fieldName)"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/TelemetryMapper.cs",
+        "line": 432,
+        "text": "=> ParseTime(value) ?? throw new InvalidOperationException($\"Required telemetry timestamp '{fieldName}' is missing or invalid.\");"
+      }
+    ],
+    "SQL": [
+      {
+        "path": "KickDetectionSystem.Api/Auth/TokenAuthenticationHandler.cs",
+        "line": 49,
+        "text": "return Request.Query.TryGetValue(\"access_token\", out var token)"
+      },
+      {
+        "path": "KickDetectionSystem.Api/Controllers/AuthController.cs",
+        "line": 60,
+        "text": ".Where(item => !string.IsNullOrWhiteSpace(item))"
+      },
+      {
+        "path": "KickDetectionSystem.Api/Controllers/RealtimeController.cs",
+        "line": 38,
+        "text": "public async Task<IActionResult> GetPreview([FromQuery] string? wellId, [FromQuery] RealtimeQueryOptions query, CancellationToken cancellationToken)"
+      },
+      {
+        "path": "KickDetectionSystem.Api/Controllers/RealtimeController.cs",
+        "line": 47,
+        "text": "var data = await realtime.GetPreviewAsync(wellId, query, User.Identity?.Name, cancellationToken);"
+      },
+      {
+        "path": "KickDetectionSystem.Api/Controllers/RealtimeController.cs",
+        "line": 95,
+        "text": ".Where(item => !string.IsNullOrWhiteSpace(item.LastTime))"
+      },
+      {
+        "path": "KickDetectionSystem.Api/Controllers/RealtimeController.cs",
+        "line": 149,
+        "text": "public async Task<IActionResult> GetHistory(string wellKey, [FromQuery] RealtimeQueryOptions query, CancellationToken cancellationToken)"
+      },
+      {
+        "path": "KickDetectionSystem.Api/Controllers/RealtimeController.cs",
+        "line": 153,
+        "text": "var data = await realtime.GetHistoryPageAsync(wellKey, query, cancellationToken);"
+      },
+      {
+        "path": "KickDetectionSystem.Api/Controllers/RealtimeController.cs",
+        "line": 246,
+        "text": "public async Task<IActionResult> GetWellPreview(string wellKey, [FromQuery] RealtimeQueryOptions query, CancellationToken cancellationToken)"
+      },
+      {
+        "path": "KickDetectionSystem.Api/Controllers/RealtimeController.cs",
+        "line": 248,
+        "text": "var data = await realtime.GetPreviewAsync(wellKey, query, User.Identity?.Name, cancellationToken);"
+      },
+      {
+        "path": "KickDetectionSystem.Api/Controllers/RealtimeController.cs",
+        "line": 253,
+        "text": "public async Task Stream(string wellKey, [FromQuery] RealtimeQueryOptions query, CancellationToken cancellationToken)"
+      },
+      {
+        "path": "KickDetectionSystem.Api/Controllers/RealtimeController.cs",
+        "line": 262,
+        "text": "await realtime.WriteStreamAsync(Response, username, wellKey, query, cancellationToken);"
+      },
+      {
+        "path": "KickDetectionSystem.Api/Controllers/WarningsController.cs",
+        "line": 13,
+        "text": "public async Task<IActionResult> ListEvents([FromQuery] WarningEventReviewQuery query, CancellationToken cancellationToken)"
+      },
+      {
+        "path": "KickDetectionSystem.Api/Controllers/WarningsController.cs",
+        "line": 15,
+        "text": "var data = await warnings.ListAsync(query, cancellationToken);"
+      },
+      {
+        "path": "KickDetectionSystem.Api/Controllers/WarningsController.cs",
+        "line": 20,
+        "text": "public async Task<IActionResult> GetSummary([FromQuery] WarningEventReviewQuery query, CancellationToken cancellationToken)"
+      },
+      {
+        "path": "KickDetectionSystem.Api/Controllers/WarningsController.cs",
+        "line": 22,
+        "text": "var data = await warnings.GetSummaryAsync(query, cancellationToken);"
+      },
+      {
+        "path": "KickDetectionSystem.Application/Abstractions/IRealtimeMonitoringService.cs",
+        "line": 18,
+        "text": "Task<RealtimePreviewResponse> GetPreviewAsync(string wellKey, RealtimeQueryOptions query, string? username = null, CancellationToken cancellationToken = default);"
+      },
+      {
+        "path": "KickDetectionSystem.Application/Abstractions/IRealtimeMonitoringService.cs",
+        "line": 19,
+        "text": "Task<RealtimeHistoryPageResponse> GetHistoryPageAsync(string wellKey, RealtimeQueryOptions query, CancellationToken cancellationToken = default);"
+      },
+      {
+        "path": "KickDetectionSystem.Application/Abstractions/IRealtimeMonitoringService.cs",
+        "line": 21,
+        "text": "Task<MonitoringStopResult> StartSessionAsync(string username, string wellKey, RealtimeQueryOptions query, CancellationToken cancellationToken = default);"
+      },
+      {
+        "path": "KickDetectionSystem.Application/Abstractions/IRealtimeMonitoringService.cs",
+        "line": 25,
+        "text": "Task WriteStreamAsync(HttpResponse response, string username, string wellKey, RealtimeQueryOptions query, CancellationToken cancellationToken = default);"
+      },
+      {
+        "path": "KickDetectionSystem.Application/Abstractions/IWarningEventReviewService.cs",
+        "line": 7,
+        "text": "Task<WarningEventReviewPageResponse> ListAsync(WarningEventReviewQuery query, CancellationToken cancellationToken = default);"
+      },
+      {
+        "path": "KickDetectionSystem.Application/Abstractions/IWarningEventReviewService.cs",
+        "line": 9,
+        "text": "Task<WarningEventReviewSummaryResponse> GetSummaryAsync(WarningEventReviewQuery query, CancellationToken cancellationToken = default);"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/ConfigurationFingerprint.cs",
+        "line": 72,
+        "text": ".Where(p => p.CanRead && p.CanWrite && p.GetIndexParameters().Length == 0)"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/PhysicalQualificationEngine.cs",
+        "line": 501,
+        "text": ".Where(certificate => certificate.CompletedAt < _currentStoppedPumpCycle.StopStartedAt"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/ProvidedActcodOperationRecognition.cs",
+        "line": 147,
+        "text": "}.Where(reason => reason is not null));"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs",
+        "line": 332,
+        "text": ".Where(IsAnchoredPitFamily)"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs",
+        "line": 336,
+        "text": ".Where(item => item.Kind == EvidenceKind.OutletIncreaseResidual)"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs",
+        "line": 551,
+        "text": "&& !evidence.Where(IsPitFamily).Any(item =>"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs",
+        "line": 880,
+        "text": "}.Where(item => item is not null).ToArray();"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs",
+        "line": 887,
+        "text": "}.Where(item => item is not null).ToArray();"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs",
+        "line": 900,
+        "text": "}.Where(item => item is not null).ToArray();"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs",
+        "line": 1203,
+        "text": ".Where(item => item is not null)"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs",
+        "line": 1657,
+        "text": ".Where(item => FamilyOf(item) == SeverityEvidenceDomain.Pressure)"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs",
+        "line": 1669,
+        "text": ".Where(IsPitFamily)"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs",
+        "line": 1683,
+        "text": ".Where(item => IsOutletFamily(item) && !IsSlowOutletTrend(item))"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/SafetyIncidentEngine.cs",
+        "line": 1694,
+        "text": ".Where(IsDensityFamily)"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/SignalPreprocessing.cs",
+        "line": 240,
+        "text": "// density observations remain raw at query time."
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 1223,
+        "text": "/// answering from a per-channel queue turns each query into a scan of that"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 1225,
+        "text": "/// between O(capacity) and O(capacity/channels) per query, multiplied by every"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 2854,
+        "text": "foreach (var response in new[] { torque, hookLoad }.Where(item => item is not null))"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 2982,
+        "text": "_activeEvidence.Where(item => item.Direction is EvidenceDirection.Supporting or EvidenceDirection.Context).OrderBy(item => item.EventTime).ToArray(),"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 2983,
+        "text": "_activeEvidence.Where(item => item.Direction == EvidenceDirection.Opposing).OrderBy(item => item.EventTime).ToArray(),"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 3055,
+        "text": ".Where(item => item.Direction == EvidenceDirection.Supporting && item.Kind != EvidenceKind.HydraulicContradiction)"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 3347,
+        "text": ".Where(_duplicateIdentities.ContainsKey)"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 3712,
+        "text": ".Where(item => admitted.Get(item.Value.ChannelId).IsUsable)"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 3820,
+        "text": ".Where(item => item.Key.Contains(\":\" + channel + \":\", StringComparison.OrdinalIgnoreCase))"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 3825,
+        "text": ".Where(item => item.Key.Contains(\":\" + channel + \":\", StringComparison.OrdinalIgnoreCase))"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 3827,
+        "text": ".Where(item => item is not null)"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 3865,
+        "text": ".Where(item => item.Key.Contains(\":\" + channel + \":\", StringComparison.OrdinalIgnoreCase))"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 3870,
+        "text": ".Where(item => item.Key.Contains(\":\" + channel + \":\", StringComparison.OrdinalIgnoreCase))"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 3872,
+        "text": ".Where(item => item is not null)"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 3900,
+        "text": ".Where(item => item.Key.Contains(\":\" + channel + \":\", StringComparison.OrdinalIgnoreCase)"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 4414,
+        "text": ".Where(values => values.Length > 0)"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 4480,
+        "text": ".Where(values => values.Length > 0)"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 4621,
+        "text": ".Where(item => item.Quality == ObservationQuality.Good).ToArray();"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 4648,
+        "text": "var bins = Enumerable.Range(0, 6).Select(index => pit.Where(item =>"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 4668,
+        "text": ".Where(item => item.Quality == ObservationQuality.Good).ToArray();"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 4683,
+        "text": "var settled = historical.Where(item => item.EventTime >= settledStart).ToArray();"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 4685,
+        "text": ".Where(item => item.Quality == ObservationQuality.Good).ToArray();"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 4772,
+        "text": "var anchor = values.Where(item => item.EventTime < split).ToArray();"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 4773,
+        "text": "var current = values.Where(item => item.EventTime >= split).ToArray();"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 4868,
+        "text": "var anchor = values.Where(item => item.EventTime < anchorBoundary).ToArray();"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 4869,
+        "text": "var current = values.Where(item => item.EventTime >= anchorBoundary).ToArray();"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 4887,
+        "text": ".Where(bin => bin.Length > 0)"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 4962,
+        "text": "var bins=Enumerable.Range(0,6).Select(i=>values.Where(v=>v.EventTime>=start+TimeSpan.FromSeconds(i*200)"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 4975,
+        "text": "var supportStart=values.Where(v=>v.Value>clean.Upper).Select(v=>v.EventTime).DefaultIfEmpty(bins[^1][0].EventTime).First();"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 5038,
+        "text": "var first = values.Where(item => item.EventTime < midpoint).ToArray();"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 5039,
+        "text": "var second = values.Where(item => item.EventTime >= midpoint).ToArray();"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 5056,
+        "text": ".Where(bin => bin.Length > 0)"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 5100,
+        "text": ".Where(item => item.Quality == ObservationQuality.Good).ToArray();"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 5103,
+        "text": ".Where(item => item.Quality == ObservationQuality.Good).ToArray();"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 5133,
+        "text": "var settledInlet = inlet.Where(item => item.EventTime >= settledStart).ToArray();"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 5134,
+        "text": "var settledSpm = spm.Where(item => item.EventTime >= settledStart).ToArray();"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 5135,
+        "text": "var settledOutlet = outlet.Where(item => item.EventTime >= settledStart).ToArray();"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 5175,
+        "text": "var earlyReturn = settledOutlet.Where(item => item.EventTime < trendMidpoint).ToArray();"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 5176,
+        "text": "var lateReturn = settledOutlet.Where(item => item.EventTime >= trendMidpoint).ToArray();"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 5219,
+        "text": ".Where(item => item.Disposition == ObservationDisposition.Measured"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 5266,
+        "text": "var ordered = values.Where(double.IsFinite).OrderBy(value => value).ToArray();"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 5492,
+        "text": "var firstMedian = Median(values.Where(item => item.EventTime < midpoint).Select(item => item.Value));"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 5493,
+        "text": "var secondMedian = Median(values.Where(item => item.EventTime >= midpoint).Select(item => item.Value));"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 5518,
+        "text": ".Where(item => item.EventTime >= eventTime - TimeSpan.FromSeconds(15))"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 5720,
+        "text": ".Where(item => item.Direction == EvidenceDirection.Supporting"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 5780,
+        "text": ".Where(IsMaturePitGainIncident)"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 5870,
+        "text": ".Where(item => item.IsUsable && admitted.Get(item.ChannelId).IsUsable && item.SiValue is { } value && value >= 0)"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 5885,
+        "text": ".Where(item => item.Direction == EvidenceDirection.Supporting"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 5959,
+        "text": ".Where(item => Family(item.Kind) == family"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/UnifiedKickDetectionEngine.cs",
+        "line": 5963,
+        "text": "var supporting = current.Where(item => item.Direction == EvidenceDirection.Supporting).ToArray();"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/Physical/HardEvidencePairEvaluator.cs",
+        "line": 88,
+        "text": ".Where(item => item.EventTime <= decisionTime"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/Physical/HardEvidencePairEvaluator.cs",
+        "line": 105,
+        "text": ".Where(IsQualified)"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/Physical/HardEvidencePairEvaluator.cs",
+        "line": 110,
+        "text": ".Where(item => item.Kind != EvidenceKind.PitIncreaseResidual"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/Physical/HardEvidencePairEvaluator.cs",
+        "line": 211,
+        "text": "evidence = evidence.Where(item => !("
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/Physical/HardEvidencePairEvaluator.cs",
+        "line": 261,
+        "text": "var left = evidence.Where(item => item.Kind == first"
+      },
+      {
+        "path": "KickDetectionSystem.Domain/Algorithms/Physical/HardEvidencePairEvaluator.cs",
+        "line": 263,
+        "text": "var right = evidence.Where(item => item.Kind == second"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/FieldShadowCheckpointRepository.cs",
+        "line": 71,
+        "text": "// tail query, however, compares against rt_* sample_time in"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MonitoringEventPersistenceRepository.cs",
+        "line": 1034,
+        "text": "=> string.Join(\"、\", signals.Where(static item => !string.IsNullOrWhiteSpace(item))).Trim();"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MonitoringRuntimeManager.cs",
+        "line": 148,
+        "text": ".Where(item => string.Equals(item.WellKey, wellKey, StringComparison.OrdinalIgnoreCase)"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MonitoringRuntimeManager.cs",
+        "line": 196,
+        "text": ".Where(runtime => runtime.LiveIngestionOwner == LiveIngestionOwner.RealtimeSession)"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MonitoringRuntimeManager.cs",
+        "line": 247,
+        "text": ".Where(pair => string.Equals(pair.Key, wellKey, StringComparison.OrdinalIgnoreCase))"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MonitoringRuntimeManager.cs",
+        "line": 250,
+        "text": ".Where(runtime => string.Equals(runtime.WellKey, wellKey, StringComparison.OrdinalIgnoreCase)))"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MonitoringRuntimeManager.cs",
+        "line": 321,
+        "text": ".Where(pair => ReferenceEquals(pair.Value, runtime))"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MonitoringRuntimeManager.cs",
+        "line": 724,
+        "text": ".Where(frame => IsAfter(frame, afterSampleTime, afterSourceRowNo))"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MonitoringRuntimeManager.cs",
+        "line": 750,
+        "text": ".Where(frame => IsAfter(frame, afterSampleTime, afterSourceRowNo))"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlAuthUserService.cs",
+        "line": 54,
+        "text": "var json = JsonSerializer.Serialize(selectedWellIds.Where(item => !string.IsNullOrWhiteSpace(item)).Select(item => item.Trim()).Distinct(StringComparer.Ordinal).ToArray());"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlAuthUserService.cs",
+        "line": 239,
+        "text": "return values.Where(item => !string.IsNullOrWhiteSpace(item)).Select(item => item.Trim()).Distinct(StringComparer.Ordinal).ToArray();"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlMonitoringSubscriptionStore.cs",
+        "line": 84,
+        "text": ".Where(item => !string.Equals(item, normalizedWell, StringComparison.Ordinal))"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlMonitoringSubscriptionStore.cs",
+        "line": 91,
+        "text": ".Where(item => !string.Equals(item, normalizedUser, StringComparison.Ordinal))"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlMonitoringSubscriptionStore.cs",
+        "line": 137,
+        "text": ".Where(static item => !string.IsNullOrWhiteSpace(item))"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlMonitoringSubscriptionStore.cs",
+        "line": 152,
+        "text": ".Where(static item => !string.IsNullOrWhiteSpace(item))"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlTokenSessionService.cs",
+        "line": 182,
+        "text": "return values.Where(item => !string.IsNullOrWhiteSpace(item)).Select(item => item.Trim()).Distinct(StringComparer.Ordinal).ToArray();"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlWarningEventReviewService.cs",
+        "line": 138,
+        "text": "public async Task<WarningEventReviewPageResponse> ListAsync(WarningEventReviewQuery query, CancellationToken cancellationToken = default)"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlWarningEventReviewService.cs",
+        "line": 140,
+        "text": "var page = Math.Max(1, query.Page);"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlWarningEventReviewService.cs",
+        "line": 141,
+        "text": "var pageSize = Math.Max(1, Math.Min(query.PageSize, 200));"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlWarningEventReviewService.cs",
+        "line": 143,
+        "text": "var filter = WarningEventFilter.From(query);"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlWarningEventReviewService.cs",
+        "line": 161,
+        "text": "public async Task<WarningEventReviewSummaryResponse> GetSummaryAsync(WarningEventReviewQuery query, CancellationToken cancellationToken = default)"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlWarningEventReviewService.cs",
+        "line": 164,
+        "text": "return await ReadSummaryAsync(connection, WarningEventFilter.From(query), cancellationToken);"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlWarningEventReviewService.cs",
+        "line": 246,
+        "text": "explicitIds = request.WarningIds.Where(id => id > 0).Distinct().Take(maxCount).ToArray();"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlWarningEventReviewService.cs",
+        "line": 710,
+        "text": ".Where(static signal => !IsGenericParameter(signal))"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlWarningEventReviewService.cs",
+        "line": 943,
+        "text": ".Where(static signal => !IsGenericParameter(signal))"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlWarningEventReviewService.cs",
+        "line": 963,
+        "text": ".Where(static signal => !string.IsNullOrWhiteSpace(signal))"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlWarningEventReviewService.cs",
+        "line": 965,
+        "text": ".Where(static signal => !string.IsNullOrWhiteSpace(signal))"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlWarningEventReviewService.cs",
+        "line": 1065,
+        "text": "public static WarningEventFilter From(WarningEventReviewQuery query)"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlWarningEventReviewService.cs",
+        "line": 1078,
+        "text": "var wellId = string.IsNullOrWhiteSpace(query.WellId) ? null : query.WellId.Trim();"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlWarningEventReviewService.cs",
+        "line": 1079,
+        "text": "var sessionCode = string.IsNullOrWhiteSpace(query.SessionCode) ? null : query.SessionCode.Trim();"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlWarningEventReviewService.cs",
+        "line": 1080,
+        "text": "var status = NormalizeStatus(query.Status);"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlWarningEventReviewService.cs",
+        "line": 1081,
+        "text": "var level = query.Level is >= 0 and <= 4 ? query.Level : null;"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/MySqlWarningEventReviewService.cs",
+        "line": 1103,
+        "text": "else if (!query.IncludeAcknowledged)"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/OperatorEventPresentationBuilder.cs",
+        "line": 26,
+        "text": ".Where(item => !string.Equals(item.Channel, \"post_stop_pit_trend\", StringComparison.OrdinalIgnoreCase))"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/OperatorEventPresentationBuilder.cs",
+        "line": 27,
+        "text": ".Where(item => stoppedPhase ? IsStoppedOutlet(item) : !IsStoppedOutlet(item))"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/OperatorEventPresentationBuilder.cs",
+        "line": 28,
+        "text": ".Where(item => item.Direction == EvidenceDirection.Supporting)"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/OperatorEventPresentationBuilder.cs",
+        "line": 29,
+        "text": ".Where(item => item.Quality == ObservationQuality.Good && item.Availability == EvidenceAvailability.Observed)"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/OperatorEventPresentationBuilder.cs",
+        "line": 30,
+        "text": ".Where(item => input.DecisionAt is not { } at"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/OperatorEventPresentationBuilder.cs",
+        "line": 32,
+        "text": ".Where(item => item.Measurement is not { } measurement"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/OperatorEventPresentationBuilder.cs",
+        "line": 39,
+        "text": ".Where(item => item.Channel != \"operation_pit_stabilization\")"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/OperatorEventPresentationBuilder.cs",
+        "line": 41,
+        "text": ".Where(static label => !string.IsNullOrWhiteSpace(label))"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/OperatorEventPresentationBuilder.cs",
+        "line": 52,
+        "text": ".Concat((input.UnavailableChannels ?? Array.Empty<string>()).Select(channel => ChannelLabel(channel, null)).Where(static item => !string.IsNullOrWhiteSpace(item)).Select(static item => item!))"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/OperatorEventPresentationBuilder.cs",
+        "line": 53,
+        "text": ".Where(static item => !string.IsNullOrWhiteSpace(item))"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/OperatorEventPresentationBuilder.cs",
+        "line": 87,
+        "text": ".Where(item => item.Kind != EvidenceKind.MechanicalResponse && item.Channel != \"operation_pit_stabilization\")"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/OperatorEventPresentationBuilder.cs",
+        "line": 89,
+        "text": ".Where(static label => !string.IsNullOrWhiteSpace(label))"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/OperatorEventPresentationBuilder.cs",
+        "line": 140,
+        "text": "foreach (var atom in evidence.Where(item => item.Kind == EvidenceKind.PitIncreaseResidual).DistinctBy(item => item.Channel))"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/OperatorEventPresentationBuilder.cs",
+        "line": 169,
+        "text": ".Where(item => item.Kind == EvidenceKind.SensorFaultEvidence)"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/OperatorEventPresentationBuilder.cs",
+        "line": 171,
+        "text": ".Where(static label => !string.IsNullOrWhiteSpace(label))"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/OperatorEventPresentationBuilder.cs",
+        "line": 175,
+        "text": ".Concat((input.UnavailableChannels ?? Array.Empty<string>()).Select(channel => ChannelLabel(channel, null)).Where(static item => !string.IsNullOrWhiteSpace(item)).Select(static item => item!))"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/OperatorEventPresentationBuilder.cs",
+        "line": 176,
+        "text": ".Where(static label => !string.IsNullOrWhiteSpace(label))"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeFieldShadowRuntimeHostedService.cs",
+        "line": 66,
+        "text": "// catch-up, even when the source tail query briefly"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeFieldShadowRuntimeHostedService.cs",
+        "line": 183,
+        "text": "// exact source-civil cursor used by the query."
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeFrameMapper.cs",
+        "line": 59,
+        "text": "Raw(row, \"standpipe_pressure_mpa\"),"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeFrameMapper.cs",
+        "line": 60,
+        "text": "Raw(row, \"casing_pressure_mpa\"),"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeFrameMapper.cs",
+        "line": 61,
+        "text": "Raw(row, \"total_pit_volume_m3\"),"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeFrameMapper.cs",
+        "line": 62,
+        "text": "Raw(row, \"outlet_flow_raw\"),"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeFrameMapper.cs",
+        "line": 65,
+        "text": "Raw(row, \"outlet_density_g_cm3\"),"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeFrameMapper.cs",
+        "line": 66,
+        "text": "Raw(row, \"total_gas_pct\"),"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeFrameMapper.cs",
+        "line": 91,
+        "text": "InletRaw = Raw(row, \"inlet_flow_raw\"),"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeFrameMapper.cs",
+        "line": 92,
+        "text": "OutletRaw = Raw(row, \"outlet_flow_raw\"),"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeFrameMapper.cs",
+        "line": 93,
+        "text": "PoolRaw = Raw(row, \"total_pit_volume_m3\"),"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeFrameMapper.cs",
+        "line": 94,
+        "text": "Spp = Raw(row, \"standpipe_pressure_mpa\"),"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeFrameMapper.cs",
+        "line": 95,
+        "text": "Cp = Raw(row, \"casing_pressure_mpa\"),"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeFrameMapper.cs",
+        "line": 96,
+        "text": "Gas = Raw(row, \"total_gas_pct\"),"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeFrameMapper.cs",
+        "line": 97,
+        "text": "BitDepth = Raw(row, \"bit_depth_m\"),"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeFrameMapper.cs",
+        "line": 98,
+        "text": "WellDepth = Raw(row, \"well_depth_m\"),"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeFrameMapper.cs",
+        "line": 99,
+        "text": "HookLoad = Raw(row, \"hook_load_kn\"),"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeFrameMapper.cs",
+        "line": 100,
+        "text": "Wob = Raw(row, \"wob_kn\"),"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeFrameMapper.cs",
+        "line": 101,
+        "text": "RotaryRpm = Raw(row, \"rotary_rpm\"),"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeFrameMapper.cs",
+        "line": 102,
+        "text": "Torque = Raw(row, \"torque_knm\"),"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeFrameMapper.cs",
+        "line": 106,
+        "text": "HookHeight = Raw(row, \"hook_height_m\"),"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeFrameMapper.cs",
+        "line": 118,
+        "text": "InletDensity = Raw(row, \"inlet_density_g_cm3\"),"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeFrameMapper.cs",
+        "line": 119,
+        "text": "OutletDensity = Raw(row, \"outlet_density_g_cm3\"),"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeFrameMapper.cs",
+        "line": 120,
+        "text": "InletTemperature = Raw(row, \"inlet_temperature_c\"),"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeFrameMapper.cs",
+        "line": 121,
+        "text": "OutletTemperature = Raw(row, \"outlet_temperature_c\"),"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeFrameMapper.cs",
+        "line": 122,
+        "text": "C1 = Raw(row, \"methane_c1_pct\"),"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeFrameMapper.cs",
+        "line": 125,
+        "text": "CO2 = Raw(row, \"carbon_dioxide_pct\"),"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeFrameMapper.cs",
+        "line": 162,
+        "text": ".Where(item => item.Direction == EvidenceDirection.Supporting)"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeFrameMapper.cs",
+        "line": 348,
+        "text": "var channelStates = states.Where(item => IsStateForChannel(item.Key, definition.Channel)).ToArray();"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeFrameMapper.cs",
+        "line": 434,
+        "text": "private static double? Raw(IReadOnlyDictionary<string, string?> row, string key)"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeIngestionParser.cs",
+        "line": 51,
+        "text": "foreach (var field in TelemetryFieldContract.MainlineFields.Where(item => item.TcpIndex.HasValue && item.TcpIndex.Value != 0))"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeIngestionRepository.cs",
+        "line": 169,
+        "text": "WHERE (wm.well_key = @wellKey OR wm.well_name_std = @wellKey)"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeIngestionRepository.cs",
+        "line": 262,
+        "text": ".Where(field => field.TcpIndex.HasValue && field.TcpIndex.Value != 0 && actualColumns.Contains(field.SourceColumn))"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 313,
+        "text": "RealtimeQueryOptions query,"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 321,
+        "text": "// method so the query cannot accidentally become a finite replay."
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 322,
+        "text": "var previewMode = string.IsNullOrWhiteSpace(query.MonitoringMode)"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 324,
+        "text": ": query.MonitoringMode.Trim();"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 326,
+        "text": "var window = ResolveWindow(well, query);"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 327,
+        "text": "if (!isHistoryReplay && string.IsNullOrWhiteSpace(query.EndTime))"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 340,
+        "text": "var afterSampleTime = NormalizeSourceWindowBound(query.AfterSampleTime);"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 341,
+        "text": "var afterSourceRowNo = query.AfterSourceRowNo is { } requestedRowNo && requestedRowNo >= 0"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 344,
+        "text": "var warmupMinutes = ResolveWarmupMinutes(query, isHistoryReplay);"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 346,
+        "text": "var previewLimit = Math.Clamp(query.Limit ?? MaxInMemoryPreviewFrames, 1, MaxInMemoryPreviewFrames);"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 347,
+        "text": "var effectiveSessionCode = query.SessionCode"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 351,
+        "text": "var canonicalRuntime = !string.IsNullOrWhiteSpace(query.SessionCode)"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 352,
+        "text": "? _runtimeManager.Find(query.SessionCode)"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 369,
+        "text": "SessionCode = query.SessionCode ?? canonicalRuntime.SessionCode,"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 400,
+        "text": "using var ephemeralRuntime = query.PersistEvents ? null"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 404,
+        "text": "// the response. Returning a different preview id made the UI query an"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 411,
+        "text": "if (query.PersistEvents)"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 438,
+        "text": "if (query.PersistEvents) runtime.Publish(frame);"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 449,
+        "text": "if (query.PersistEvents)"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 451,
+        "text": ".Where(frame => IsAtOrAfter(frame.SampleTime, window.Start)"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 490,
+        "text": "RealtimeQueryOptions query,"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 494,
+        "text": "var window = ResolveWindow(well, query);"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 495,
+        "text": "var warmupMinutes = ResolveWarmupMinutes(query, isHistoryReplay: true);"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 497,
+        "text": "var pageSize = Math.Clamp(query.PageSize ?? 500, 1, MaxHistoryPageSize);"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 498,
+        "text": "var page = Math.Max(1, query.Page ?? 1);"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 501,
+        "text": "var effectiveSessionCode = query.SessionCode"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 507,
+        "text": "var visibleLimit = query.Limit.HasValue ? Math.Min(total, Math.Max(1, query.Limit.Value)) : total;"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 509,
+        "text": "var historyLimit = Math.Clamp(query.Limit ?? MaxStreamFrames, 1, MaxStreamFrames);"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 699,
+        "text": "public async Task<MonitoringStopResult> StartSessionAsync(string username, string wellKey, RealtimeQueryOptions query, CancellationToken cancellationToken = default)"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 705,
+        "text": "var requestedMode = string.IsNullOrWhiteSpace(query.MonitoringMode)"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 707,
+        "text": ": query.MonitoringMode.Trim();"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 723,
+        "text": "var sessionCode = query.SessionCode;"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 730,
+        "text": ".Where(item => item.WellId == well.WellId"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 736,
+        "text": "var replaceExisting = string.Equals(query.SessionAction, \"restart\", StringComparison.OrdinalIgnoreCase);"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 737,
+        "text": "var runtime = _runtimeManager.GetOrAdd(sessionCode, well.Key, requestedMode, query.StartTime, replaceExisting);"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 765,
+        "text": "?? NormalizeSourceWindowBound(query.AfterSampleTime)"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 766,
+        "text": "?? NormalizeSourceWindowBound(query.StartTime);"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 769,
+        "text": ": Math.Max(0, query.AfterSourceRowNo ?? 0);"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 812,
+        "text": ".Where(session => string.Equals(session.Mode, \"realtime\", StringComparison.OrdinalIgnoreCase))"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 821,
+        "text": ".Where(runtime => string.Equals(runtime.Mode, \"realtime\", StringComparison.OrdinalIgnoreCase))"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 822,
+        "text": ".Where(runtime => !runtime.IsCompleted)"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 823,
+        "text": ".Where(runtime => runtime.PersistenceReady)"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 827,
+        "text": ".Where(runtime => runtime.PersistentSessionId is > 0"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 829,
+        "text": ".Where(runtime => string.IsNullOrWhiteSpace(wellKey) || string.Equals(runtime.WellKey, wellKey, StringComparison.OrdinalIgnoreCase))"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 844,
+        "text": "public async Task WriteStreamAsync(HttpResponse response, string username, string wellKey, RealtimeQueryOptions query, CancellationToken cancellationToken = default)"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 853,
+        "text": "var sessionCode = query.SessionCode ?? $\"stream-{wellKey}-{Guid.NewGuid():N}\";"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 855,
+        "text": "var window = ResolveWindow(well, query);"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 861,
+        "text": "var streamMode = string.IsNullOrWhiteSpace(query.MonitoringMode)"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 863,
+        "text": ": query.MonitoringMode.Trim();"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 871,
+        "text": "runtime = query.SessionCode is { Length: > 0 }"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 872,
+        "text": "? _runtimeManager.Find(query.SessionCode)!"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 917,
+        "text": "query.Limit ?? MaxStreamFrames, query.RateMs,"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 918,
+        "text": "query.AfterSampleTime ?? \"-\", query.AfterSourceRowNo,"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 919,
+        "text": "query.PersistEvents);"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 933,
+        "text": "var subscription = runtime.Subscribe(query.AfterSampleTime, query.AfterSourceRowNo);"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 997,
+        "text": "var streamLimit = Math.Clamp(query.Limit ?? MaxStreamFrames, 1, MaxStreamFrames);"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 998,
+        "text": "if (query.PersistEvents)"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 1015,
+        "text": "var cursorSampleTime = query.AfterSampleTime;"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 1016,
+        "text": "var cursorSourceRowNo = query.AfterSourceRowNo;"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 1049,
+        "text": "if (query.RateMs is > 0)"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 1050,
+        "text": "await Task.Delay(Math.Clamp(query.RateMs.Value, 0, 10_000), cancellationToken);"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 1276,
+        "text": ".Where(item => string.Equals(item.Mode, \"realtime\", StringComparison.OrdinalIgnoreCase))"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 1363,
+        "text": "private static DetectionWindow ResolveWindow(RealtimeWellResponse well, RealtimeQueryOptions query)"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 1368,
+        "text": "var start = NormalizeSourceWindowBound(query.StartTime)"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 1371,
+        "text": "var end = NormalizeSourceWindowBound(query.EndTime)"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 1409,
+        "text": ".Where(frame => frame.Incident is not null && !string.IsNullOrWhiteSpace(frame.EventId))"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 1473,
+        "text": ".Where(pair => pair.Value.InFlight is null && pair.Value.ExpiresAt <= now)"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 1487,
+        "text": "private static int ResolveWarmupMinutes(RealtimeQueryOptions query, bool isHistoryReplay)"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringService.cs",
+        "line": 1488,
+        "text": "=> Math.Clamp(query.WarmupMinutes ?? (isHistoryReplay ? 60 : 0), 0, 240);"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeMonitoringSessionHostedService.cs",
+        "line": 26,
+        "text": ".Where(item => !item.IsCompleted))"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeTelemetryRepository.cs",
+        "line": 153,
+        "text": "/// This query is intentionally explicit and is not available through the"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeTelemetryRepository.cs",
+        "line": 415,
+        "text": "// for the option query instead of the potentially stale registry"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeTelemetryRepository.cs",
+        "line": 431,
+        "text": "return rows.Where(row => !string.IsNullOrWhiteSpace(ParseText(row, \"sample_time\")))"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/TelemetryFieldContract.cs",
+        "line": 81,
+        "text": ".Where(item => item.Required && !actualColumns.Contains(item.SourceColumn))"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/TelemetryFieldContract.cs",
+        "line": 91,
+        "text": ".Where(item => actualColumns.Contains(item.SourceColumn))"
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/TelemetryFieldContract.cs",
+        "line": 94,
+        "text": ".Where(actualColumns.Contains)"
+      }
+    ],
+    "Upload": [
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/FieldShadowCheckpointRepository.cs",
+        "line": 94,
+        "text": "public async Task SaveAsync("
+      },
+      {
+        "path": "KickDetectionSystem.Infrastructure/Services/RealtimeFieldShadowRuntimeHostedService.cs",
+        "line": 223,
+        "text": "await checkpoints.SaveAsync("
+      }
+    ]
+  }
+}

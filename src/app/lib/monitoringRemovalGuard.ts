@@ -5,7 +5,7 @@ export interface RemovableRuntimeState {
   backendRuntimeStatus?: string;
 }
 
-const ACTIVE_CONNECTION_STATES = new Set(['connected', 'connecting', 'reconnecting', 'catchingUp']);
+const ACTIVE_CONNECTION_STATES = new Set(['connected', 'connecting', 'reconnecting', 'catchingup']);
 const ACTIVE_BACKEND_STATES = new Set(['running', 'recovering', 'stopping']);
 const TERMINAL_BACKEND_STATES = new Set(['completed', 'stopped', 'faulted']);
 
@@ -13,8 +13,9 @@ export function isMonitoringRuntimeActive(runtime?: RemovableRuntimeState | null
   if (!runtime) return false;
   const status = String(runtime.status || '').toLowerCase();
   const backendStatus = String(runtime.backendRuntimeStatus || '').toLowerCase();
-  if (runtime.isRunning === true || ACTIVE_CONNECTION_STATES.has(status)) return true;
+  if (runtime.isRunning === true) return true;
   if (TERMINAL_BACKEND_STATES.has(backendStatus)) return false;
+  if (ACTIVE_CONNECTION_STATES.has(status)) return true;
   return runtime.isBackendRunning === true || ACTIVE_BACKEND_STATES.has(backendStatus);
 }
 

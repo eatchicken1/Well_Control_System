@@ -1,3 +1,5 @@
+import type { EvidenceComparison } from '../api/warningsApi';
+
 export interface OperatorEventPresentation {
   title: string;
   description: string;
@@ -7,6 +9,7 @@ export interface OperatorEventPresentation {
   status?: string;
   suggestedAction?: string;
   uncertainties?: string[];
+  comparisons?: EvidenceComparison[];
 }
 
 const UNSPECIFIED_SENSOR_PARAMETER = '监测异常事件';
@@ -88,6 +91,28 @@ function read(source: ObjectLike | null | undefined, keys: string[]) {
     if (match && usable(match[1])) return match[1];
   }
   return undefined;
+}
+
+/** The replay stream exposes its evidence directly even when it is not persisted as an alarm. */
+function readComparisons(value: unknown): EvidenceComparison[] | undefined {
+  if (!Array.isArray(value) || !value.length) return undefined;
+  return value.flatMap(item => {
+    const entry = object(item);
+    const string = (key: string) => String(read(entry, [key]) ?? '');
+    const number = (key: string) => {
+      const raw = read(entry, [key]);
+      return typeof raw === 'number' && Number.isFinite(raw) ? raw : null;
+    };
+    const channel = string('channel'), observationTime = string('observationTime');
+    if (!channel || !observationTime) return [];
+    return [{
+      channel, observationTime, parameter: string('parameter'), quantity: string('quantity'), basis: string('basis'), unit: string('unit'),
+      retained: read(entry, ['retained']) === true, referenceValue: number('referenceValue'), observedValue: number('observedValue'), change: number('change'),
+      referenceStatistic: string('referenceStatistic'), observedStatistic: string('observedStatistic'),
+      referenceWindowStart: string('referenceWindowStart'), referenceWindowEnd: string('referenceWindowEnd'),
+      observedWindowStart: string('observedWindowStart'), observedWindowEnd: string('observedWindowEnd'),
+    }];
+  });
 }
 
 function level(value: unknown) {
@@ -214,6 +239,7 @@ export function operatorEventPresentation(source: unknown, suppliedLevel?: unkno
     status: String(read(nested, ['status']) || ''),
     suggestedAction: String(read(nested, ['suggestedAction', 'suggested_action']) || ''),
     uncertainties: Array.isArray(read(nested, ['uncertainties'])) ? read(nested, ['uncertainties']) as string[] : [],
+    comparisons: readComparisons(read(nested, ['comparisons'])),
   };
   const rawParameters = labels(
     read(nested, ['abnormalParameters', 'abnormal_parameters'])

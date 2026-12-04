@@ -1,0 +1,206 @@
+.single-well {
+/* Monitor-specific surfaces, instruments and replay controls. */
+.monitor-shell {
+  --font: "Segoe UI", "Noto Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  --digits: "Cascadia Mono", Consolas, "Microsoft YaHei UI", monospace;
+  --ink: #172f38; --secondary: #50666d; --frame: #dce5e7; --bar: #edf2f2;
+  --surface: #f4f7f6; --surface-alt: #eaf0ef; --plot: #fafbf7; --plot-alt: #f5f8f5;
+  --line: #b7c8c8; --line-soft: #d6e1de; --accent: #116765; --selected: #dceee8;
+  --grid-major: #d3dfda; --grid-minor: #e6ece6;
+  --grid-ruler: #59776d; --alarm-wash: #b8805510; --alarm-edge: #a0523b;
+  --control: #204c4d; --control-text: #f2fafa; --top: #16363c; --top-ink: #f2f7f6;
+  --label: #a9c5c5; --rail: #e3ebea; --op-face: #e2eeea; --op-ink: #235f57;
+  font-family: var(--font); color: var(--ink); background: var(--frame);
+  grid-template-rows: 55px minmax(0, 1fr);
+}
+html.dark & .monitor-shell {
+  --ink: #e2edeb; --secondary: #a5bab9; --frame: #101c21; --bar: #19292e;
+  --surface: #1b2a30; --surface-alt: #203237; --plot: #15252a; --plot-alt: #17282c;
+  --line: #3b5052; --line-soft: #304448; --accent: #8bd3c2; --selected: #25473f;
+  --grid-major: #304648; --grid-minor: #223538; --grid-ruler: #91afa7;
+  --alarm-wash: #d3936e12; --alarm-edge: #dfaa87;
+  --control: #a5d9ca; --control-text: #15362f; --top: #102529; --top-ink: #ebf5f2;
+  --label: #a0bbb8; --rail: #19292d; --op-face: #233b39; --op-ink: #a3d7c6;
+}
+.monitor-shell {
+  & .monitor-status {display:flex; align-items:center; gap:16px; min-width:0; padding:0 16px; color:var(--top-ink); background:var(--top); border-bottom:1px solid #446365}
+  & .monitor-brand {display:flex; align-items:center; gap:7px; color:#d5eee5; font:700 19px var(--font); letter-spacing:.06em}
+  & .monitor-brand svg {width:25px; height:25px; stroke-width:1.6}
+  & .monitor-status h1 {font-size:16px; font-weight:600; white-space:nowrap; margin-right:4px}
+  & .well-context {display:flex; gap:7px; align-items:center; padding-left:13px; border-left:1px solid #446065}
+  & .monitor-status small {font-size:12px; color:var(--label)}
+  & .well-context strong {font-size:14px}
+  & .source-state {display:flex; align-items:center; gap:5px; color:var(--label); font-size:12px}
+  & .source-state i {height:7px; width:7px; border:1px solid currentColor; border-radius:50%}
+  & .monitor-mode {margin-left:auto; display:flex; align-items:center; gap:12px; border-left:1px solid #446065; padding-left:13px}
+  & .monitor-mode .el-segmented {--el-segmented-bg-color:#254348; --el-segmented-item-selected-bg-color:#badacf; --el-segmented-item-selected-color:#143633; --el-segmented-color:#c9dbd9; --el-segmented-item-hover-color:white; --el-segmented-item-hover-bg-color:#365b5c; min-height:27px; padding:2px}
+  & .source-time, & .station-clock {display:grid; line-height:1.2; gap:2px}
+  & .source-time time {font:600 16px/1.1 var(--digits); color:#d1f2e4}
+  & .station-clock time {font:13px/1.15 var(--digits); color:#cfdfdd}
+  & .theme-key {width:30px; height:30px; display:grid; place-items:center; color:#d6e6e2; background:transparent; border:1px solid #4a676a; border-radius:4px; cursor:pointer}
+  & .theme-key svg {width:15px; height:15px}
+  & .body-frame {grid-template-columns:44px minmax(0,1fr)}
+  & .nav-rail {background:var(--rail); padding:8px 3px; gap:5px}
+  & .nav-rail a[aria-current=page] {background:var(--control); color:var(--control-text)}
+  & .workspace {grid-template-columns:clamp(196px,14vw,250px) minmax(0,1fr) clamp(224px,16.5vw,282px); gap:0; padding:0}
+  & .pane {border:0; border-radius:0}
+  & .ops {border-right:1px solid var(--line)}
+  & .monitor-events {border-left:1px solid var(--line)}
+  & .pane-header {border-radius:0; min-height:44px; background:var(--surface); padding:5px 13px}
+  & .pane-header h2 {font-size:15px; letter-spacing:.02em}
+  & .ops-content {padding:0 13px}
+  & .operation-lead {margin:13px 0 0; padding:12px 13px; border-left:3px solid var(--op); background:var(--op-face)}
+  & .op-eyeline, & .op-identity, & .op-source {display:flex; align-items:center; justify-content:space-between; gap:5px}
+  & .op-eyeline, & .op-elapsed, & .op-source {font-size:12px; color:var(--secondary)}
+  & .op-identity {margin:5px 0 4px; color:var(--op-ink)}
+  & .op-identity h3 {color:var(--ink); font-size:28px; font-weight:650; line-height:1.25}
+  & .op-identity svg {width:26px; height:26px}
+  & .op-elapsed {display:flex; align-items:center; gap:5px}
+  & .op-elapsed svg {width:13px; height:13px}
+  & .op-source {margin-top:10px; border-top:1px solid var(--line); padding-top:8px}
+  & .op-source strong {color:var(--ink); font-weight:550}
+  & .op-section {padding:16px 0 11px; border-top:0}
+  & .op-section + .op-section {border-top:1px solid var(--line-soft)}
+  & .op-section h3, & .section-line h3 {font-size:14px}
+  & .ops-facts > div {min-height:29px; grid-template-columns:auto 1fr}
+  & .ops-facts dd i {display:inline-block; width:6px; height:6px; border-radius:50%; margin:0 5px 1px; background:var(--secondary)}
+  & .ops-facts dd i[data-state=Transition] {background:var(--op-trip)}
+  & .ops-facts dd i[data-state=Running] {background:var(--green)}
+  & .depth-ledger {display:grid; margin-top:6px}
+  & .depth-ledger > div {display:flex; align-items:baseline; justify-content:space-between; padding:4px 0}
+  & .depth-ledger dt {color:var(--secondary); font-size:13px}
+  & .depth-ledger dd {font:600 16px var(--digits)}
+  & .depth-ledger > div:last-child dd {color:var(--accent)}
+  & .operation-strip {height:10px}
+  & .strip-times, & .op-changes time {font-family:var(--digits)}
+  & .op-changes {position:relative; padding-top:3px}
+  & .op-changes::before {content:""; position:absolute; pointer-events:none; width:1px; background:var(--line); left:6px; top:18px; bottom:17px}
+  & .op-changes button {position:relative; min-height:34px; grid-template-columns:6px 58px minmax(0,1fr) 11px; gap:5px; padding:3px; font-size:13px}
+  & .op-changes button[aria-current=step] {background:transparent}
+  & .op-changes button:hover {background:var(--selected)}
+  & .op-changes svg {opacity:0}
+  & .op-changes button:is(:focus-visible,:hover) svg {opacity:1}
+  & .curves-head {background:var(--surface); padding-inline:14px; min-height:44px}
+  & .track-count {font:12px var(--font); color:var(--secondary); border-left:1px solid var(--line); margin-left:3px; padding-left:8px}
+  & .curves-head .el-segmented {font-size:13px; padding:2px; min-height:28px}
+  & .curves-head .el-segmented__item {padding:2px 9px}
+  & .track-heading {background:var(--surface); border-bottom:1px solid var(--grid-ruler)}
+  & .track-cell, & .track-grid[data-profile=all] .track-cell {grid-template-rows:102px minmax(0,1fr)}
+  & .track-name, & .ruler-heading h3 {height:24px; font-size:13px; line-height:24px}
+  & .track-name {color:var(--secondary); padding:0 8px}
+  & .track-value {border-bottom:0; padding:0 7px 3px; grid-template-rows:20px 13px; min-height:35px; align-items:center}
+  & .trace-caption {gap:4px; font-weight:600; font-size:13px}
+  & .trace-caption small {font-size:12px; font-weight:450}
+  & .trace-reading {font:650 17px/1.1 var(--digits)}
+  & .channel-line {width:11px; border-top:2px solid var(--trace)}
+  & .track-value[data-secondary=true] .channel-line {border-top-style:dashed}
+  & .trace-scale {grid-column:1/-1; grid-row:auto; font:12px/1 var(--digits); color:var(--secondary); gap:6px}
+  & .trace-scale i {border-top:1px solid var(--line); height:4px; border-inline:1px solid var(--grid-ruler)}
+  & .track-value[data-secondary=true] .trace-scale i {border-top-style:solid}
+  & .ruler-heading {background:var(--surface-alt); padding:4px 6px 0}
+  & .ruler-heading small {font:12px/1.6 var(--font)}
+  & .axis-date {margin-top:8px; color:var(--secondary)}
+  & .axis-operation {position:absolute; z-index:3; width:7px; inset:0 0 0 auto}
+  & .axis-operation button {position:absolute; right:0; width:7px; background:var(--op); border:0; box-shadow:inset 0 -1px var(--plot); padding:0; cursor:pointer}
+  & .axis-tick time, & .time-pointer time {font-family:var(--digits); font-size:13px}
+  & .axis-tick small {font-family:var(--digits); font-size:12px; opacity:.88}
+  & .track-grid {background:var(--plot)}
+  & .event-datum {position:absolute; inset-inline:0; border-top:1px dashed var(--alarm-edge); pointer-events:none; z-index:1}
+  & .alarm-band {border-block:0}
+  & .alarm-band[data-warning=false] {background:var(--selected); opacity:.46}
+  & .event-pin {left:auto; right:3px; font:600 12px/16px var(--font); border-radius:2px; min-height:20px; padding:0 2px}
+  & .event-pin[data-kind=start] {left:2px; right:auto; color:var(--ink); border:1px dashed var(--alarm-edge); background:var(--surface)}
+  & .event-pin[data-kind=both] {left:2px; right:2px}
+  & .curve-toolbar {order:0; background:var(--bar); padding:5px 10px; min-height:42px; border-top:1px solid var(--line); border-bottom:0}
+  & .curve-toolbar .el-button {height:27px; border-radius:3px; font-size:12px; padding:0 8px}
+  & .curve-toolbar .track-tools .el-button:first-child:not(:disabled) {background:var(--control); color:var(--control-text); border-color:var(--control)}
+  & .tool-label {font-size:12px; color:var(--secondary); margin-right:4px}
+  & .curve-footer {font-size:12px; min-height:25px; padding-inline:10px; border-color:var(--line-soft); background:var(--surface)}
+  & .event-summary {padding:15px 14px}
+  & .alarm-heading, & .confirm-meta {display:flex; align-items:center; gap:8px}
+  & .alarm-heading small, & .alarm-type, & .confirm-meta {font-size:12px; color:var(--secondary)}
+  & .event-summary h3 {font-size:19px; font-weight:650; margin:8px 0 3px}
+  & .event-sequence {list-style:none; margin:13px 0 4px; padding:0}
+  & .event-sequence li {position:relative; display:flex; align-items:center; justify-content:space-between; min-height:31px; padding-left:16px; font-size:13px; color:var(--secondary)}
+  & .event-sequence li::before {content:""; position:absolute; width:1px; background:var(--line); left:3px; top:0; bottom:0}
+  & .event-sequence li:first-child::before {top:50%}
+  & .event-sequence li:last-child::before {bottom:50%}
+  & .event-sequence li::after {content:""; position:absolute; left:0; width:5px; height:5px; border:1px solid var(--secondary); border-radius:50%; background:var(--surface)}
+  & .event-sequence .peak-step::after {background:var(--alarm-edge); border-color:var(--alarm-edge); border-radius:1px}
+  & .event-sequence button {border:0; padding:3px; background:transparent; color:var(--accent); cursor:pointer; font:600 14px var(--digits)}
+  & .event-sequence button:hover {text-decoration:underline}
+  & .archive-navigation {flex:1; min-width:0; display:flex; align-items:center; gap:8px; margin:0 12px}
+  & .archive-navigation time {font:12px var(--digits)}
+  & .archive-strip {position:relative; flex:1; min-width:32px; height:24px; display:flex; align-items:center}
+  & .archive-strip::before {content:""; width:100%; height:3px; background:var(--line)}
+  & .archive-strip > i {position:absolute; margin:0; height:7px; background:var(--selected); border:1px solid var(--grid-ruler); border-radius:2px}
+  & .archive-strip > b {position:absolute; height:10px; width:2px; background:var(--alarm-edge)}
+  & .archive-strip > em {position:absolute; width:7px; height:13px; border-radius:2px; background:var(--accent); transform:translateX(-50%)}
+  & .archive-strip input {position:absolute; inset:0; margin:0; width:100%; opacity:0; cursor:pointer}
+  & .archive-strip:focus-within {outline:2px solid var(--accent)}
+  & .archive-strip:has(input:disabled) {opacity:.65}
+  & .curve-footer {min-height:32px}
+  & .event-pin b {font-family:var(--digits)}
+  & .event-sequence small {font-size:12px}
+  & .confirm-meta {justify-content:space-between; padding-block:4px}
+  & .observation-heading {margin:12px 0 4px; padding-top:10px; border-top:1px solid var(--line-soft); font-size:13px; font-weight:600}
+  & .event-observations > div {min-height:25px; align-items:center}
+  & .event-observations dd {font:600 14px var(--digits)}
+  & .event-locate {height:28px; width:100%; font-size:13px}
+  & .monitor-event-log {padding:15px 8px}
+  & .monitor-event-row {grid-template-columns:60px 23px minmax(0,1fr) 10px; gap:4px; border-radius:2px}
+  & .monitor-event-row time {font-family:var(--digits)}
+  & .monitor-event-footer {margin-top:auto; padding:10px 12px}
+  & .monitor-event-footer a {width:100%; padding:6px 10px; background:var(--selected)}
+}
+@container (max-width: 135px) {
+  .monitor-shell .track-value {grid-template-columns:1fr auto; grid-template-rows:16px 15px 12px; min-height:44px}
+  .monitor-shell .trace-caption {display:contents}
+  .monitor-shell .channel-line {display:none}
+  .monitor-shell .trace-caption > span::before {content:""; display:inline-block; width:8px; margin:0 3px 3px 0; border-top:2px solid var(--trace)}
+  .monitor-shell .track-value[data-secondary=true] .trace-caption > span::before {border-top-style:dashed}
+  .monitor-shell .trace-caption small {justify-self:end}
+  .monitor-shell .trace-reading {grid-column:1/-1; grid-row:2; font-size:15px}
+  .monitor-shell .trace-scale {grid-row:3}
+}
+.monitor-shell .track-grid[data-profile=all] .track-cell {grid-template-rows:114px minmax(0,1fr)}
+@media (max-width:1150px) {
+  .monitor-shell .monitor-status {gap:8px}
+  .monitor-shell .workspace {grid-template-columns:176px minmax(0,1fr) 204px}
+  .monitor-shell .well-context {padding-left:6px}
+  .monitor-shell .curves-head .el-segmented__item {padding-inline:4px}
+  .monitor-shell .track-cell {grid-template-rows:114px minmax(0,1fr)}
+}
+
+.monitor-shell .workspace:has(#monitor-replay-dock) {grid-template-rows:minmax(0,1fr) auto;grid-template-areas:"operation tracks events" "dock dock dock"}
+.monitor-shell #monitor-replay-dock {grid-area:dock;min-width:0;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;background:var(--bar);border-top:1px solid var(--line);padding:3px 12px;gap:14px}
+.monitor-shell .workspace>.ops {grid-area:auto}
+.monitor-shell .workspace:has(#monitor-replay-dock)>.ops {grid-area:operation}
+.monitor-shell .workspace:has(#monitor-replay-dock)>.curves {grid-area:tracks}
+.monitor-shell .workspace:has(#monitor-replay-dock)>.monitor-events {grid-area:events}
+.monitor-shell #monitor-replay-dock .curve-toolbar,.monitor-shell #monitor-replay-dock .curve-footer {border:0;gap:9px;background:transparent;padding:0;min-height:40px}
+.monitor-shell #monitor-replay-dock .curve-footer {border-left:1px solid var(--line);padding-left:12px}
+.monitor-shell .event-traces {margin-top:10px;padding-top:8px;border-top:1px solid var(--line)}
+.monitor-shell .event-traces h4 {font-size:13px;font-weight:650}
+.monitor-shell .event-traces button {width:100%;border:0;border-bottom:1px solid var(--line-soft);padding:5px 0 3px;background:transparent;color:var(--ink);cursor:pointer;text-align:left}
+.monitor-shell .event-traces button:hover {background:var(--selected)}
+.monitor-shell .event-traces button>span {display:flex;align-items:center;justify-content:space-between;gap:5px}
+.monitor-shell .event-traces button strong {font-size:13px;font-weight:550}
+.monitor-shell .event-traces button b {font:600 14px var(--digits)}
+.monitor-shell .mini-plot {--trace-color:var(--accent)}
+.monitor-shell .mini-plot svg {height:29px;width:56%;background:var(--plot)}
+.monitor-shell .mini-plot path {stroke-width:1.4;vector-effect:non-scaling-stroke}
+.monitor-shell .mini-rule {stroke:var(--line-soft)}
+.monitor-shell .mini-cursor {stroke:var(--secondary);stroke-dasharray:2 2}
+.monitor-shell .mini-plot small,.monitor-shell .mini-times {font-size:12px;color:var(--secondary)}
+.monitor-shell .mini-times {display:flex;justify-content:space-between;margin-top:3px;font-family:var(--digits)}
+.monitor-shell .event-locate {margin-top:6px}
+.monitor-shell .track-heading {background:var(--plot)}
+.monitor-shell .track-name {background:var(--surface-alt);border-bottom:1px solid var(--line-soft);height:25px;line-height:25px;color:var(--ink)}
+.monitor-shell .track-value {position:relative;padding-left:10px}
+.monitor-shell .track-value::before {content:"";width:2px;position:absolute;top:5px;bottom:6px;left:3px;background:var(--trace)}
+.monitor-shell .track-value[data-secondary=true]::before {background:repeating-linear-gradient(to bottom,var(--trace) 0 3px,transparent 3px 5px)}
+.monitor-shell .event-traces .mini-plot {--trace-color:var(--accent)}
+@media(max-width:1200px){.monitor-shell #monitor-replay-dock {grid-template-columns:1fr}.monitor-shell #monitor-replay-dock .curve-footer{border:0}.monitor-shell #monitor-replay-dock{gap:0}}
+
+}

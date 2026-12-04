@@ -1,0 +1,78 @@
+[
+  {
+    "case": "丰深1-EV-0001",
+    "sourceSha256": "5fefc3c219c6cc848a20e5354d047fd4ceb8ec3f6c40005f8ef14634e5c3dcd6",
+    "frames": 3524,
+    "medianChecks": [
+      {
+        "channel": "operation_pit_anchor",
+        "side": "observed",
+        "start": "2025-08-25T04:51:32.0000000+08:00",
+        "end": "2025-08-25T04:52:01.0000000+08:00",
+        "samples": 15,
+        "recomputedMedian": 204.36,
+        "recordedValue": 204.36
+      },
+      {
+        "channel": "PitIncreaseResidual",
+        "side": "reference",
+        "start": "2025-08-25T04:51:08.0000000+08:00",
+        "end": "2025-08-25T04:51:12.0000000+08:00",
+        "samples": 3,
+        "recomputedMedian": 202.87,
+        "recordedValue": 202.87
+      },
+      {
+        "channel": "PitIncreaseResidual",
+        "side": "observed",
+        "start": "2025-08-25T04:51:34.0000000+08:00",
+        "end": "2025-08-25T04:51:38.0000000+08:00",
+        "samples": 3,
+        "recomputedMedian": 204.74,
+        "recordedValue": 204.74
+      },
+      {
+        "channel": "standpipe_pressure",
+        "side": "reference",
+        "start": "2025-08-25T04:47:02.0000000+08:00",
+        "end": "2025-08-25T04:51:44.0000000+08:00",
+        "samples": 136,
+        "recomputedMedian": 28.39,
+        "recordedValue": 28.39
+      },
+      {
+        "channel": "standpipe_pressure",
+        "side": "observed",
+        "start": "2025-08-25T04:51:46.0000000+08:00",
+        "end": "2025-08-25T04:52:01.0000000+08:00",
+        "samples": 8,
+        "recomputedMedian": 26.61,
+        "recordedValue": 26.61
+      }
+    ],
+    "allRecordedDifferencesMatch": true,
+    "trendWindowStart": "2025-08-25T04:47:02.0000000+08:00",
+    "previewPoints": 144,
+    "eventStartUnchanged": "2025-08-25T04:51:18.0000000+08:00"
+  },
+  {
+    "case": "蓬阳113-EV-0001",
+    "sourceSha256": "320aecb0f3829eb57be6f7a957e5ae1ce6ef885402da09f9855abad49a4a7712",
+    "frames": 3737,
+    "medianChecks": [
+      {
+        "channel": "operation_pit_anchor",
+        "side": "observed",
+        "start": "2025-06-07T09:21:33.0000000+08:00",
+        "end": "2025-06-07T09:22:03.0000000+08:00",
+        "samples": 16,
+        "recomputedMedian": 143.445,
+        "recordedValue": 143.445
+      }
+    ],
+    "allRecordedDifferencesMatch": true,
+    "trendWindowStart": "2025-06-07T09:21:33.0000000+08:00",
+    "previewPoints": 16,
+    "eventStartUnchanged": "2025-06-07T09:22:03.0000000+08:00"
+  }
+]

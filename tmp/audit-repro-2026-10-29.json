@@ -1,0 +1,31 @@
+{
+  "generatedAt": "2026-10-29T09:48:44.093Z",
+  "mode": "offline-source-with-stubbed-io",
+  "results": [
+    {
+      "id": "stop-http-failure",
+      "reproduced": true,
+      "httpStatus": 503,
+      "displayedMessage": "历史回放已停止",
+      "backendStatusInUi": "Stopped",
+      "httpOkWasChecked": false
+    },
+    {
+      "id": "baseline-session-cache",
+      "reproduced": true,
+      "sameTimestampKeptOldExpected": 10,
+      "newSessionExpectedWas": 99,
+      "retainedRowsAfterEarlierRestart": 2
+    },
+    {
+      "id": "pending-refresh-after-logout",
+      "reproduced": true,
+      "storedAccessToken": "account-A-rotated-access"
+    },
+    {
+      "id": "pending-refresh-after-new-login",
+      "reproduced": true,
+      "storedAccessToken": "account-A-rotated-access"
+    }
+  ]
+}

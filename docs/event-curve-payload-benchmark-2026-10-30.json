@@ -1,0 +1,12 @@
+{
+  "source": "../kick_detection_system/output/event_description_consistency_20261030/丰深1-EV-0001/api-frames.json",
+  "points": 2000,
+  "fullRecordBytes": 32994161,
+  "scalarProjectionBytes": 753912,
+  "payloadReductionPercent": 97.71501387775855,
+  "fullRecordDecodeMs": 412.5565,
+  "scalarProjectionMappingMs": 1.9485,
+  "fullRecordDecodeAllocatedBytes": 51596160,
+  "scalarMappingAllocatedBytes": 528160,
+  "scope": "Local recorded-frame payload/projection benchmark; not live MySQL query timing"
+}
