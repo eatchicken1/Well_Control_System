@@ -1,4 +1,6 @@
 import { defineConfig, loadEnv } from 'vite'
+import { Agent } from 'node:https'
+import tls from 'node:tls'
 import path from 'path'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
@@ -17,6 +19,20 @@ function figmaAssetResolver() {
   }
 }
 
+function createApiProxy(target: string) {
+  const url = new URL(target)
+  const isLocalHttps = url.protocol === 'https:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
+  const systemCertificates = isLocalHttps ? tls.getCACertificates?.('system') : undefined
+  const agent = systemCertificates?.length
+    ? new Agent({
+      keepAlive: true,
+      ca: [...tls.getCACertificates('default'), ...systemCertificates],
+    })
+    : undefined
+
+  return { target, changeOrigin: true, agent }
+}
+
 export default defineConfig(({ mode }) => {
   // Dev proxy target is environment-configurable (VITE_API_TARGET in .env
   // or shell). Runtime code always uses relative /api paths, so production
@@ -28,6 +44,7 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   const apiTarget = env.VITE_API_TARGET || process.env.VITE_API_TARGET || 'http://127.0.0.1:5007'
   const warningApiTarget = env.VITE_WARNING_API_TARGET || process.env.VITE_WARNING_API_TARGET || apiTarget
+  const apiProxy = createApiProxy(apiTarget)
   return {
     plugins: [
       figmaAssetResolver(),
@@ -45,6 +62,8 @@ export default defineConfig(({ mode }) => {
     },
 
     server: {
+      host: '127.0.0.1',
+      strictPort: true,
       // Browser tooling may create a temporary profile inside the workspace.
       // Keep Vite from watching its locked cache files and crashing the dev
       // server when the profile is active.
@@ -56,18 +75,9 @@ export default defineConfig(({ mode }) => {
         ignored: ['**/.edge-temp/**', '**/precision-white/prototype/dist/**', '**/tmp/**', '**/output/**'],
       },
       proxy: {
-        '/api/warnings': {
-          target: warningApiTarget,
-          changeOrigin: true,
-        },
-        '/api/realtime': {
-          target: apiTarget,
-          changeOrigin: true,
-        },
-        '/api': {
-          target: apiTarget,
-          changeOrigin: true,
-        },
+        '/api/warnings': warningApiTarget === apiTarget ? apiProxy : createApiProxy(warningApiTarget),
+        '/api/realtime': apiProxy,
+        '/api': apiProxy,
       },
     },
 

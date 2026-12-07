@@ -8,6 +8,7 @@ import { getEventExplanationCache, setEventExplanationCache } from '../lib/event
 import { BACKEND_LEVEL_META } from '../lib/backendDetection';
 import { operatorEventPresentation } from '../lib/operatorEventPresentation';
 import { formatSourceDateTime, parseSourceDateMs } from '../lib/sourceTime';
+import { inletFlowDisplayUnit } from '../lib/telemetryContract';
 import type { EventExplanation, EventPhaseSegment, ParameterBehavior } from '../types/eventExplanation';
 
 const PHASE_LABELS: Record<string, string> = {
@@ -180,7 +181,7 @@ function explanationFromWarningDetail(detail: WarningEventReviewDetail): EventEx
     lastUpdatedAt: event.updatedAt || event.endTime || event.startTime,
   }));
   const latestText = frame
-    ? `后端最新采样 ${displayDateTime(frame.sampleTime)}：入口流量 ${numberText(frame.inletFlow, 'm³/h')}，出口流量 ${numberText(frame.outletFlow, 'm³/h')}，总池体积 ${numberText(frame.pitVolume, 'm³')}，立压 ${numberText(frame.standpipePressure, 'MPa')}。`
+    ? `后端最新采样 ${displayDateTime(frame.sampleTime)}：入口流量 ${numberText(frame.inletFlow, inletFlowDisplayUnit(frame.inletUnit))}，出口流量 ${numberText(frame.outletFlow, 'm³/h')}，总池体积 ${numberText(frame.pitVolume, 'm³')}，立压 ${numberText(frame.standpipePressure, 'MPa')}。`
     : '';
   const summary = {
     currentConclusion: event.physicalDescription || event.reason || '后端已记录该事件，当前以实时事件投影为准。',
@@ -233,6 +234,7 @@ function explanationFromWarningDetail(detail: WarningEventReviewDetail): EventEx
       formalEvalLevel: frame.formalEvalLevel,
       eventState: frame.eventState,
       inletFlow: frame.inletFlow,
+      inletUnit: frame.inletUnit,
       outletFlow: frame.outletFlow,
       pitVolume: frame.pitVolume,
       standpipePressure: frame.standpipePressure,
@@ -368,6 +370,7 @@ export function EventExplanationDrawer({ alert, wellKey, endpoint, onClose }: { 
     .map((value) => String(value || '').trim())
     .find((value) => value && !/待确认|不可用|暂未|请查看详情|继续等待连续观测/.test(value)) || '';
   const latestFrame = explanation.latestFrame;
+  const inletUnit = inletFlowDisplayUnit(latestFrame?.inletUnit);
   const trend = explanation.trend || [];
 
   // Render through a portal on document.body: this drawer is opened from
@@ -410,7 +413,7 @@ export function EventExplanationDrawer({ alert, wellKey, endpoint, onClose }: { 
                 <p className="mt-3 max-w-3xl break-words text-sm leading-6 text-slate-600 dark:text-slate-300">{physicalDescription}</p>
                 {latestFrame && <div className="mt-5 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-slate-200 bg-slate-200 dark:border-slate-700 dark:bg-slate-700 sm:grid-cols-4">
                   <Metric label="最新样本" value={displayDateTime(latestFrame.sampleTime)} mono />
-                  <Metric label="入口流量" value={numberText(latestFrame.inletFlow, 'm³/h')} />
+                  <Metric label="入口流量" value={numberText(latestFrame.inletFlow, inletUnit)} />
                   <Metric label="出口流量" value={numberText(latestFrame.outletFlow, 'm³/h')} />
                   <Metric label="总池体积" value={numberText(latestFrame.pitVolume, 'm³')} />
                 </div>}
@@ -428,7 +431,7 @@ export function EventExplanationDrawer({ alert, wellKey, endpoint, onClose }: { 
             {latestFrame && [latestFrame.inletFlow, latestFrame.outletFlow, latestFrame.pitVolume, latestFrame.standpipePressure, latestFrame.casingPressure, latestFrame.wellDepth].some((value) => value != null && Number.isFinite(value)) && <section id="event-parameters" className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
               <div className="flex items-center justify-between gap-3"><div><div className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">实时数据</div><h3 className="mt-1 text-base font-semibold text-slate-900 dark:text-white">关键参数快照</h3></div><span className="text-xs text-slate-500 dark:text-slate-400">采样 {displayDateTime(latestFrame.sampleTime)}</span></div>
               <div className="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-slate-200 bg-slate-200 dark:border-slate-700 dark:bg-slate-700 sm:grid-cols-3 lg:grid-cols-6">
-                {latestFrame.inletFlow != null && <Metric label="入口流量" value={numberText(latestFrame.inletFlow, 'm³/h')} />}
+                {latestFrame.inletFlow != null && <Metric label="入口流量" value={numberText(latestFrame.inletFlow, inletUnit)} />}
                 {latestFrame.outletFlow != null && <Metric label="出口流量" value={numberText(latestFrame.outletFlow, 'm³/h')} />}
                 {latestFrame.pitVolume != null && <Metric label="总池体积" value={numberText(latestFrame.pitVolume, 'm³')} />}
                 {latestFrame.standpipePressure != null && <Metric label="立压" value={numberText(latestFrame.standpipePressure, 'MPa')} />}
@@ -437,7 +440,7 @@ export function EventExplanationDrawer({ alert, wellKey, endpoint, onClose }: { 
               </div>
             </section>}
 
-            {trend.length > 1 && <section className="rounded-lg border border-slate-200 bg-white p-4"><div className="flex items-center justify-between"><h3 className="text-sm font-semibold text-slate-900">参数局部曲线</h3><span className="text-[11px] text-slate-500">事件时间窗 · {trend.length} 个样本</span></div><div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3"><LocalTrendChart points={trend} field="inletFlow" label="入口流量" unit="m³/h" color="#0891b2" /><LocalTrendChart points={trend} field="outletFlow" label="出口流量" unit="m³/h" color="#2563eb" /><LocalTrendChart points={trend} field="pitVolume" label="总池体积" unit="m³" color="#d97706" /><LocalTrendChart points={trend} field="standpipePressure" label="立压" unit="MPa" color="#7c3aed" /><LocalTrendChart points={trend} field="casingPressure" label="套压" unit="MPa" color="#059669" /></div></section>}
+            {trend.length > 1 && <section className="rounded-lg border border-slate-200 bg-white p-4"><div className="flex items-center justify-between"><h3 className="text-sm font-semibold text-slate-900">参数局部曲线</h3><span className="text-[11px] text-slate-500">事件时间窗 · {trend.length} 个样本</span></div><div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3"><LocalTrendChart points={trend} field="inletFlow" label="入口流量" unit={inletUnit} color="#0891b2" /><LocalTrendChart points={trend} field="outletFlow" label="出口流量" unit="m³/h" color="#2563eb" /><LocalTrendChart points={trend} field="pitVolume" label="总池体积" unit="m³" color="#d97706" /><LocalTrendChart points={trend} field="standpipePressure" label="立压" unit="MPa" color="#7c3aed" /><LocalTrendChart points={trend} field="casingPressure" label="套压" unit="MPa" color="#059669" /></div></section>}
 
             {(supportingEvidence.length > 0 || contradictingEvidence.length > 0 || reviewItems.length > 0) && <section id="event-evidence" className="grid items-start gap-3 lg:grid-cols-2">
               <EvidenceDigest items={supportingEvidence} />

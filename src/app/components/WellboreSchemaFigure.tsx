@@ -168,13 +168,13 @@ function Axis({ model, g, compact }: { model: WellboreSimulationModel; g: Geomet
   const ticks = Array.from(new Set([...Array.from({ length: Math.floor(model.wellDepth / 1000) + 1 }, (_, i) => i * 1000), Math.round(model.wellDepth)])).filter((v) => v <= model.wellDepth).sort((a, b) => a - b);
   const headingSize = compact ? '14' : '9';
   const tickSize = compact ? '13' : '10';
-  return <g fontFamily="Microsoft YaHei, PingFang SC, Arial" aria-label="深度轴"><text x={g.axisX} y={g.top - 13} fill="#475569" fontSize={headingSize} fontWeight="700" textAnchor="middle">井深 / m</text><line x1={g.axisX} y1={g.top} x2={g.axisX} y2={g.bottom} stroke="#475569" strokeWidth="1.35" />{ticks.map((d) => { const y = yOf(d, model, g); return <g key={d}><line x1={g.axisX - 6} y1={y} x2={g.axisX + 6} y2={y} stroke="#475569" strokeWidth="1.1" /><line x1={g.axisX + 16} y1={y} x2={g.formationX + g.formationW + 12} y2={y} stroke="#cbd5e1" strokeWidth="0.7" strokeDasharray="4 7" opacity="0.68" /><text x={g.axisX - 9} y={y + 4} fill="#475569" fontSize={tickSize} fontWeight={compact ? '700' : '500'} textAnchor="end">{d}</text></g>; })}</g>;
+  return <g fontFamily="Noto Sans SC Variable, Noto Sans SC, sans-serif" aria-label="深度轴"><text x={g.axisX} y={g.top - 13} fill="#475569" fontSize={headingSize} fontWeight="700" textAnchor="middle">井深 / m</text><line x1={g.axisX} y1={g.top} x2={g.axisX} y2={g.bottom} stroke="#475569" strokeWidth="1.35" />{ticks.map((d) => { const y = yOf(d, model, g); return <g key={d}><line x1={g.axisX - 6} y1={y} x2={g.axisX + 6} y2={y} stroke="#475569" strokeWidth="1.1" /><line x1={g.axisX + 16} y1={y} x2={g.formationX + g.formationW + 12} y2={y} stroke="#cbd5e1" strokeWidth="0.7" strokeDasharray="4 7" opacity="0.68" /><text x={g.axisX - 9} y={y + 4} fill="#475569" fontSize={tickSize} fontWeight={compact ? '700' : '500'} textAnchor="end">{d}</text></g>; })}</g>;
 }
 
 function Formations({ model, g, compact, id }: { model: WellboreSimulationModel; g: Geometry; compact: boolean; id: string }) {
   const headingSize = compact ? '14' : '9';
   const labelSize = compact ? '12' : '9';
-  return <g aria-label="地层柱" fontFamily="Microsoft YaHei, PingFang SC, Arial"><text x={g.formationX + g.formationW / 2} y={g.top - 13} fill="#475569" fontSize={headingSize} fontWeight="700" textAnchor="middle">地层</text><rect x={g.formationX} y={g.top} width={g.formationW} height={g.bottom - g.top} fill="#fff" stroke="#94a3b8" />{model.formationBands.map((band) => { const y = yOf(band.from, model, g); const h = Math.max(8, yOf(band.to, model, g) - y); return <g key={band.key}><rect x={g.formationX} y={y} width={g.formationW} height={h} fill={band.fill} /><rect x={g.formationX} y={y} width={g.formationW} height={h} fill={band.key === 'mudstone' ? `url(#shale-${id})` : `url(#sand-${id})`} opacity="0.62" />{h > (compact ? 60 : 34) ? <text x={g.formationX + g.formationW / 2} y={y + Math.min(h / 2 + 4, h - 8)} fill={band.accent} fontSize={labelSize} fontWeight="800" textAnchor="middle">{band.label}</text> : null}</g>; })}</g>;
+  return <g aria-label="地层柱" fontFamily="Noto Sans SC Variable, Noto Sans SC, sans-serif"><text x={g.formationX + g.formationW / 2} y={g.top - 13} fill="#475569" fontSize={headingSize} fontWeight="700" textAnchor="middle">地层</text><rect x={g.formationX} y={g.top} width={g.formationW} height={g.bottom - g.top} fill="#fff" stroke="#94a3b8" />{model.formationBands.map((band) => { const y = yOf(band.from, model, g); const h = Math.max(8, yOf(band.to, model, g) - y); return <g key={band.key}><rect x={g.formationX} y={y} width={g.formationW} height={h} fill={band.fill} /><rect x={g.formationX} y={y} width={g.formationW} height={h} fill={band.key === 'mudstone' ? `url(#shale-${id})` : `url(#sand-${id})`} opacity="0.62" />{h > (compact ? 60 : 34) ? <text x={g.formationX + g.formationW / 2} y={y + Math.min(h / 2 + 4, h - 8)} fill={band.accent} fontSize={labelSize} fontWeight="800" textAnchor="middle">{band.label}</text> : null}</g>; })}</g>;
 }
 
 function Tubulars({ model, g, id }: { model: WellboreSimulationModel; g: Geometry; id: string }) {
@@ -273,7 +273,7 @@ function SurfaceEquipment({ g, compact, pumpRunning, pumpStopped, shutIn, trippi
       ) : null}
       {/* Trip / connection: pipe is moving, marker above the wellhead. */}
       {tripping ? (
-        <g aria-label="起下钻作业" fontFamily="Microsoft YaHei, PingFang SC, Arial">
+        <g aria-label="起下钻作业" fontFamily="Noto Sans SC Variable, Noto Sans SC, sans-serif">
           <path d={`M ${g.centerX - 6} ${g.top - 26} L ${g.centerX} ${g.top - 33} L ${g.centerX + 6} ${g.top - 26}`} fill="none" stroke="#b45309" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="wellbore-trip-chevron" />
           <path d={`M ${g.centerX - 6} ${g.top - 14} L ${g.centerX} ${g.top - 21} L ${g.centerX + 6} ${g.top - 14}`} fill="none" stroke="#b45309" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" opacity="0.55" className="wellbore-trip-chevron" />
           <text x={g.centerX + 36} y={g.top - 8} fill="#b45309" fontSize={fontSize} fontWeight="800">起下钻</text>
@@ -437,7 +437,7 @@ function Flow({ model, g, level, id, visual, circulation, pumpStopped }: { model
         </g>
       ) : null}
       {visual.showInfluxSource ? (
-        <g className="wellbore-kick-tag" fontFamily="Microsoft YaHei, PingFang SC, Arial">
+        <g className="wellbore-kick-tag" fontFamily="Noto Sans SC Variable, Noto Sans SC, sans-serif">
           <path d={`M ${sourceLaneX + sourceDirection * 6} ${sourceY + 2} L ${g.labelX - 6} ${sourceY - 4}`} stroke="#ea580c" strokeDasharray="3 5" opacity="0.32" />
           <rect x={g.labelX} y={sourceY - 22} width="116" height="38" rx="6" fill="#fffaf5" stroke="#fdba74" />
           <text x={g.labelX + 8} y={sourceY - 8} fill="#c2410c" fontSize="8" fontWeight="800">推测侵入区</text>
@@ -456,7 +456,7 @@ function EngineeringCallouts({ model, g, compact }: { model: WellboreSimulationM
     const offBottomGap = model.wellDepth - model.bitDepth;
     const bitOffBottom = offBottomGap > Math.max(10, model.wellDepth * 0.002);
     return (
-      <g className="wellbore-engineering-callouts" fontFamily="Microsoft YaHei, PingFang SC, Arial">
+      <g className="wellbore-engineering-callouts" fontFamily="Noto Sans SC Variable, Noto Sans SC, sans-serif">
         <path d={`M ${g.centerX + wOf(42, g)} ${shoeY} H ${g.centerX + 66}`} stroke="#334155" strokeWidth="1.2" />
         <text x={g.centerX + 70} y={shoeY + 5} fill="#334155" fontSize="13.5" fontWeight="800">套管鞋 {Math.round(model.casingShoeDepth)} m</text>
         <path d={`M ${g.centerX - wOf(18, g)} ${bitY} H ${g.centerX - 62}`} stroke="#2563eb" strokeWidth="1.2" />
@@ -472,7 +472,7 @@ function EngineeringCallouts({ model, g, compact }: { model: WellboreSimulationM
   const bottomLabelY = g.bottom + 22;
   const bitAtTd = Math.abs(model.wellDepth - model.bitDepth) <= Math.max(10, model.wellDepth * 0.002);
   return (
-    <g className="wellbore-engineering-callouts" fontFamily="Microsoft YaHei, PingFang SC, Arial">
+    <g className="wellbore-engineering-callouts" fontFamily="Noto Sans SC Variable, Noto Sans SC, sans-serif">
       <path d={`M ${g.centerX + wOf(43, g)} ${shoeY} H ${right - 10} V ${shoeLabelY}`} fill="none" stroke="#64748b" strokeWidth="1" />
       <circle cx={right - 10} cy={shoeLabelY} r="2" fill="#64748b" />
       <text x={right - 4} y={shoeLabelY + 3} fill="#334155" fontSize="9.4" fontWeight="800">

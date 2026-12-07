@@ -8,7 +8,7 @@ const store = new Map<string, string>();
   removeItem: (key: string) => { store.delete(key); },
 };
 
-const { authenticatedFetchWithRefresh, refreshAccessTokenOutcome, setAuthTokens, getAccessToken, clearAuthTokens } = await import('./authToken.ts');
+const { authenticatedFetchWithRefresh, refreshAccessTokenOutcome, setAuthTokens, getAccessToken, getRefreshToken, clearAuthTokens, maintainAuthSession, revokeAuthSession } = await import('./authToken.ts');
 
 function json(status: number, body: unknown) {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -45,8 +45,112 @@ test('refresh outcome separates rejection from transient failure', async () => {
   assert.equal(await refreshAccessTokenOutcome(), 'rejected');
   globalThis.fetch = (async () => json(503, {})) as typeof fetch;
   assert.equal(await refreshAccessTokenOutcome(), 'unavailable');
+  globalThis.fetch = (async () => json(429, {})) as typeof fetch;
+  assert.equal(await refreshAccessTokenOutcome(), 'unavailable');
   globalThis.fetch = (async () => { throw new TypeError('network'); }) as typeof fetch;
   assert.equal(await refreshAccessTokenOutcome(), 'unavailable');
+});
+
+test('a reconnect with an expired token treats temporary refresh failure as retryable', async () => {
+  setAuthTokens('old', 'refresh');
+  let refreshAvailable = false;
+  globalThis.fetch = (async (url: string, init?: RequestInit) => {
+    if (url === '/api/auth/refresh') return refreshAvailable
+      ? json(200, { accessToken: 'rotated', refreshToken: 'next' })
+      : json(503, {});
+    return json(new Headers(init?.headers).get('Authorization') === 'Bearer rotated' ? 200 : 401, {});
+  }) as typeof fetch;
+
+  const streamUrl = '/api/realtime/wells/well1/stream?sessionCode=existing&afterSourceRowNo=22';
+  const init = { headers: new Headers({ Accept: 'text/event-stream' }) };
+  await assert.rejects(authenticatedFetchWithRefresh(streamUrl, init), { name: 'AuthRefreshUnavailableError' });
+  assert.equal(getRefreshToken(), 'refresh');
+  refreshAvailable = true;
+  assert.equal((await authenticatedFetchWithRefresh(streamUrl, init)).status, 200);
+  assert.equal(getAccessToken(), 'rotated');
+});
+
+test('logout revokes the latest token when a renewal was already running', async () => {
+  setAuthTokens('old', 'refresh');
+  let reply!: (response: Response) => void;
+  globalThis.fetch = (() => new Promise<Response>((resolve) => { reply = resolve; })) as typeof fetch;
+  const renewal = refreshAccessTokenOutcome();
+  const revoked: string[] = [];
+  const logout = revokeAuthSession(async (token) => { revoked.push(token); });
+  reply(json(200, { accessToken: 'rotated', refreshToken: 'next' }));
+  await renewal;
+  await logout;
+  assert.deepEqual(revoked, ['rotated']);
+  assert.equal(getAccessToken(), '');
+});
+
+test('two tabs renew one stored session with one refresh request', async (context) => {
+  const secondTab = await import('./authToken.ts?second-tab');
+  let locked = Promise.resolve();
+  const locks = {
+    request<T>(_name: string, operation: () => Promise<T>) {
+      const result = locked.then(operation);
+      locked = result.then(() => undefined, () => undefined);
+      return result;
+    },
+  };
+  Object.defineProperty(navigator, 'locks', { value: locks, configurable: true });
+  context.after(() => Reflect.deleteProperty(navigator, 'locks'));
+  setAuthTokens('old', 'refresh');
+  let calls = 0;
+  globalThis.fetch = (async () => {
+    calls += 1;
+    return json(200, { accessToken: 'rotated', refreshToken: 'next' });
+  }) as typeof fetch;
+
+  assert.deepEqual(await Promise.all([refreshAccessTokenOutcome(), secondTab.refreshAccessTokenOutcome()]), ['refreshed', 'refreshed']);
+  assert.equal(calls, 1);
+  assert.equal(secondTab.getAccessToken(), 'rotated');
+});
+
+test('the workstation renews before expiry without API traffic and recovers on reconnect', async (context) => {
+  const minute = 60_000;
+  context.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: new Date('2026-12-07T01:00:00Z') });
+  const appWindow = Object.assign(new EventTarget(), {
+    setTimeout: (callback: () => void, delay: number) => setTimeout(callback, delay),
+    clearTimeout: (timer: ReturnType<typeof setTimeout>) => clearTimeout(timer),
+  });
+  const globals = globalThis as Record<string, unknown>;
+  globals.window = appWindow;
+  globals.document = new EventTarget();
+  const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+  setAuthTokens('old', 'refresh', new Date(Date.now() + 10 * minute).toISOString());
+  let calls = 0;
+  globalThis.fetch = (async () => {
+    calls += 1;
+    if (calls === 1) return json(503, {});
+    return json(200, { accessToken: 'rotated', refreshToken: 'next', expiresAt: new Date(Date.now() + 10 * minute).toISOString() });
+  }) as typeof fetch;
+  let ended = false;
+  const stop = maintainAuthSession(() => { ended = true; });
+  context.after(() => { stop(); delete globals.window; delete globals.document; });
+
+  context.mock.timers.tick(8 * minute - 1);
+  assert.equal(calls, 0);
+  context.mock.timers.tick(1);
+  await settle();
+  assert.equal(calls, 1);
+  assert.equal(getAccessToken(), 'old');
+  assert.equal(ended, false);
+
+  appWindow.dispatchEvent(new Event('online'));
+  await settle();
+  assert.equal(calls, 2);
+  assert.equal(getAccessToken(), 'rotated');
+  context.mock.timers.tick(8 * minute - 1);
+  assert.equal(calls, 2);
+
+  globalThis.fetch = (async () => json(401, {})) as typeof fetch;
+  context.mock.timers.tick(1);
+  await settle();
+  assert.equal(ended, true);
+  assert.equal(getRefreshToken(), '');
 });
 
 test('a delayed refresh cannot restore tokens after logout', async () => {

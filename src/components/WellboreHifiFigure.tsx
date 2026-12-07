@@ -47,10 +47,10 @@ function StatusHint({ backendLevel }: { backendLevel: BackendLevel }) {
     <g className="wellbore-status-breathe" aria-label={meta.title}>
       <rect x="184" y="262" width={meta.width} height="34" rx="8" fill={colors.fill} stroke={colors.stroke} />
       <circle cx="201" cy="279" r="4.5" fill={colors.dot} />
-      <text x="215" y="275" fontFamily="Microsoft YaHei, PingFang SC, Arial" fontSize="11.2" fontWeight="700" fill={colors.text}>
+      <text x="215" y="275" fontFamily="Noto Sans SC Variable, Noto Sans SC, sans-serif" fontSize="11.2" fontWeight="700" fill={colors.text}>
         {meta.title}
       </text>
-      <text x="215" y="287" fontFamily="Microsoft YaHei, PingFang SC, Arial" fontSize="9.5" fill="#475569">
+      <text x="215" y="287" fontFamily="Noto Sans SC Variable, Noto Sans SC, sans-serif" fontSize="9.5" fill="#475569">
         {meta.copy}
       </text>
     </g>
@@ -110,10 +110,10 @@ function KickOverlay({ backendLevel }: { backendLevel: BackendLevel }) {
       <g className="wellbore-evidence-callout" aria-label={TEXT.evidence}>
         <path d="M650 596 H684" fill="none" stroke="#DC2626" strokeWidth="1.5" strokeDasharray="4 4" />
         <rect x="688" y="542" width="174" height="50" rx="8" fill="#FFF7F7" stroke="#FCA5A5" />
-        <text x="700" y="561" fontFamily="Microsoft YaHei, PingFang SC, Arial" fontSize="11" fontWeight="700" fill="#B91C1C">
+        <text x="700" y="561" fontFamily="Noto Sans SC Variable, Noto Sans SC, sans-serif" fontSize="11" fontWeight="700" fill="#B91C1C">
           {title}
         </text>
-        <text x="700" y="579" fontFamily="Microsoft YaHei, PingFang SC, Arial" fontSize="9.4" fill="#7F1D1D">
+        <text x="700" y="579" fontFamily="Noto Sans SC Variable, Noto Sans SC, sans-serif" fontSize="9.4" fill="#7F1D1D">
           {copy}
         </text>
       </g>

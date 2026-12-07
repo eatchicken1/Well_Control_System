@@ -11,9 +11,10 @@ import { monitoringEvents, reviewFrames, streamFrames } from './runtime';
 import { sourceAt, type EventRecord, type Palette, type Signal } from './model';
 import { auth, engine } from './runtimeBridge';
 import { go, openWarningWindow, route } from './navigation';
+import { isMonitoringRuntimeActive } from '../lib/monitoringRemovalGuard';
 
 type Mode = 'live' | 'replay';
-type Props = { page:'monitoring'|'analysis'; theme:Palette; wellboreProfile:WellboreProfile|null; persistedAlerts:Alert[]; checkpointWarning:string };
+type Props = { page:'monitoring'|'analysis'; wellId:string; theme:Palette; wellboreProfile:WellboreProfile|null; persistedAlerts:Alert[]; checkpointWarning:string };
 const localTime = (time?:string|null) => formatSourceDateTime(time).replace(' ','T');
 const connectionLabels: Record<string,string> = {
   connected:'实时已连接', connecting:'实时接入中', reconnecting:'实时重连中', catchingUp:'实时补齐中',
@@ -25,7 +26,7 @@ const query = computed(()=>route.value.params);
 const mode = computed<Mode>(()=>query.value.get('mode') === 'replay' ? 'replay' : 'live');
 const archive = computed(()=>query.value.get('archive') === '1');
 const sourceMode = computed(()=>mode.value === 'replay' ? 'historyReplay' as const : 'realtime' as const);
-const requestedWell = computed(()=>query.value.get('wellId'));
+const requestedWell = computed(()=>input.wellId);
 const activeWell = computed(()=>engine.value?.selectedWellId || '');
 watch([requestedWell,activeWell,sourceMode,()=>engine.value?.wells],([well,active,source,wells])=>{
   if (well && active !== well && wells?.some(item=>item.wellId===well)) engine.value?.selectWell(well,source);
@@ -45,7 +46,10 @@ const session = computed(()=>{
   const alerts = (()=>{
     const activeSession = modeValue === 'replay' ? history?.sessionCode : live?.sessionCode;
     const items = new Map<string,Alert>();
-    for (const alert of input.persistedAlerts) if (alert.wellId===selectedWellId) items.set(alert.backendEventId,alert);
+    for (const alert of input.persistedAlerts) {
+      if (alert.wellId===selectedWellId && (modeValue==='live' || activeSession && alert.sessionCode===activeSession))
+        items.set(alert.backendEventId,alert);
+    }
     for (const alert of runtime.alerts) {
       if (alert.wellId!==selectedWellId || !activeSession || alert.sessionCode!==activeSession) continue;
       const persisted = items.get(alert.backendEventId);
@@ -93,7 +97,7 @@ watch([()=>session.value?.pendingWell ? '' : session.value?.reviewKey,
 const reviewDetail=computed(()=>reviewResult.value?.key===session.value?.reviewKey ? reviewResult.value?.detail ?? null : null);
 const streamView=computed<SelectedWellViewState | undefined>(previous=>{
   const active=session.value;
-  if(!active || active.pendingWell || active.isArchive) return undefined;
+  if(!active || active.pendingWell || active.isArchive || !active.runtime.monitoredWellIds.includes(input.wellId)) return undefined;
   const view=active.view;
   if(previous?.flowHistory===view.flowHistory && previous.pressureHistory===view.pressureHistory
     && previous.historyRecords===view.historyRecords && previous.currentSampleTime===view.currentSampleTime
@@ -107,7 +111,7 @@ const records=computed(()=>{
 });
 const events=computed(()=>{
   const active=session.value;
-  if (!active || active.pendingWell) return [];
+  if (!active || active.pendingWell || !active.isArchive && !active.runtime.monitoredWellIds.includes(input.wellId)) return [];
   const archived=archiveEventId.value && persistedEventAlert({...reviewDetail.value?.event,wellKey:active.selectedWellId},{wellId:active.selectedWellId});
   return monitoringEvents(archived ? [...active.alerts,archived] : active.alerts,records.value);
 });
@@ -120,7 +124,9 @@ const props = computed<InstanceType<typeof Station>['$props']|undefined>(()=>{
   const loading=!invalidWell && (!runtime.realtimeWellsLoaded || active.pendingWell || isArchive && !!reviewId && reviewResult.value?.key!==reviewKey);
   const requestedTime=params.get('time') || undefined;
   const messageKey=selectedWellId+':'+modeValue;
-  const canOperate=runtime.realtimeWellsLoaded && !active.pendingWell && runtime.wells.some(well=>well.wellId===selectedWellId)
+  const monitored=runtime.monitoredWellIds.includes(input.wellId);
+  const modeBlocked=modeValue==='replay' ? isMonitoringRuntimeActive(live) : isMonitoringRuntimeActive(history);
+  const canOperate=monitored && runtime.realtimeWellsLoaded && !active.pendingWell && runtime.wells.some(well=>well.wellId===selectedWellId)
     && ['admin','administrator','engineer','operator'].includes(String(auth.value?.user?.role || '').toLowerCase());
   async function act(action:()=>unknown) {
     message.value=undefined;
@@ -145,28 +151,32 @@ const props = computed<InstanceType<typeof Station>['$props']|undefined>(()=>{
   const archiveStatus=loading ? '正在读取…' : !reviewId ? '缺少事件编号，请从事件列表重新打开。'
     : reviewResult.value?.key===reviewKey ? reviewResult.value?.error || (hasRecords ? '' : '该事件暂无可回放测点。') : '';
   return {
-    page:input.page, theme:input.theme, mode:modeValue, wellId:requestedWell.value || selectedWellId, records:records.value, events:events.value,
+    page:input.page, theme:input.theme, mode:modeValue, wellId:input.wellId, records:records.value, events:events.value,
     wellboreProfile:active.pendingWell ? null : input.wellboreProfile,
     outletUnit, trueOutletFlow:isTrueFlowSemantic(outletSemantic), inletUnit:(isArchive ? detail?.latestFrame?.inletUnit : runtime.wellInfo.inletUnit) || '', requestedTime,
     requestedEvent:archiveEventId.value || requestedEvent,
     requestedSignal:params.get('signal') || undefined, archive:isArchive, reviewId, eventWindow:params.get('window')==='event', loading,
-    canOperate, connection:connectionLabels[live?.status || ''] || '实时待接入',
+    canOperate, modeBlocked, needsWellSelection:!isArchive && !monitored && runtime.realtimeWellsLoaded && !active.pendingWell,
+    connection:connectionLabels[live?.status || ''] || '实时待接入',
     liveBusy:live?.backendRuntimeStatus==='Stopping' || live?.status==='connecting' && !live.sessionCode,
     replayRunning:history?.isRunning===true && !replayCompleted, replayCompleted,
     canResume, replayBusy,
     liveRunning:live?.isRunning===true || ['connected','connecting','reconnecting','catchingUp'].includes(live?.status || ''),
-    startTime:active.pendingWell ? '' : localTime(history?.selectedReplayStartTime || runtime.selectedStartTime || runtime.wellInfo.sampleStartTime || runtime.wellInfo.startTime),
+    startTime:active.pendingWell || !monitored ? '' : localTime(history?.selectedReplayStartTime || runtime.selectedStartTime || runtime.wellInfo.sampleStartTime || runtime.wellInfo.startTime),
     minTime:active.pendingWell ? undefined : localTime(runtime.wellInfo.sampleStartTime || runtime.wellInfo.startTime) || undefined,
     maxTime:active.pendingWell ? undefined : localTime(runtime.wellInfo.sampleEndTime || runtime.wellInfo.endTime) || undefined,
     speed:history?.replaySpeed ?? 1,
     status:invalidWell ? '所选井不可用，请在井列表重新选择。'
-      : message.value?.key===messageKey ? message.value.text : isArchive ? archiveStatus : modeValue==='replay' ? replayStatus : input.checkpointWarning,
-    setMode:next=>go(input.page,{mode:next,wellId:selectedWellId}),
+      : isArchive ? archiveStatus : !monitored && runtime.realtimeWellsLoaded ? input.wellId ? '请先在多井总览选择该井。' : '请先在多井总览选择监测井。'
+      : message.value?.key===messageKey ? message.value.text
+      : modeBlocked ? modeValue==='replay' ? '请先停止该井的实时监测。' : '请先暂停或结束该井的历史回放。'
+      : modeValue==='replay' ? replayStatus : input.checkpointWarning,
+    setMode:next=>go(input.page,{mode:next,...(input.wellId ? {wellId:input.wellId} : {})}),
     setStart:time=>runtime.updateWellReplayStartTime(selectedWellId,time),
     setSpeed:speed=>runtime.updateWellReplaySpeed(selectedWellId,speed as ReplaySpeed),
-    startReplay:()=>replayCompleted ? runtime.restartHistoryReplay(selectedWellId) : runtime.startWellMonitoring(selectedWellId,{mode:'historyReplay'}),
+    startReplay:()=>void act(()=>replayCompleted ? runtime.restartHistoryReplay(selectedWellId) : runtime.startWellMonitoring(selectedWellId,{mode:'historyReplay'})),
     pauseReplay:()=>void act(()=>runtime.stopWellMonitoring(selectedWellId,'historyReplay','pause')),
-    resumeReplay:()=>runtime.resumeWellMonitoring(selectedWellId),
+    resumeReplay:()=>void act(()=>runtime.resumeWellMonitoring(selectedWellId)),
     stopReplay:()=>void act(()=>runtime.stopWellMonitoring(selectedWellId,'historyReplay')),
     startLive:()=>void act(()=>runtime.startRealtimeMonitoring(selectedWellId)),
     stopLive:()=>void act(()=>runtime.stopWellMonitoring(selectedWellId,'realtime')),

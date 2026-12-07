@@ -5883,7 +5883,7 @@ body {
     radial-gradient(circle at 18% 20%, rgba(8, 127, 120, 0.06), transparent 34%),
     linear-gradient(135deg, #f8fbfc 0%, #eef5f7 58%, #e8f2f5 100%);
   color: var(--login-text);
-  font-family: Inter, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif;
+  font-family: 'Noto Sans SC Variable', 'Noto Sans SC', 'IBM Plex Sans', sans-serif;
   isolation: isolate;
 }
 
@@ -6035,7 +6035,7 @@ body {
 .brand-system-name {
   margin-top: 5px;
   color: var(--login-navy);
-  font-family: 'IBM Plex Sans Condensed', 'IBM Plex Sans', Inter, 'Microsoft YaHei', sans-serif;
+  font-family: 'IBM Plex Sans Condensed', 'IBM Plex Sans', 'Noto Sans SC Variable', 'Noto Sans SC', sans-serif;
   font-size: 22px;
   font-weight: 700;
   line-height: 1.25;
@@ -6053,7 +6053,7 @@ body {
   row-gap: 0.04em;
   margin: 0;
   color: var(--login-navy);
-  font-family: 'IBM Plex Sans Condensed', 'IBM Plex Sans', Inter, 'Microsoft YaHei', sans-serif;
+  font-family: 'IBM Plex Sans Condensed', 'IBM Plex Sans', 'Noto Sans SC Variable', 'Noto Sans SC', sans-serif;
   font-size: clamp(36px, 2.72vw, 52px);
   font-weight: 750;
   letter-spacing: -0.8px;
@@ -6234,7 +6234,7 @@ body {
 .login-title {
   margin: 0;
   color: var(--login-navy);
-  font-family: 'IBM Plex Sans Condensed', 'IBM Plex Sans', Inter, 'Microsoft YaHei', sans-serif;
+  font-family: 'IBM Plex Sans Condensed', 'IBM Plex Sans', 'Noto Sans SC Variable', 'Noto Sans SC', sans-serif;
   font-size: 30px;
   font-weight: 720;
   letter-spacing: 0;

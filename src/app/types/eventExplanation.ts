@@ -132,6 +132,7 @@ export interface EventExplanation {
     formalEvalLevel: number;
     eventState: string;
     inletFlow?: number | null;
+    inletUnit?: string;
     outletFlow?: number | null;
     pitVolume?: number | null;
     standpipePressure?: number | null;

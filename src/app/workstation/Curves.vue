@@ -1,19 +1,20 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { Aim, CollectionTag, Lock, Minus, Plus, Setting, Unlock } from '@element-plus/icons-vue';
+import { Aim, Lock, Minus, Plus, Setting, Unlock } from '@element-plus/icons-vue';
 import { ElButton, ElSegmented } from 'element-plus';
 import Chart from './Chart.vue';
 import { percent, track } from './charts';
+import { formatScale, middleScaleLabel, timeTicks } from './curveScales';
 import { sourceAt, clock, format, limit, nearest, profiles, type signals, tone, type EventRecord, type Bounds, type Frame, type Palette, type Signal, type TimeWindow, type TrackProfile } from './model';
 
 const props = defineProps<{
   frame?: Frame; records: Frame[]; events: EventRecord[]; signals: typeof signals; window: TimeWindow; theme: Palette; profile: TrackProfile; range: number; frozen: boolean;
-  waitingLabel: string;
+  waitingLabel: string; wellSelectionHref?: string;
   included: Signal[]; bounds: Partial<Record<Signal, Bounds>>; emphasized: Signal[];
 }>();
 const emit = defineEmits<{
   pick: [frame: Frame]; profile: [value: TrackProfile]; zoom: [minutes: number]; freeze: []; latest: []; reset: [];
-  config: []; scale: [key: Signal]; highlight: [keys: Signal[]]; event: [id: string, at: string];
+  config: []; scale: [key: Signal]; highlight: [keys: Signal[]];
 }>();
 const choices = [
   { label: '关键井控', value: 'key' }, { label: '全部录井', value: 'all' },
@@ -25,17 +26,11 @@ const visible = computed(() => profiles[props.profile].flatMap(group => {
   const keys = group.keys.filter(key => props.included.includes(key));
   return keys.length ? [{ ...group, keys, plot: track(props.window, keys, scales.value, props.theme, props.signals) }] : [];
 }));
-const widths = computed(() => ['86px', ...visible.value.map(group => group.keys.length === 2 ? 'minmax(101px,1.25fr)' : group.keys[0] === 'poolRaw' ? 'minmax(83px,1.05fr)' : 'minmax(83px,.85fr)'), '90px'].join(' '));
-const minimum = computed(() => visible.value.reduce((total, group) => total + (group.keys.length === 2 ? 101 : 83), 176));
-const marked = computed(() => props.events.flatMap(item => {
-  const same = !item.peakTimeKnown || item.start === item.peakTime;
-  const moments = same ? [{ time: item.start, label: item.peakTimeKnown ? '起点·峰值' : '起点', kind: 'both' }]
-    : [{ time: item.start, label: '起点', kind: 'start' }, { time: item.peakTime, label: '峰值', kind: 'peak' }];
-  return moments.flatMap(mark => {
-    const at = sourceAt(mark.time);
-    return at >= props.window.start && at <= props.window.end ? [{ ...mark, item, top: percent(props.window, at) }] : [];
-  });
-}));
+const widths = computed(() => [
+  'clamp(70px,8%,86px)',
+  ...visible.value.map(group => group.keys.length === 2 ? 'minmax(0,1.16fr)' : 'minmax(0,1fr)'),
+  'clamp(53px,7%,78px)',
+].join(' '));
 const operationBands = computed(() => {
   const bands: { row: Frame; top: number; bottom: number }[] = [];
   props.window.rows.forEach((row, i, rows) => {
@@ -106,12 +101,14 @@ function sample(at: number) {
   const row = nearest(at, props.window.rows);
   return row && Math.abs(row.at - at) <= 15_000 ? row : undefined;
 }
-const ticks = computed(() => !props.frame ? [] : Array.from({ length: 7 }, (_, index) => {
-  const fraction = index / 6;
-  const at = props.window.start + fraction * (props.window.end - props.window.start);
+const ticks = computed(() => !props.frame ? [] : timeTicks(props.window.start, props.window.end).map(at => {
   const row = sample(at);
-  return { position: fraction * 100, label: clock(at), depth: row?.values.wellDepth, sourceAt: row?.time };
-}).filter(tick => Math.abs(tick.position - cursorY.value) >= 5.5));
+  return { position: percent(props.window, at), label: clock(at), depth: row?.values.wellDepth, sourceAt: row?.time };
+}));
+const timeGrid = computed(() => {
+  const positions = props.frame ? ticks.value.map(tick => tick.position).filter(position => position > 0 && position < 100) : [20, 40, 60, 80];
+  return positions.map(position => `repeating-linear-gradient(to right,var(--grid-major) 0 2px,transparent 2px 5px) 0 ${position}% / 100% 1px no-repeat`).join(', ') || 'none';
+});
 function point(event: MouseEvent) {
   const bounds = (event.currentTarget as HTMLElement).getBoundingClientRect();
   return Math.min(1, Math.max(0, (event.clientY - bounds.top) / bounds.height));
@@ -136,7 +133,7 @@ function zoom(step: number) {
 }
 function scaleTitle(key: Signal) {
   const [min, max] = scales.value[key];
-  return `${props.signals[key].label} · ${min}–${max} ${props.signals[key].unit}`;
+  return `${props.signals[key].label} · ${formatScale(min)}–${formatScale(max)} ${props.signals[key].unit}`;
 }
 function dot(key: Signal) {
   const value = preview.value?.values[key];
@@ -146,27 +143,27 @@ function dot(key: Signal) {
 </script>
 
 <template>
-  <section class="curves pane" aria-labelledby="curves-title">
-    <header class="pane-header curves-head">
-      <div><CollectionTag aria-hidden="true" /><h2 id="curves-title">录井曲线</h2><span class="track-count">{{ visible.length }} 道</span></div>
-      <ElSegmented :model-value="profile" :options="choices" size="small" aria-label="曲线专题" @update:model-value="emit('profile', $event as TrackProfile)" />
-    </header>
+  <section class="curves pane" aria-label="录井曲线">
     <div v-if="visible.length" class="track-deck" role="region" :aria-label="frame ? '同步曲线，上下键选点' : '录井曲线模板'" :data-waiting="!frame"
       aria-description="时间刻度下方为附近实际井深。选点和查看量程可读取各通道数值。" tabindex="0" @keydown="move">
-      <div class="track-grid" :data-profile="profile" :data-preview="hover !== undefined" :style="{ gridTemplateColumns: widths, '--cursor': cursorY + '%', '--selected-time': cursor + '%', '--track-min': minimum + 'px' }">
+      <div class="track-grid" :data-compact="visible.length >= 6" :data-preview="hover !== undefined"
+        :style="{ gridTemplateColumns: widths, '--cursor': cursorY + '%', '--selected-time': cursor + '%', '--time-guides': timeGrid }">
         <div class="track-cell axis-cell">
           <div class="track-heading ruler-heading"><h3>时间 / 井深</h3><small>CST · m</small><small v-if="frame" class="axis-date">{{ frame.time.slice(5,10) }}</small></div>
           <div class="track-plot" @pointermove="hover = point($event)" @pointerleave="hover = undefined" @click="pin">
+            <div class="axis-risk" aria-hidden="true">
+              <i v-for="(band,i) in highlighted" :key="i" :data-warning="band.warning" :style="{ top: band.top + '%', height: band.height + '%' }"></i>
+            </div>
             <div class="axis-operation" aria-label="随时间对齐的工况色带">
               <button v-for="band in operationBands" :key="band.row.row" type="button" :data-op="tone(band.row.operation.detail)"
                 :style="{ top: band.top + '%', height: (band.bottom-band.top) + '%' }"
                 :title="clock(band.row.time) + ' ' + band.row.operation.detail" @click.stop="hover = undefined; emit('pick', band.row)" />
             </div>
-            <div v-for="tick in ticks" :key="tick.position" class="axis-tick" :data-edge="tick.position" :style="{ top: tick.position + '%' }"
+            <div v-for="tick in ticks" :key="tick.position" class="axis-tick" :style="{ '--tick-at': tick.position + '%' }"
               :title="tick.sourceAt ? `井深测点 ${clock(tick.sourceAt)} CST` : '当前刻度无邻近测点'">
               <time>{{ tick.label }}</time><small>{{ format(tick.depth) }}</small>
             </div>
-            <div v-if="frame" class="time-pointer" :data-end="cursorY > 90"><time>{{ clock(preview?.time ?? hoverAt ?? frame.time) }}</time><small>{{ format(preview?.values.wellDepth) }}</small></div>
+            <div v-if="frame" class="time-pointer"><time>{{ clock(preview?.time ?? hoverAt ?? frame.time) }}</time><small>{{ format(preview?.values.wellDepth) }}</small></div>
           </div>
         </div>
         <div v-for="group in visible" :key="group.name" class="track-cell signal-cell"
@@ -176,16 +173,18 @@ function dot(key: Signal) {
             <button type="button" class="track-name" :title="`突出 ${group.name}`" :aria-pressed="emphasized.some(key => group.keys.includes(key))" @click="emit('highlight', group.keys)">{{ group.name }}</button>
             <button v-for="(key, index) in group.keys" :key="key" class="track-value" type="button" :data-secondary="index === 1"
               :aria-label="`${signals[key].label}量程`"
-              :aria-description="frame ? `${readout} ${format(preview?.values[key])} ${signals[key].unit}，下限 ${scales[key][0]}，上限 ${scales[key][1]}` : undefined" :title="frame || bounds[key] ? scaleTitle(key) : '设置量程'"
+              :aria-description="frame ? `${readout} ${format(preview?.values[key])} ${signals[key].unit}，${scaleTitle(key)}` : undefined" :title="frame || bounds[key] ? scaleTitle(key) : '设置量程'"
               :style="{ '--trace': signals[key].color[theme === 'dark' ? 1 : 0] }" @click="emit('scale', key)">
               <span class="trace-caption"><i class="channel-line" aria-hidden="true"></i><span>{{ signals[key].label }}</span><small>{{ signals[key].unit }}</small></span>
               <b class="trace-reading">{{ format(preview?.values[key]) }}</b>
-              <span class="trace-scale" aria-hidden="true"><span>{{ frame || bounds[key] ? scales[key][0] : '—' }}</span><i></i><span>{{ frame || bounds[key] ? scales[key][1] : '—' }}</span></span>
+              <span class="trace-scale" aria-hidden="true">
+                <span>{{ frame || bounds[key] ? formatScale(scales[key][0]) : '—' }}</span>
+                <span class="trace-scale-mid">{{ frame || bounds[key] ? middleScaleLabel(...scales[key]) : '' }}</span>
+                <span>{{ frame || bounds[key] ? formatScale(scales[key][1]) : '—' }}</span>
+              </span>
             </button>
           </div>
           <div class="track-plot" @pointermove="hover = point($event)" @pointerleave="hover = undefined" @click="pin">
-            <i v-for="(band,i) in highlighted" :key="i" class="alarm-band" :data-warning="band.warning" :style="{ top: band.top + '%', height: band.height + '%' }"></i>
-            <i v-for="mark in marked.filter(mark => mark.kind !== 'peak')" :key="mark.item.id" class="event-datum" :style="{top:mark.top+'%'}" aria-hidden="true"></i>
             <Chart v-if="frame" :option="group.plot" :label="`${group.name}纵向测量曲线`" />
             <div class="trace-points" aria-hidden="true">
               <i v-for="(key, index) in group.keys" v-show="dot(key) !== undefined" :key="key" :data-secondary="index === 1"
@@ -194,22 +193,26 @@ function dot(key: Signal) {
           </div>
         </div>
         <div class="track-cell marker-cell">
-          <div class="track-heading ruler-heading"><h3>事件轨</h3><small>起点 / 峰值</small></div>
-          <div class="track-plot">
-            <button v-for="mark in marked" :key="mark.item.id + mark.kind" class="event-pin" type="button"
-              :data-kind="mark.kind" :data-grade="mark.item.peakLevel"
-              :style="{ top: 'clamp(10px, ' + mark.top + '%, calc(100% - 10px))' }"
-              :aria-label="mark.item.name + ' ' + mark.label + ' ' + clock(mark.time)"
-              :title="mark.item.name + ' · ' + mark.label + ' ' + clock(mark.time)"
-              @click="emit('event', mark.item.id, mark.time)">{{ mark.label }}<b v-if="mark.kind !== 'start'"> L{{ mark.item.peakLevel }}</b></button>
-          </div>
+          <div class="track-heading ruler-heading"><h3>事件轨</h3></div>
+          <div class="track-plot" aria-hidden="true"></div>
         </div>
       </div>
-      <p v-if="!frame" class="curve-waiting-label" role="status">{{ waitingLabel }}</p>
+      <div v-if="!frame" class="curve-waiting-label" :class="{'curve-waiting-action':wellSelectionHref}">
+        <span role="status">{{ waitingLabel }}</span>
+        <a v-if="wellSelectionHref" :href="wellSelectionHref" class="analysis-link">去选择监测井 →</a>
+      </div>
     </div>
     <div v-else class="curves-empty"><p>当前专题暂无启用通道</p><ElButton :icon="Setting" @click="emit('config')">轨道配置</ElButton></div>
     <Teleport defer to="#monitor-replay-dock">
     <div class="curve-toolbar">
+      <div class="curve-topics">
+        <label><span class="tool-label">专题</span>
+          <select :value="profile" aria-label="曲线专题" @change="emit('profile', ($event.target as HTMLSelectElement).value as TrackProfile)">
+            <option v-for="choice in choices" :key="choice.value" :value="choice.value">{{ choice.label }}</option>
+          </select>
+        </label>
+        <span class="track-count">{{ visible.length }} 道</span>
+      </div>
       <div class="window-tools"><span class="tool-label">时间窗</span>
         <ElSegmented :model-value="range" :options="ranges" :disabled="frozen" size="small" aria-label="时间窗口" @update:model-value="emit('zoom', Number($event))" />
         <ElButton :icon="Plus" size="small" title="放大时间窗" aria-label="放大时间窗" :disabled="frozen || range === 5" @click="zoom(-1)" />

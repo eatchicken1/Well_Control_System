@@ -4,8 +4,9 @@ import { computed } from 'vue';
 import { Aim, ArrowRight, Bell } from '@element-plus/icons-vue';
 import { ElButton } from 'element-plus';
 import { clock, evidenceChannels, risk, type Frame, type signals, type EventRecord, type Evidence, type Signal } from './model';
+import { pageHref } from './navigation';
 
-const props = defineProps<{ event?: EventRecord; frame?:Frame; records:Frame[]; events:EventRecord[]; signals:typeof signals; analysisHref?: string }>();
+const props = defineProps<{ event?: EventRecord; frame?:Frame; records:Frame[]; events:EventRecord[]; replay:boolean; signals:typeof signals; analysisHref?: string }>();
 const emit = defineEmits<{ locate: [event: EventRecord, time?: string]; focus:[key:Signal,time:string] }>();
 const peak = computed(() => props.records.findLast(row => row.eventId === props.event?.id &&
   row.at <= (props.frame?.at ?? Infinity) && row.event.comparisons.length) ??
@@ -42,15 +43,15 @@ const observations = computed(() => {
       <h3>{{ frame ? '选点无异常事件' : '等待数据' }}</h3>
     </section>
     <section  class="monitor-event-log" aria-labelledby="monitor-event-log-title">
-      <div class="section-line"><h3 id="monitor-event-log-title">最近事件</h3><span>{{ events.length }} 条</span></div>
+      <div class="section-line"><h3 id="monitor-event-log-title">{{ replay ? '本次回放事件' : '最近实时事件' }}</h3><span>{{ events.length }} 条</span></div>
       <ol>
         <li v-for="item in events" :key="item.id">
-          <button type="button" class="monitor-event-row" :aria-current="item.id === event?.id ? 'true' : undefined" @click="emit('locate', item)">
+          <a class="monitor-event-row" :data-selected="item.id===event?.id" :href="pageHref('event',{id:item.reviewId || item.id})">
             <time :datetime="item.start">{{ clock(item.start) }}</time>
             <span class="grade" :data-grade="item.peakLevel">L{{ item.peakLevel }}</span>
             <strong>{{ item.name }}</strong>
             <ArrowRight aria-hidden="true" />
-          </button>
+          </a>
         </li>
       </ol>
     </section>

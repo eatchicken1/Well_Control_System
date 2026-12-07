@@ -476,7 +476,7 @@ function VerticalTrack({
 
     if (points.length < 2) {
       ctx.fillStyle = palette.empty;
-      ctx.font = `${mobileDense ? '800 10px' : '800 12px'} 'Microsoft YaHei', sans-serif`;
+      ctx.font = `${mobileDense ? '800 10px' : '800 12px'} 'Noto Sans SC Variable', 'Noto Sans SC', sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText('等待数据', w / 2, h / 2);

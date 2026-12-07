@@ -40,11 +40,11 @@
       <line x1="0" y1="0" x2="0" y2="8" stroke="#A3B3C1" stroke-width="1" opacity="0.42"/>
     </pattern>
     <style>
-      .title{font:700 13px 'Microsoft YaHei','PingFang SC',Arial,sans-serif;fill:#173145}
-      .label{font:700 11.5px 'Microsoft YaHei','PingFang SC',Arial,sans-serif;fill:#173145}
-      .note{font:500 10px 'Microsoft YaHei','PingFang SC',Arial,sans-serif;fill:#647487}
+      .title{font:700 13px 'Noto Sans SC Variable','Noto Sans SC',sans-serif;fill:#173145}
+      .label{font:700 11.5px 'Noto Sans SC Variable','Noto Sans SC',sans-serif;fill:#173145}
+      .note{font:500 10px 'Noto Sans SC Variable','Noto Sans SC',sans-serif;fill:#647487}
       .mono{font:700 10.5px 'IBM Plex Mono','Consolas',monospace;fill:#496171}
-      .layer{font:700 9px 'Microsoft YaHei','PingFang SC',Arial,sans-serif;fill:#76593F;opacity:.78}
+      .layer{font:700 9px 'Noto Sans SC Variable','Noto Sans SC',sans-serif;fill:#76593F;opacity:.78}
       .leader{stroke:#788C9D;stroke-width:1.06;fill:none;stroke-linecap:round;stroke-linejoin:round}
       .axis{stroke:#9DAEBC;stroke-width:1.05}
       .major{stroke:#5E7689;stroke-width:1.35}

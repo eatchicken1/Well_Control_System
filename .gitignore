@@ -6,3 +6,4 @@ dist/
 .playwright-mcp/
 output/
 *.log
+.env.development.local

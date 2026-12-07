@@ -2,12 +2,13 @@
 import { onMounted, onBeforeUnmount, ref, watch } from 'vue';
 import { init, use, type EChartsType } from 'echarts/core';
 import { LineChart } from 'echarts/charts';
-import { GridComponent, TooltipComponent } from 'echarts/components';
+import { GridComponent, TitleComponent, TooltipComponent } from 'echarts/components';
 import { SVGRenderer } from 'echarts/renderers';
 import type { EChartsOption } from 'echarts';
 
-use([LineChart, GridComponent, TooltipComponent, SVGRenderer]);
-const props = defineProps<{ option: EChartsOption; label: string }>();
+use([LineChart, GridComponent, TitleComponent, TooltipComponent, SVGRenderer]);
+const props = defineProps<{ option: EChartsOption; label: string; interactive?: boolean }>();
+const emit = defineEmits<{ 'plot-click': [x: number] }>();
 const element = ref<HTMLElement>();
 let chart: EChartsType | undefined;
 let resize: ResizeObserver | undefined;
@@ -20,7 +21,10 @@ function scheduleDraw() {
     drawFrame=0;
     if (!element.value?.clientWidth || !element.value.clientHeight) return;
     if (updateSize) chart?.resize();
-    if (updateOptions) chart?.setOption(props.option,{notMerge:true});
+    if (updateOptions) chart?.setOption({
+      ...props.option,
+      textStyle: { fontFamily: 'Noto Sans SC Variable, sans-serif', ...props.option.textStyle },
+    }, {notMerge:true});
     updateOptions=false;
     updateSize=false;
   });
@@ -28,6 +32,11 @@ function scheduleDraw() {
 onMounted(() => {
   if (!element.value) return;
   chart = init(element.value, undefined, { renderer: 'svg' });
+  if (props.interactive) chart.getZr().on('click', ({ offsetX, offsetY }) => {
+    if (!chart?.containPixel({ gridIndex: 'all' }, [offsetX, offsetY])) return;
+    const x = chart.convertFromPixel({ xAxisIndex: 0 }, offsetX);
+    if (typeof x === 'number' && Number.isFinite(x)) emit('plot-click', x);
+  });
   updateOptions=true;
   scheduleDraw();
   resize = new ResizeObserver(() => { updateSize=true; scheduleDraw(); });

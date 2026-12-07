@@ -74,6 +74,12 @@ export function outletParameterText(text: string): string {
   return text.replace(/出口(?:挡板)?开度|出口(?:流量)?信号/g, '出口流量');
 }
 
+export function inletFlowDisplayUnit(configuredUnit?: string | null): string {
+  const unit = configuredUnit?.trim().toLowerCase().replace('³', '3').replace('^', '');
+  // The inlet telemetry field uses L/s when legacy profiles omit the native unit.
+  return unit === 'm3/s' ? 'm³/s' : 'L/s';
+}
+
 export function outletDisplayUnit(
   semantic: string | undefined | null,
   configuredUnit: string | undefined | null,

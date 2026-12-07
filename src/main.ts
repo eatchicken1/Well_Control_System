@@ -1,4 +1,5 @@
 import { createApp } from 'vue';
+import '@fontsource-variable/noto-sans-sc';
 import 'element-plus/dist/index.css';
 import 'element-plus/theme-chalk/dark/css-vars.css';
 import Portal from './app/workstation/Portal.vue';

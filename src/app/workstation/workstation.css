@@ -105,14 +105,12 @@ h1, h2, h3, h4, p, dl, dd { margin: 0; }
 .curve-toolbar .el-button + .el-button { margin-left: 0; }
 .curve-toolbar .el-button { padding-inline: 6px; }
 .curve-toolbar .el-button[aria-pressed="true"] { border-color: var(--accent); background: var(--selected); color: var(--accent); }
-.track-deck { flex: 1; min-height: 0; min-width: 0; overflow: auto; background: var(--plot); }
-.track-grid { min-height: 100%; height: 100%; min-width: var(--track-min); display: grid; }
-.track-cell { min-width: 0; min-height: 0; display: grid; grid-template-rows: 100px minmax(0, 1fr); border-right: 1px solid var(--line); }
-.track-grid[data-profile="all"] .track-cell { grid-template-rows: 115px minmax(0, 1fr); }
+.track-deck { flex: 1; min-height: 0; min-width: 0; position: relative; overflow: clip; background: var(--plot); container: log-deck / inline-size; }
+.track-grid { width: 100%; height: 100%; display: grid; }
+.track-cell { min-width: 0; min-height: 0; display: grid; grid-template-rows: var(--track-header-height) minmax(0, 1fr); border-right: 1px solid var(--line); }
 .signal-cell { container-type: inline-size; }
 .track-cell:last-child { border-right: 0; }
-.signal-cell:nth-child(odd) { background: var(--plot-alt); }
-.axis-cell { position: sticky; left: 0; z-index: 2; background: var(--plot-alt); }
+.axis-cell, .marker-cell { background: var(--plot-alt); }
 .track-heading { min-width: 0; border-bottom: 1px solid var(--line); background: var(--surface-alt); }
 .track-heading h3, .track-name { font-size: var(--type-body); font-weight: 700; text-align: left; color: var(--ink); white-space: nowrap; }
 .track-heading h3 { line-height: 23px; }
@@ -121,63 +119,39 @@ h1, h2, h3, h4, p, dl, dd { margin: 0; }
 .ruler-heading > small + small { margin-top: 4px; }
 .track-name { display: block; width: 100%; height: 23px; padding: 0 7px; border: 0; background: transparent; cursor: pointer; }
 .track-name:hover { color: var(--accent); }
-.track-value { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 18px 15px; align-items: baseline;
-  column-gap: 2px; width: 100%; min-height: 36px; padding: 0 6px 2px; border: 0; border-bottom: 1px solid var(--line-soft);
+.track-value { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline;
+  column-gap: 3px; width: 100%; padding: 0 6px; border: 0;
   background: transparent; color: var(--ink); cursor: pointer; text-align: left; }
 .track-value:hover { background: var(--selected); }
-.trace-caption { display: flex; align-items: baseline; gap: 4px; font-size: var(--type-meta); white-space: nowrap; }
+.trace-caption { display: flex; min-width: 0; align-items: baseline; gap: 4px; font-size: var(--type-meta); white-space: nowrap; }
+.trace-caption > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .trace-caption small { font-size: inherit; color: var(--secondary); }
 .trace-reading { color: var(--trace); font-size: var(--type-ui); font-weight: 700; white-space: nowrap; }
-.trace-scale { grid-column: span 2; display: flex; gap: 4px; align-items: center; justify-content: space-between; font: 600 var(--type-meta)/1.15 var(--font); color: var(--secondary); }
-.trace-scale i { flex: 1; min-width: 5px; border-top: 2px solid var(--trace); }
-.track-value[data-secondary="true"] .trace-scale i { border-top-style: dashed; }
-@container (max-width: 127px) {
-  .trace-caption { display: contents; }
-  .trace-caption small { justify-self: end; font-size: var(--type-meta); }
-  .track-value { grid-template-rows: 15px 14px 14px; min-height: 45px; }
-  .trace-reading { grid-column: 1 / -1; grid-row: 2; justify-self: start; font-size: var(--type-meta); line-height: 1; }
-  .trace-scale { grid-column: 1 / -1; grid-row: 3; }
-}
-.track-plot { min-width: 0; min-height: 0; position: relative; cursor: crosshair; }
-.track-plot {
-  background-image: linear-gradient(to bottom, var(--grid-major) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--grid-minor) 1px, transparent 1px);
-  background-size: 100% calc(100% / 6), 100% calc(100% / 18);
-}
+.track-plot { min-width: 0; min-height: 0; position: relative; overflow: clip; cursor: crosshair; background: var(--time-guides); }
 .signal-cell .track-plot {
-  background-image: linear-gradient(to bottom, var(--grid-major) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--grid-minor) 1px, transparent 1px),
-    linear-gradient(to right, var(--grid-major) 1px, transparent 1px),
-    linear-gradient(to right, var(--grid-minor) 1px, transparent 1px);
-  background-size: 100% calc(100% / 6), 100% calc(100% / 18), calc((100% - 12px) / 4) 100%, calc((100% - 12px) / 8) 100%;
-  background-position: 0 0, 0 0, 6px 0, 6px 0;
+  --vertical-guide: repeating-linear-gradient(to bottom,var(--grid-minor) 0 2px,transparent 2px 5px);
+  background: var(--time-guides), var(--vertical-guide) calc(25% + 3px) / 1px 100% no-repeat,
+    var(--vertical-guide) center / 1px 100% no-repeat, var(--vertical-guide) calc(75% - 3px) / 1px 100% no-repeat;
 }
+.marker-cell .track-plot { cursor: default; }
 .track-plot > .chart-canvas { position: absolute; inset: 0; }
 .track-plot::after {
   content: ""; z-index: 1; position: absolute; inset-inline: 0; pointer-events: none;
-  top: clamp(0px, var(--cursor), calc(100% - 1px)); border-top: 1px solid var(--accent);
+  top: clamp(0px, var(--cursor), calc(100% - 1px)); border-top: 1px solid color-mix(in srgb,var(--accent) 72%,transparent);
 }
 .track-grid[data-preview="true"] .track-plot::before {
   content: ""; z-index: 1; position: absolute; inset-inline: 0; pointer-events: none;
-  top: clamp(0px, var(--selected-time), calc(100% - 1px)); border-top: 1px dashed var(--accent);
+  top: clamp(0px, var(--selected-time), calc(100% - 1px)); border-top: 1px dashed color-mix(in srgb,var(--accent) 55%,transparent);
 }
-.alarm-band { position: absolute; z-index: 0; inset-inline: 0; border-block: 1px solid var(--alarm-edge); background: var(--alarm-wash); pointer-events: none; }
-.alarm-band[data-warning="false"] { border-color: var(--grid-major); background: var(--selected); opacity: .65; }
 .trace-points { position: absolute; z-index: 2; inset-inline: 6px; top: clamp(0px, var(--cursor), calc(100% - 1px)); pointer-events: none; }
-.trace-points i { position: absolute; width: 8px; height: 8px; border: 2px solid var(--trace); border-radius: 50%; background: var(--plot); transform: translate(-50%, -50%); }
+.trace-points i { position: absolute; width: 7px; height: 7px; border: 1.5px solid var(--trace); border-radius: 50%; background: var(--plot); transform: translate(-50%, -50%); }
 .trace-points i[data-secondary="true"] { border-radius: 1px; transform: translate(-50%, -50%) rotate(45deg); }
 .signal-cell[data-muted="true"] .chart-canvas { opacity: .48; }
 .signal-cell[data-highlight="true"] .track-heading { background: var(--selected); box-shadow: inset 0 2px var(--accent); }
-.axis-tick, .time-pointer { position: absolute; left: 6px; display: grid; gap: 0; font-size: var(--type-meta); line-height: 1.25; font-weight: 670; white-space: nowrap; }
-.axis-tick small, .time-pointer small { font-size: inherit; font-weight: 500; }
-.axis-tick { transform: translateY(-50%); color: var(--secondary); }
-.axis-tick[data-edge="0"] { transform: none; }
-.axis-tick[data-edge="100"] { transform: translateY(-100%); }
-.time-pointer { top: clamp(0px, var(--cursor), calc(100% - 1px)); z-index: 2; left: 3px; padding: 2px 4px; border-radius: 3px; background: var(--accent); color: var(--on-accent); pointer-events: none; }
-.time-pointer[data-end="true"] { transform: translateY(-100%); }
-.event-pin { position: absolute; z-index: 3; left: 7px; transform: translateY(-50%); padding: 2px 5px; min-height: 24px; border: 1px solid var(--line); border-radius: 4px; color: var(--accent); background: var(--selected); font-weight: 700; cursor: pointer; }
-.event-pin[data-grade="2"] { color: var(--amber); background: var(--amber-bg); border-color: var(--amber); }
-.event-pin[data-grade="3"], .event-pin[data-grade="4"] { color: var(--red); background: var(--red-bg); border-color: var(--red); }
+.axis-tick, .time-pointer { position: absolute; left: 5px; display: grid; gap: 1px; font: 550 11px/1.2 var(--digits); white-space: nowrap; }
+.axis-tick small, .time-pointer small { font-size: 10px; font-weight: 450; }
+.axis-tick { top: clamp(3px, calc(var(--tick-at) - 13px), calc(100% - 29px)); color: var(--secondary); }
+.time-pointer { top: clamp(2px, calc(var(--cursor) - 14px), calc(100% - 30px)); z-index: 2; left: 3px; padding: 2px 4px; border-radius: 3px; background: var(--accent); color: var(--on-accent); pointer-events: none; }
 .curve-footer { display: flex; justify-content: space-between; align-items: center; gap: 7px; flex: none; min-height: 31px; padding: 2px 6px; border-top: 1px solid var(--line); background: var(--surface-alt); color: var(--secondary); font-size: 12px; }
 .curve-footer b { color: var(--accent); }
 .curve-footer i { display: inline-block; width: 8px; margin: 0 3px 3px 0; border-top: 1px solid var(--accent); }
@@ -202,8 +176,8 @@ h1, h2, h3, h4, p, dl, dd { margin: 0; }
 .monitor-event-log { padding: 13px 8px 10px; }
 .monitor-event-log .section-line { padding-inline: 4px; }
 .monitor-event-log ol { padding: 0; margin: 7px 0 0; list-style: none; }
-.monitor-event-row { display: grid; grid-template-columns: 53px auto minmax(0, 1fr) 12px; align-items: center; gap: 7px; min-height: 38px; width: 100%; padding: 3px 5px; border: 0; border-bottom: 1px solid var(--line-soft); border-radius: 3px; background: transparent; color: var(--ink); text-align: left; cursor: pointer; }
-.monitor-event-row:hover, .monitor-event-row[aria-current="true"] { background: var(--selected); }
+.monitor-event-row { display: grid; grid-template-columns: 53px auto minmax(0, 1fr) 12px; align-items: center; gap: 7px; min-height: 38px; width: 100%; padding: 3px 5px; border: 0; border-bottom: 1px solid var(--line-soft); border-radius: 3px; background: transparent; color: var(--ink); text-align: left; text-decoration: none; cursor: pointer; }
+.monitor-event-row:hover, .monitor-event-row:focus-visible, .monitor-event-row[data-selected="true"] { background: var(--selected); }
 .monitor-event-row time { color: var(--secondary); font-size: var(--type-meta); }
 .monitor-event-row strong { font-size: var(--type-body); font-weight: 650; }
 .monitor-event-row svg { width: 12px; height: 12px; color: var(--accent); }
@@ -232,7 +206,6 @@ h1, h2, h3, h4, p, dl, dd { margin: 0; }
 }
 @media (max-width: 1170px) {
   .workspace { grid-template-columns: 176px minmax(0, 1fr) 232px; gap: 4px; padding: 4px; }
-  .track-cell { grid-template-rows: 115px minmax(0, 1fr); }
 }
 @media (max-width: 850px) {
   .workstation { min-width: 850px; }

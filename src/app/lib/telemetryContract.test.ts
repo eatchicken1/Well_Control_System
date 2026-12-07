@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   computeObservedFlowDelta,
+  inletFlowDisplayUnit,
   outletDisplayLabel,
   outletDisplayUnit,
   outletParameterText,
@@ -10,6 +11,11 @@ import {
   isValveOpeningSemantic,
   readNullableNumber,
 } from './telemetryContract.ts';
+
+test('inlet display uses the protocol unit for legacy profiles and preserves explicit native volume units', () => {
+  for (const unit of [undefined, '', 'unknown', 'L/s']) assert.equal(inletFlowDisplayUnit(unit), 'L/s');
+  assert.equal(inletFlowDisplayUnit('m^3/s'), 'm³/s');
+});
 
 test('well_master outlet profile keeps each well own unit and semantic', () => {
   assert.deepEqual(wellMasterOutletProfile({

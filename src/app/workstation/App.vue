@@ -18,7 +18,7 @@ const props = defineProps<{
   wellId: string; records: Frame[]; events: EventRecord[]; outletUnit: string; trueOutletFlow: boolean; inletUnit: string;
   wellboreProfile: WellboreProfile | null; startTime: string; speed: number; replayRunning: boolean; replayCompleted: boolean;
   canResume: boolean; replayBusy: boolean; minTime?: string; maxTime?: string; liveRunning: boolean; liveBusy: boolean; connection: string;
-  canOperate: boolean; status: string; requestedTime?: string; requestedEvent?: string; requestedSignal?: string;
+  canOperate: boolean; modeBlocked: boolean; needsWellSelection: boolean; status: string; requestedTime?: string; requestedEvent?: string; requestedSignal?: string;
   eventWindow?: boolean; archive: boolean; reviewId?: string; loading: boolean;
   setMode: (mode: 'live' | 'replay') => void; setStart: (value: string) => void; setSpeed: (value: number) => void;
   startReplay: () => void; pauseReplay: () => void; resumeReplay: () => void; stopReplay: () => void;
@@ -156,32 +156,36 @@ function autoScale() {
 </script>
 
 <template>
-  <div class="workstation monitor-shell integrated-workstation" :class="{'with-station-controls':showControls}">
-    <header class="monitor-status" aria-label="单井状态">
-      <h1>{{ analysisPage ? '单井井控分析' : '单井实时监测' }}</h1>
-      <div class="well-context"><small>工况</small><strong>{{ frame?.operation.detail || '未知' }}</strong></div>
-      <div class="well-context"><small>选点风险</small><b class="grade" :data-grade="frame?.level ?? 'unknown'">{{ frame?.level == null ? '未知' : 'L'+frame.level+' '+risk[frame.level] }}</b></div>
-      <span v-if="mode==='live'" class="source-state"><i></i>{{ connection }}</span>
+  <div class="workstation monitor-shell integrated-workstation">
+    <header class="monitor-status" aria-label="单井状态与操作">
+      <div class="station-context">
+        <h1>{{ analysisPage ? '单井井控分析' : mode==='replay' ? '单井历史回放' : '单井实时监测' }}</h1>
+        <div class="well-context"><small>工况</small><strong :title="frame?.operation.detail">{{ frame?.operation.detail || '未知' }}</strong></div>
+        <div class="well-context"><small>选点风险</small><b class="grade" :data-grade="frame?.level ?? 'unknown'">{{ frame?.level == null ? '未知' : 'L'+frame.level+' '+risk[frame.level] }}</b></div>
+      </div>
       <div class="monitor-mode">
         <a v-if="analysisPage" class="station-link" :href="returnToMonitor"><ArrowLeft/>返回监测</a>
         <ElSegmented :model-value="mode" :options="modeOptions" size="small" aria-label="数据模式" @update:model-value="setMode($event as 'live'|'replay')"/>
+      </div>
+      <div v-if="showControls" class="station-controls">
+        <template v-if="sharedReplay">
+          <ElButton class="replay-start-trigger" size="small" :icon="Calendar" :disabled="replayRunning || replayBusy || !canOperate"
+            aria-label="选择回放起点" @click="replayPickerOpen=true"><span>起点</span><time>{{ startTime ? startTime.replace('T',' ') : '选择日期时间' }}</time></ElButton>
+          <label>倍速 <select :value="speed" :disabled="!canOperate || replayBusy" @change="setSpeed(Number(($event.target as HTMLSelectElement).value))"><option v-for="value in [1,2,5,10]" :key="value" :value="value">{{ value }}×</option></select></label>
+          <ElButton size="small" :disabled="!canOperate || replayBusy || (!replayRunning && (modeBlocked || !canResume && !startTime))" @click="togglePlayback">{{ replayRunning ? '暂停回放' : canResume ? '继续回放' : replayCompleted ? '重新回放' : '开始回放' }}</ElButton>
+          <ElButton v-if="canResume || replayRunning" size="small" :disabled="!canOperate || replayBusy" @click="stopReplay">结束回放</ElButton>
+        </template>
+        <template v-else-if="archive"><span>事件回放</span><ElButton size="small" @click="setMode('replay')">选择回放时间</ElButton></template>
+        <ElButton v-else size="small" :disabled="!canOperate || !wellId || liveBusy || (!liveRunning && modeBlocked)" @click="liveRunning ? stopLive() : startLive()">{{ liveRunning ? '停止实时监测' : '开始实时监测' }}</ElButton>
+      </div>
+      <span v-if="mode==='live' && wellId && !needsWellSelection" class="source-state"><i></i>{{ connection }}</span>
+      <span v-if="status && !needsWellSelection" class="station-message" role="status" :title="status">{{ status }}</span>
+      <div class="station-readouts">
+        <a v-if="!analysisPage && analysisHref && !needsWellSelection" class="analysis-link station-analysis-link" :href="analysisHref">井控分析 →</a>
         <div v-if="frame" class="source-time"><small>{{ sharedReplay && following ? '回放 · CST' : '选点 · CST' }}</small><time :datetime="frame.time">{{ clock(frame.time) }}</time></div>
         <div class="station-clock"><small>本机 · CST</small><time>{{ now }}</time></div>
       </div>
     </header>
-    <div v-if="showControls" class="station-controls">
-      <template v-if="sharedReplay">
-        <ElButton class="replay-start-trigger" size="small" :icon="Calendar" :disabled="replayRunning || replayBusy || !canOperate"
-          aria-label="选择回放起点" @click="replayPickerOpen=true"><span>起点</span><time>{{ startTime ? startTime.replace('T',' ') : '选择日期时间' }}</time></ElButton>
-        <label>倍速 <select :value="speed" :disabled="!canOperate || replayBusy" @change="setSpeed(Number(($event.target as HTMLSelectElement).value))"><option v-for="value in [1,2,5,10]" :key="value" :value="value">{{ value }}×</option></select></label>
-        <ElButton size="small" :disabled="!canOperate || replayBusy || (!replayRunning && !canResume && !startTime)" @click="togglePlayback">{{ replayRunning ? '暂停回放' : canResume ? '继续回放' : replayCompleted ? '重新回放' : '开始回放' }}</ElButton>
-        <ElButton v-if="canResume || replayRunning" size="small" :disabled="!canOperate || replayBusy" @click="stopReplay">结束回放</ElButton>
-      </template>
-      <template v-else-if="archive"><span>事件回放</span><ElButton size="small" @click="setMode('replay')">选择回放时间</ElButton></template>
-      <ElButton v-else size="small" :disabled="!canOperate || !wellId || liveBusy" @click="liveRunning ? stopLive() : startLive()">{{ liveRunning ? '停止实时监测' : '开始实时监测' }}</ElButton>
-      <span v-if="status" role="status">{{ status }}</span>
-      <a v-if="!analysisPage && analysisHref" class="analysis-link" :href="analysisHref">井控分析 →</a>
-    </div>
 
     <Analysis v-if="analysisPage && frame" :key="analysisKey"
       :frame="frame" :records="records" :event="currentEvent" :theme="theme" :well-id="wellId" :profile="profileData"
@@ -192,13 +196,13 @@ function autoScale() {
       <div id="monitor-replay-dock" aria-label="曲线选点控制"></div>
       <Operations :frame="frame" :records="records" @pick="pick" @details="operationOpen=true"/>
       <Curves :frame="frame" :records="records" :events="events" :signals="signals" :window="workWindow" :theme="theme" :profile="profile" :range="range"
-        :waiting-label="loading ? '正在读取录井数据…' : mode==='live' ? '等待实时数据' : '选择起点后开始回放'"
+        :waiting-label="loading ? '正在读取录井数据…' : needsWellSelection || modeBlocked ? status : mode==='live' ? '等待实时数据' : '选择起点后开始回放'"
+        :well-selection-href="needsWellSelection ? '#overview?selectWell='+encodeURIComponent(wellId) : undefined"
         :frozen="!!frozenRows"
         :included="included" :bounds="bounds" :emphasized="emphasized" @pick="pick" @profile="setProfile" @zoom="range=$event"
         @freeze="freeze" @latest="follow" @reset="currentEvent && pickEvent(currentEvent)" @config="settingsOpen=true" @scale="editScale"
-        @highlight="keys => emphasized = emphasized.length && emphasized.every(key=>keys.includes(key)) ? [] : keys"
-        @event="(id,at)=>{const item=events.find(event=>event.id===id);if(item) pickEvent(item,at)}"/>
-      <EventSummary :frame="frame" :event="currentEvent" :records="records" :events="events" :signals="signals" :analysis-href="analysisHref"
+        @highlight="keys => emphasized = emphasized.length && emphasized.every(key=>keys.includes(key)) ? [] : keys"/>
+      <EventSummary :frame="frame" :event="currentEvent" :records="records" :events="events" :replay="mode==='replay'" :signals="signals" :analysis-href="analysisHref"
         @locate="pickEvent" @focus="focusObservation"/>
     </main>
     <ReplayStartPicker v-model:open="replayPickerOpen" :start="startTime" :min="minTime" :max="maxTime" :well-id="wellId" @confirm="confirmStart"/>
@@ -221,8 +225,8 @@ function autoScale() {
     </ElDialog>
     <ElDialog v-model="scaleOpen" :title="`${scale ? signals[scale].label : ''}量程`" width="min(365px, 92vw)">
       <div class="scale-editor">
-        <label>下限 <ElInputNumber v-model="lower" :controls="false" aria-label="量程下限" /></label>
-        <label>上限 <ElInputNumber v-model="upper" :controls="false" aria-label="量程上限" /></label>
+        <label>下限 <ElInputNumber v-model="lower" :controls="false" :precision="2" :step="0.01" aria-label="量程下限" /></label>
+        <label>上限 <ElInputNumber v-model="upper" :controls="false" :precision="2" :step="0.01" aria-label="量程上限" /></label>
         <span>{{ scale ? signals[scale].unit : '' }}</span>
       </div>
       <ElAlert v-if="scaleError" title="下限必须小于上限" type="error" :closable="false" />

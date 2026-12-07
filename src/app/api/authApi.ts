@@ -1,4 +1,4 @@
-import { authHeaders, authenticatedFetchWithRefresh, clearAuthTokens, getAccessToken, refreshAccessTokenOutcome, setAuthTokens, unauthenticatedFetch } from './authToken';
+import { authHeaders, authenticatedFetchWithRefresh, refreshAccessTokenOutcome, revokeAuthSession, setAuthTokens, unauthenticatedFetch } from './authToken';
 
 /** Carries the HTTP status so callers can tell an expired session (401) from a transient failure. */
 export class AuthApiError extends Error {
@@ -48,8 +48,8 @@ export async function login(username: string, password: string) {
     headers: { 'content-type': 'application/json', 'x-wcs-csrf': '1' },
     body: JSON.stringify({ username, password }),
   });
-  const data = await readJson<{ ok: boolean; user: AuthUser; accessToken: string; refreshToken: string }>(response);
-  setAuthTokens(data.accessToken, data.refreshToken);
+  const data = await readJson<{ ok: boolean; user: AuthUser; accessToken: string; refreshToken: string; expiresAt?: string }>(response);
+  setAuthTokens(data.accessToken, data.refreshToken, data.expiresAt, response.headers.get('date'));
   return data.user;
 }
 
@@ -59,11 +59,9 @@ export async function fetchMe() {
 }
 
 export async function logout() {
-  const token = getAccessToken();
-  clearAuthTokens();
-  if (token) await unauthenticatedFetch('/api/auth/logout', {
+  await revokeAuthSession(token => unauthenticatedFetch('/api/auth/logout', {
     method: 'POST', headers: { Authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: '{}',
-  });
+  }));
 }
 
 export async function changePassword(oldPassword: string, newPassword: string, confirmPassword: string) {

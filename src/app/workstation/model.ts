@@ -1,6 +1,8 @@
 import { formatSourceTime, parseSourceDateMs } from '../lib/sourceTime';
 import type { EvidenceComparison } from '../api/warningsApi';
 import type { HydraulicPressureLoss } from '../lib/hydraulicPressureLoss';
+import { inletFlowDisplayUnit } from '../lib/telemetryContract';
+import { measurementBounds } from './curveScales';
 
 export type Signal = 'spp' | 'cp' | 'inletRaw' | 'outletRaw' | 'poolRaw' | 'gas' | 'wob' | 'hookLoad' | 'rotaryRpm' | 'torque' | 'bitDepth' | 'wellDepth';
 export type Evidence = EvidenceComparison & { referenceValue: number; observedValue: number; change: number };
@@ -38,7 +40,7 @@ export type TrackProfile = 'key' | 'all' | 'hydraulic' | 'mechanical';
 export const signals: Record<Signal, { label: string; unit: string; color: [string, string] }> = {
   spp: { label: '立管压力', unit: 'MPa', color: ['#225e9a', '#84b9f1'] },
   cp: { label: '套管压力', unit: 'MPa', color: ['#466778', '#aac9db'] },
-  inletRaw: { label: '入口信号', unit: '—', color: ['#0b7567', '#6bcdb7'] },
+  inletRaw: { label: '入口流量', unit: inletFlowDisplayUnit(), color: ['#0b7567', '#6bcdb7'] },
   outletRaw: { label: '出口流量', unit: '%', color: ['#68478d', '#cbb2ed'] },
   poolRaw: { label: '总池体积', unit: 'm³', color: ['#a44d24', '#f0b180'] },
   gas: { label: '全烃', unit: '原始值', color: ['#39734e', '#a0cda1'] },
@@ -50,7 +52,7 @@ export const signals: Record<Signal, { label: string; unit: string; color: [stri
   wellDepth: { label: '井深', unit: 'm', color: ['#526b79', '#a8bec8'] },
 };
 export const createSignals = (outletUnit: string, inletUnit: string) => ({
-  ...signals, inletRaw: { ...signals.inletRaw, unit: inletUnit || '—' },
+  ...signals, inletRaw: { ...signals.inletRaw, unit: inletFlowDisplayUnit(inletUnit) },
   outletRaw: { ...signals.outletRaw, unit: outletUnit || '%' },
 });
 export const configurable = (Object.keys(signals) as Signal[]).filter(key => key !== 'wellDepth' && key !== 'bitDepth');
@@ -105,16 +107,9 @@ export function residual(row: Frame) {
   return reference == null || row.reference?.comparisonMpa == null ? null : row.reference.comparisonMpa - reference;
 }
 export function limit(window: TimeWindow, id: Signal): Bounds {
-  const numbers = window.rows.map(row => row.values[id]).filter((v): v is number => v !== null);
+  const numbers = window.rows.map(row => row.values[id]).filter((v): v is number => v !== null && Number.isFinite(v));
   if (!numbers.length) return [0, 1];
-  const lower = Math.min(...numbers), upper = Math.max(...numbers);
-  const pad = Math.max(.08 * (upper - lower), Math.max(Math.abs(upper), .01) * .005);
-  const interval = (upper - lower + 2 * pad) / 4;
-  const order = 10 ** Math.floor(Math.log10(interval));
-  const step = ([1, 2, 2.5, 5, 10].find(value => value >= interval / order) ?? 10) * order;
-  const low = Math.floor((lower - pad) / step) * step;
-  const high = Math.ceil((upper + pad) / step) * step;
-  return [Number((lower >= 0 ? Math.max(0, low) : low).toPrecision(12)), Number(high.toPrecision(12))];
+  return measurementBounds(Math.min(...numbers), Math.max(...numbers));
 }
 export function duration(frame: Frame, records: Frame[]) {
   let cursor = records.findLastIndex(row => row.at <= frame.at);

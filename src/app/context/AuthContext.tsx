@@ -8,7 +8,7 @@ import {
   AuthApiError,
   type AuthUser,
 } from '../api/authApi';
-import { clearAuthTokens, getAccessToken, getRefreshToken } from '../api/authToken';
+import { clearAuthTokens, getAccessToken, getRefreshToken, maintainAuthSession } from '../api/authToken';
 
 interface AuthContextValue {
   user: AuthUser | null;
@@ -48,10 +48,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (active) setUser(nextUser);
       })
       .catch((error: unknown) => {
+        if (!active) return;
         // Only drop tokens when the server says the session is over. A network
         // error or 5xx during a backend restart must keep the refresh token.
         if (error instanceof AuthApiError && error.status === 401) clearAuthTokens();
-        if (active) setUser(null);
+        setUser(null);
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -60,6 +61,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       active = false;
     };
   }, []);
+
+  const userId = user?.id;
+  useEffect(() => {
+    if (!userId) return;
+    return maintainAuthSession(() => setUser(null));
+  }, [userId]);
 
   const login = useCallback(async (username: string, password: string) => {
     const nextUser = await loginApi(username, password);

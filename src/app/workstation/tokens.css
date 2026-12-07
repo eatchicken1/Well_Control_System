@@ -1,3 +1,7 @@
+:root {
+  --ui-font: "Noto Sans SC Variable", sans-serif;
+}
+
 .single-well {
   color-scheme: light;
   --frame: #e9eef1;
@@ -22,7 +26,6 @@
   --green-bg: #e8f4ee;
   --unknown: #506373;
   --unknown-bg: #e9eff3;
-  --alarm-wash: #a6392b15;
   --alarm-edge: #99443c;
   --on-accent: #fff;
   --op-drill: #457d9e;
@@ -30,7 +33,7 @@
   --op-in: #886492;
   --op-circ: #438475;
   --op-stop: #697d8b;
-  --font: "Segoe UI", "Microsoft YaHei UI", "PingFang SC", sans-serif;
+  --font: var(--ui-font);
   --type-meta: 12px;
   --type-body: 13px;
   --type-ui: 14px;
@@ -76,7 +79,6 @@ html.dark .single-well {
   --green-bg: #254839;
   --unknown: #bfced8;
   --unknown-bg: #384a57;
-  --alarm-wash: #ed998522;
   --alarm-edge: #e69c8e;
   --on-accent: #142a3a;
   --op-drill: #6ca5c4;

@@ -49,6 +49,14 @@ watch(theme,value=>{
 const isSingle=computed(()=>route.value.page==='monitoring' || route.value.page==='analysis');
 const activePage=computed(()=>({event:'alarms',well:'wells'} as Record<string,Page>)[route.value.page] || route.value.page);
 const selected=computed(()=>engine.value?.selectedWellId || '');
+const monitoredWells=computed(()=>engine.value?.wells.filter(well=>engine.value?.monitoredWellIds.includes(well.wellId)) || []);
+const defaultMonitoredWell=computed(()=>monitoredWells.value.find(well=>well.wellId===selected.value)?.wellId || monitoredWells.value[0]?.wellId || '');
+const workspaceWell=computed(()=>route.value.params.get('wellId') || defaultMonitoredWell.value);
+const wellOptions=computed(()=>isSingle.value ? monitoredWells.value : engine.value?.wells || []);
+const pickerWell=computed(()=>{
+  const wellId=isSingle.value ? workspaceWell.value : selected.value;
+  return wellOptions.value.some(well=>well.wellId===wellId) ? wellId : '';
+});
 const currentName=computed(()=>engine.value?.wellInfo.wellName || selected.value);
 const wellbore=shallowRef<WellboreProfile|null>(null);
 const alerts=shallowRef<Alert[]>([]);
@@ -58,9 +66,13 @@ const refreshWells=()=>{
   profileRevision.value++;
 };
 const refreshWarnings=()=>{warningRevision.value++};
-const profileUrl=computed(()=>(isSingle.value || route.value.page==='wellbore') && engine.value && selected.value && engine.value.buildRealtimeApiUrl('/wells/'+encodeURIComponent(selected.value)+'/wellbore'));
+const profileUrl=computed(()=>{
+  const wellId=isSingle.value ? workspaceWell.value : route.value.page==='wellbore' ? selected.value : '';
+  return wellId && wellId===selected.value && engine.value?.buildRealtimeApiUrl('/wells/'+encodeURIComponent(wellId)+'/wellbore');
+});
 const checkpointWarning=ref('');
-const checkpointUrl=computed(()=>isSingle.value && route.value.params.get('mode')!=='replay' && engine.value && selected.value && engine.value.buildRealtimeApiUrl('/wells/'+encodeURIComponent(selected.value)+'/field-shadow-readiness'));
+const checkpointUrl=computed(()=>isSingle.value && route.value.params.get('mode')!=='replay' && pickerWell.value && pickerWell.value===selected.value
+  && engine.value?.buildRealtimeApiUrl('/wells/'+encodeURIComponent(selected.value)+'/field-shadow-readiness'));
 watch(checkpointUrl,(url,_,cleanup)=>{
   checkpointWarning.value='';
   if(!url) return;
@@ -91,17 +103,27 @@ watch([profileUrl,profileRevision],async ([url],_,cleanup)=>{
   try {const data=await fetchWellboreProfile(url,controller.signal);if(!controller.signal.aborted)wellbore.value=data;}
   catch { /* An unregistered well can still be monitored. */ }
 },{immediate:true});
-watch([selected,warningRevision,isSingle],([wellId,_,single],_previous,cleanup)=>{
+const monitoringEventScope=computed<{wellId:string;mode:'realtime'|'history_replay';sessionCode?:string}|null>(previous=>{
+  const wellId=selected.value;
+  if (!isSingle.value || workspaceWell.value!==wellId || !engine.value?.monitoredWellIds.includes(wellId) || route.value.params.get('archive')==='1') return null;
+  const replay=route.value.params.get('mode')==='replay';
+  const sessionCode=replay ? engine.value.historyRuntimeStates[wellId]?.sessionCode : undefined;
+  if (replay && !sessionCode) return null;
+  const mode=replay ? 'history_replay' : 'realtime';
+  if (previous?.wellId===wellId && previous.mode===mode && previous.sessionCode===sessionCode) return previous;
+  return {wellId,mode,sessionCode};
+});
+watch([monitoringEventScope,warningRevision],([scope],_previous,cleanup)=>{
   alerts.value=[];
-  if (!wellId || !single) return;
+  if (!scope) return;
   const controller=new AbortController();
   let inFlight=false;
   const refresh=async()=>{
     if(inFlight) return;
     inFlight=true;
     try {
-      const response=await fetchWarningEvents({wellId,pageSize:80,page:1},controller.signal);
-      if (!controller.signal.aborted) alerts.value=persistedEventAlerts(response.events,{wellId,wellName:currentName.value});
+      const response=await fetchWarningEvents({...scope,pageSize:80,page:1},controller.signal);
+      if (!controller.signal.aborted) alerts.value=persistedEventAlerts(response.events,{wellId:scope.wellId,wellName:currentName.value});
     } catch { /* The event workspace reports service errors with its own retry. */ }
     finally {inFlight=false;}
   };
@@ -130,19 +152,20 @@ async function logout(){
   await auth.value?.logout();go('overview');
 }
 function changeWell(wellId:string) {
+  if (!wellOptions.value.some(well=>well.wellId===wellId)) return;
   const mode=route.value.params.get('mode')==='replay' ? 'replay' : 'live';
-  engine.value?.selectWell(wellId,isSingle.value && mode==='replay' ? 'historyReplay' : 'realtime');
   if (isSingle.value) go(route.value.page as 'analysis'|'monitoring',{wellId,mode});
+  else engine.value?.selectWell(wellId,'realtime');
 }
 function navigate(page:Page){
   if (route.value.page===page) return;
   if (isSingle.value && (page==='analysis'||page==='monitoring')) {
-    const selector=page==='analysis' ? '.station-controls .analysis-link' : '.monitor-mode .station-link';
+    const selector=page==='analysis' ? '.station-analysis-link' : '.monitor-mode .station-link';
     const link=document.querySelector<HTMLAnchorElement>(selector);
     if(link){link.click();return;}
   }
-  go(page,selected.value && (page==='analysis'||page==='monitoring') ? {
-    wellId:selected.value,
+  go(page,(page==='analysis'||page==='monitoring') ? {
+    ...(defaultMonitoredWell.value ? {wellId:defaultMonitoredWell.value} : {}),
     ...(isSingle.value && route.value.params.get('mode')==='replay' ? {mode:'replay'} : {}),
   } : undefined);
 }
@@ -179,16 +202,16 @@ onUnmounted(()=>{
   <ElConfigProvider :locale="zhCn">
   <main v-if="!auth || auth.loading" class="portal-login"><p role="status">正在校验登录状态…</p></main>
   <Login v-else-if="!auth.user" :busy="loginBusy" :error="loginError" @submit="login" @edit="loginError=''" />
-  <div v-else class="portal" :class="{'portal-station':isSingle,'portal-overview':route.page==='overview'}">
+  <div v-else class="portal" :class="{'portal-station':isSingle,'portal-overview':route.page==='overview','portal-event':route.page==='event'}">
     <header class="portal-bar">
       <button type="button" class="portal-brand" aria-label="返回多井总览" @click="navigate('overview')"><Histogram aria-hidden="true"/>WCS</button>
       <nav aria-label="主导航"><button v-for="item in navigation" :key="item.page" type="button"
         :aria-current="activePage===item.page?'page':undefined" @click="navigate(item.page)">{{ item.label }}</button></nav>
       <div class="portal-utilities">
         <label v-if="isSingle || route.page==='baseline' || route.page==='wellbore'" class="portal-well"><span>当前井</span>
-          <select aria-label="当前井" :value="route.params.get('wellId') || selected" @change="changeWell(($event.target as HTMLSelectElement).value)">
-            <option v-if="!engine?.wells.length" value="">等待井列表</option>
-            <option v-for="well in engine?.wells" :key="well.wellId" :value="well.wellId">{{ well.wellName || well.wellId }}</option>
+          <select aria-label="当前井" :value="pickerWell" :disabled="!wellOptions.length" @change="changeWell(($event.target as HTMLSelectElement).value)">
+            <option v-if="!pickerWell" value="" disabled hidden>{{ !engine?.realtimeWellsLoaded ? '正在读取井列表' : wellOptions.length ? '切换监测井' : '尚未选井' }}</option>
+            <option v-for="well in wellOptions" :key="well.wellId" :value="well.wellId">{{ well.wellName || well.wellId }}</option>
           </select>
         </label>
         <details class="portal-tools"><summary>工具</summary><div>
@@ -206,7 +229,7 @@ onUnmounted(()=>{
     <div v-if="fullscreenError" class="portal-notice" role="status">{{ fullscreenError }}</div>
     <div class="portal-content">
       <KeepAlive><Overview v-if="route.page==='overview'"/></KeepAlive>
-      <SingleWellWorkspace v-if="route.page==='monitoring' || route.page==='analysis'" :page="route.page" :theme="theme" :wellbore-profile="wellbore" :persisted-alerts="alerts" :checkpoint-warning="checkpointWarning"/>
+      <SingleWellWorkspace v-if="route.page==='monitoring' || route.page==='analysis'" :page="route.page" :well-id="workspaceWell" :theme="theme" :wellbore-profile="wellbore" :persisted-alerts="alerts" :checkpoint-warning="checkpointWarning"/>
       <Warnings v-else-if="route.page==='alarms' || route.page==='event'"/>
       <WellRecords v-else-if="route.page==='wells' || route.page==='well' || route.page==='wellbore'" :profile="wellbore"/>
       <Baseline v-else-if="route.page==='baseline'"/>

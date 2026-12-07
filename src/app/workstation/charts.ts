@@ -1,4 +1,5 @@
 import type { EChartsOption } from 'echarts';
+import { formatScale } from './curveScales';
 import { baseline, clock, limit, signals, type Bounds, type Frame, type Palette, type Signal, type TimeWindow } from './model';
 
 export const percent = (window: TimeWindow, time: number) => window.start === window.end ? 100
@@ -26,7 +27,7 @@ export function track(window: TimeWindow, keys: Signal[], scales: Partial<Record
       }
       return { id: key, name: legend[key].label, type: 'line', xAxisIndex: index,
         data: points, connectNulls: false, showSymbol: false, silent: true,
-        lineStyle: { color: legend[key].color[palette === 'dark' ? 1 : 0], type: index ? 'dashed' : 'solid', width: index ? 1.4 : 1.8 } };
+        lineStyle: { color: legend[key].color[palette === 'dark' ? 1 : 0], type: index ? 'dashed' : 'solid', width: index ? 1.25 : 1.55 } };
     }),
   };
 }
@@ -46,7 +47,7 @@ export function responseTrend(rows: Frame[], palette: Palette, key: 'spp' | 'poo
     xAxis: { type: 'time', min: rows.length > 1 ? rows[0]?.at : undefined, max: rows.length > 1 ? rows.at(-1)?.at : undefined,
       axisLabel: { fontSize: 12, color: axisText, formatter: (value: number) => clock(value), hideOverlap: true, showMinLabel: false, showMaxLabel: false },
       axisTick: { show: false }, axisLine: { show: true, lineStyle: { color: dark ? '#3c5364' : '#cbd7df' } } },
-    yAxis: { type: 'value', scale: true, splitNumber: 3, axisLabel: { color: axisText, fontSize: 12 },
+    yAxis: { type: 'value', scale: true, splitNumber: 3, axisLabel: { color: axisText, fontSize: 12, formatter: formatScale },
       splitLine: { lineStyle: { color: dark ? '#354a59' : '#d6e0e7' } } },
     tooltip: { trigger: 'axis', backgroundColor: dark ? '#203342' : '#fcfdfe',
       borderColor: dark ? '#3d5362' : '#cbd7df', textStyle: { color: axisText, fontSize: 12 },

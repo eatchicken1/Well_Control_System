@@ -1,6 +1,7 @@
 import type { BackendLevel } from '../context/WellControlContext';
 import type { WarningEventLatestFrame, WarningEventReviewItem, WarningEventTrendPoint } from '../api/warningsApi';
 import { formatSourceTime, parseSourceDateMs } from './sourceTime.ts';
+import { inletFlowDisplayUnit } from './telemetryContract.ts';
 
 /**
  * Shared presentation helpers for persisted warning events (list rows,
@@ -205,8 +206,8 @@ export function buildChannelStats(
   return TREND_CHANNELS.map((baseMeta) => {
     const meta = baseMeta.key === 'outletFlow' && frame?.outletUnit
       ? { ...baseMeta, unit: frame.outletUnit }
-      : baseMeta.key === 'inletFlow' && frame?.inletUnit
-        ? { ...baseMeta, unit: frame.inletUnit }
+      : baseMeta.key === 'inletFlow'
+        ? { ...baseMeta, unit: inletFlowDisplayUnit(frame?.inletUnit) }
         : baseMeta;
     const series = (trend || [])
       .map((point) => ({ time: point.sampleTime, value: point[meta.key] }))

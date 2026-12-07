@@ -18,6 +18,7 @@ export interface WarningEventReviewItem {
   wellKey: string;
   wellName: string;
   sessionCode: string;
+  mode?: 'realtime' | 'history_replay';
   startTime: string;
   endTime: string;
   highestLevel: number;
@@ -46,6 +47,7 @@ export interface WarningEventLatestFrame {
   comparedPressureMpa?: number | null;
   frameId: number;
   sourceRowNo?: number | null;
+  sourceTable?: string;
   sampleTime: string;
   publicLevel: number;
   formalEvalLevel: number;
@@ -152,6 +154,7 @@ export interface WarningEventReviewPage {
 export interface WarningEventQuery {
   wellId?: string;
   sessionCode?: string;
+  mode?: 'realtime' | 'history_replay';
   status?: 'active' | 'ended' | 'acknowledged' | 'unacknowledged';
   level?: number;
   includeAcknowledged?: boolean;
@@ -202,6 +205,7 @@ export function buildWarningEventsUrl(query: WarningEventQuery = {}) {
   const params = new URLSearchParams();
   if (query.wellId) params.set('wellId', query.wellId);
   if (query.sessionCode) params.set('sessionCode', query.sessionCode);
+  if (query.mode) params.set('mode', query.mode);
   if (query.status) params.set('status', query.status);
   if (query.level !== undefined) params.set('level', String(query.level));
   if (query.includeAcknowledged !== undefined) params.set('includeAcknowledged', String(query.includeAcknowledged));
@@ -217,6 +221,25 @@ export async function fetchWarningEvents(query: WarningEventQuery = {}, signal?:
   return list;
 }
 
+export interface WarningReplayBatch {
+  sessionCode: string;
+  wellName: string;
+  startedBy: string;
+  createdAt: string;
+  startTime: string;
+  status: string;
+  lastSampleTime: string;
+  eventCount: number;
+}
+
+export async function fetchWarningReplayBatches(wellId: string, page: number, pageSize: number, signal?: AbortSignal) {
+  const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+  if (wellId) params.set('wellId', wellId);
+  return apiJson<{ batches: WarningReplayBatch[]; total: number; page: number; pageSize: number }>(
+    `/api/warnings/replay-batches?${params}`, { cache: 'no-store', signal },
+  );
+}
+
 export async function fetchWarningEventDetail(eventId: string, signal?: AbortSignal, endpoint?: string, before?: { sampleTime: string; frameId: number }, includeTrend = true) {
   const detail = await fetchEventWindow<WarningEventReviewDetail>(eventId, 'detail', signal, endpoint, before, includeTrend);
   if (!detail.event?.eventId || !Array.isArray(detail.lifecycle) || !Array.isArray(detail.acknowledgements)) {
@@ -229,6 +252,20 @@ export type WarningEventReviewTrend = Pick<WarningEventReviewDetail, 'ok' | 'tre
 
 export async function fetchWarningEventTrend(eventId: string, signal?: AbortSignal, endpoint?: string, before?: { sampleTime: string; frameId: number }) {
   return fetchEventWindow<WarningEventReviewTrend>(eventId, 'trend', signal, endpoint, before);
+}
+
+export interface WarningEventSourceWindow {
+  eventId: string;
+  sourceTable: string;
+  status: 'ok' | 'empty' | 'outside_event' | 'source_unavailable';
+  truncated: boolean;
+  points: WarningEventTrendPoint[];
+}
+
+export function fetchWarningEventSourceWindow(eventId: string, at: string, radiusMinutes: number, signal?: AbortSignal) {
+  const params = new URLSearchParams({ at, radiusMinutes: String(radiusMinutes) });
+  return apiJson<WarningEventSourceWindow>(`/api/warnings/events/${encodeURIComponent(eventId)}/source-window?${params}`,
+    { cache: 'no-store', signal });
 }
 
 function fetchEventWindow<T>(eventId: string, resource: 'detail' | 'trend', signal?: AbortSignal, endpoint?: string, before?: { sampleTime: string; frameId: number }, includeTrend = true) {
@@ -247,6 +284,7 @@ function fetchEventWindow<T>(eventId: string, resource: 'detail' | 'trend', sign
 
 export interface WarningEventTrendPoint {
   frameId?: number;
+  sourceRowNo?: number | null;
   hydraulicPressureLoss?: HydraulicPressureLoss | null;
   isReferenceContext?: boolean;
   pressureQuantity?: string;
@@ -265,6 +303,9 @@ export interface WarningEventTrendPoint {
   rotaryRpm?: number | null;
   torque?: number | null;
   totalGas?: number | null;
+  pumpStroke1?: number | null;
+  pumpStroke2?: number | null;
+  pumpStroke3?: number | null;
 }
 
 export async function acknowledgeWarningEvent(warningId: number, comment?: string, action: 'acknowledge' | 'false-positive' = 'acknowledge') {
@@ -277,7 +318,12 @@ export async function acknowledgeWarningEvent(warningId: number, comment?: strin
   );
 }
 
-export async function acknowledgeWarningEvents(query: WarningEventQuery = {}, comment?: string) {
+export async function previewWarningAcknowledgements(query: WarningEventQuery) {
+  const url = buildWarningEventsUrl(query).replace('/events', '/events/acknowledge-preview');
+  return apiJson<{ targets: { warningId: number; wellName: string }[] }>(url, { cache: 'no-store' });
+}
+
+export async function acknowledgeWarningEvents(query: WarningEventQuery = {}, comment?: string, warningIds?: number[]) {
   return apiJson<{ ok: boolean; requested: number; acknowledged: number; message: string }>(
     '/api/warnings/events/acknowledge-all',
     {
@@ -285,10 +331,12 @@ export async function acknowledgeWarningEvents(query: WarningEventQuery = {}, co
       body: JSON.stringify({
         wellId: query.wellId,
         sessionCode: query.sessionCode,
+        mode: query.mode,
         level: query.level,
         status: query.status,
         comment: comment || '',
         maxCount: query.maxCount,
+        warningIds,
       }),
     },
   );

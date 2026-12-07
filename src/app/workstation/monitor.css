@@ -1,13 +1,12 @@
 .single-well {
 /* Monitor-specific surfaces, instruments and replay controls. */
 .monitor-shell {
-  --font: "Segoe UI", "Noto Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
-  --digits: "Cascadia Mono", Consolas, "Microsoft YaHei UI", monospace;
+  --digits: var(--ui-font);
   --ink: #172f38; --secondary: #50666d; --frame: #dce5e7; --bar: #edf2f2;
   --surface: #f4f7f6; --surface-alt: #eaf0ef; --plot: #fafbf7; --plot-alt: #f5f8f5;
   --line: #b7c8c8; --line-soft: #d6e1de; --accent: #116765; --selected: #dceee8;
-  --grid-major: #d3dfda; --grid-minor: #e6ece6;
-  --grid-ruler: #59776d; --alarm-wash: #b8805510; --alarm-edge: #a0523b;
+  --grid-major: #d9e3e1; --grid-minor: #e5ecea;
+  --grid-ruler: #59776d; --alarm-edge: #a0523b;
   --control: #204c4d; --control-text: #f2fafa; --top: #16363c; --top-ink: #f2f7f6;
   --label: #a9c5c5; --rail: #e3ebea; --op-face: #e2eeea; --op-ink: #235f57;
   font-family: var(--font); color: var(--ink); background: var(--frame);
@@ -17,8 +16,8 @@ html.dark & .monitor-shell {
   --ink: #e2edeb; --secondary: #a5bab9; --frame: #101c21; --bar: #19292e;
   --surface: #1b2a30; --surface-alt: #203237; --plot: #15252a; --plot-alt: #17282c;
   --line: #3b5052; --line-soft: #304448; --accent: #8bd3c2; --selected: #25473f;
-  --grid-major: #304648; --grid-minor: #223538; --grid-ruler: #91afa7;
-  --alarm-wash: #d3936e12; --alarm-edge: #dfaa87;
+  --grid-major: #3e5358; --grid-minor: #32474c; --grid-ruler: #48646b;
+  --alarm-edge: #dfaa87;
   --control: #a5d9ca; --control-text: #15362f; --top: #102529; --top-ink: #ebf5f2;
   --label: #a0bbb8; --rail: #19292d; --op-face: #233b39; --op-ink: #a3d7c6;
 }
@@ -46,8 +45,8 @@ html.dark & .monitor-shell {
   & .pane {border:0; border-radius:0}
   & .ops {border-right:1px solid var(--line)}
   & .monitor-events {border-left:1px solid var(--line)}
-  & .pane-header {border-radius:0; min-height:44px; background:var(--surface); padding:5px 13px}
-  & .pane-header h2 {font-size:15px; letter-spacing:.02em}
+  & .pane-header {border-radius:0; min-height:33px; background:var(--surface); padding:2px 13px}
+  & .pane-header h2 {font-size:14px; letter-spacing:.02em}
   & .ops-content {padding:0 13px}
   & .operation-lead {margin:13px 0 0; padding:12px 13px; border-left:3px solid var(--op); background:var(--op-face)}
   & .op-eyeline, & .op-identity, & .op-source {display:flex; align-items:center; justify-content:space-between; gap:5px}
@@ -80,37 +79,29 @@ html.dark & .monitor-shell {
   & .op-changes button:hover {background:var(--selected)}
   & .op-changes svg {opacity:0}
   & .op-changes button:is(:focus-visible,:hover) svg {opacity:1}
-  & .curves-head {background:var(--surface); padding-inline:14px; min-height:44px}
-  & .track-count {font:12px var(--font); color:var(--secondary); border-left:1px solid var(--line); margin-left:3px; padding-left:8px}
-  & .curves-head .el-segmented {font-size:13px; padding:2px; min-height:28px}
-  & .curves-head .el-segmented__item {padding:2px 9px}
-  & .track-heading {background:var(--surface); border-bottom:1px solid var(--grid-ruler)}
-  & .track-cell, & .track-grid[data-profile=all] .track-cell {grid-template-rows:102px minmax(0,1fr)}
-  & .track-name, & .ruler-heading h3 {height:24px; font-size:13px; line-height:24px}
+  & .track-grid {--track-header-height:98px; --track-title-size:13px; --trace-label-size:12px; --trace-unit-size:11px; --trace-reading-size:15px; --trace-scale-size:11px; background:var(--plot)}
+  & .track-grid[data-compact=true] {--track-title-size:12px; --trace-label-size:11px; --trace-unit-size:10px; --trace-reading-size:13px; --trace-scale-size:10px}
+  & .track-heading {border-bottom:1px solid var(--grid-ruler)}
+  & .track-name, & .ruler-heading h3 {height:23px; font-size:var(--track-title-size); font-weight:620; line-height:23px}
   & .track-name {color:var(--secondary); padding:0 8px}
-  & .track-value {border-bottom:0; padding:0 7px 3px; grid-template-rows:20px 13px; min-height:35px; align-items:center}
-  & .trace-caption {gap:4px; font-weight:600; font-size:13px}
-  & .trace-caption small {font-size:12px; font-weight:450}
-  & .trace-reading {font:650 17px/1.1 var(--digits)}
-  & .channel-line {width:11px; border-top:2px solid var(--trace)}
+  & .track-value {grid-template-rows:17px 15px; padding:1px 6px; min-height:34px; align-items:center}
+  & .trace-caption {gap:4px; font-weight:550; font-size:var(--trace-label-size)}
+  & .trace-caption small {font-size:var(--trace-unit-size); font-weight:450}
+  & .trace-reading {font:650 var(--trace-reading-size)/1.1 var(--digits)}
+  & .channel-line {width:9px; flex:none; border-top:1.5px solid var(--trace)}
   & .track-value[data-secondary=true] .channel-line {border-top-style:dashed}
-  & .trace-scale {grid-column:1/-1; grid-row:auto; font:12px/1 var(--digits); color:var(--secondary); gap:6px}
-  & .trace-scale i {border-top:1px solid var(--line); height:4px; border-inline:1px solid var(--grid-ruler)}
-  & .track-value[data-secondary=true] .trace-scale i {border-top-style:solid}
+  & .trace-scale {--ruler-ink:color-mix(in srgb,var(--trace) 38%,var(--grid-ruler)); position:relative; grid-column:1/-1; display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); gap:2px; align-items:start; min-width:0; padding-top:4px; color:var(--secondary); font:500 var(--trace-scale-size)/1 var(--digits); white-space:nowrap}
+  & .trace-scale::before {content:""; position:absolute; inset:0 0 auto; height:3px; border-top:1px solid var(--ruler-ink); background:linear-gradient(var(--ruler-ink),var(--ruler-ink)) left/1px 3px no-repeat,linear-gradient(var(--ruler-ink),var(--ruler-ink)) center/1px 3px no-repeat,linear-gradient(var(--ruler-ink),var(--ruler-ink)) right/1px 3px no-repeat}
+  & .track-value[data-secondary=true] .trace-scale::before {border-top-style:dashed}
+  & .trace-scale span:last-child {text-align:right}
   & .ruler-heading {background:var(--surface-alt); padding:4px 6px 0}
-  & .ruler-heading small {font:12px/1.6 var(--font)}
+  & .ruler-heading small {font:11px/1.5 var(--font)}
   & .axis-date {margin-top:8px; color:var(--secondary)}
-  & .axis-operation {position:absolute; z-index:3; width:7px; inset:0 0 0 auto}
-  & .axis-operation button {position:absolute; right:0; width:7px; background:var(--op); border:0; box-shadow:inset 0 -1px var(--plot); padding:0; cursor:pointer}
-  & .axis-tick time, & .time-pointer time {font-family:var(--digits); font-size:13px}
-  & .axis-tick small {font-family:var(--digits); font-size:12px; opacity:.88}
-  & .track-grid {background:var(--plot)}
-  & .event-datum {position:absolute; inset-inline:0; border-top:1px dashed var(--alarm-edge); pointer-events:none; z-index:1}
-  & .alarm-band {border-block:0}
-  & .alarm-band[data-warning=false] {background:var(--selected); opacity:.46}
-  & .event-pin {left:auto; right:3px; font:600 12px/16px var(--font); border-radius:2px; min-height:20px; padding:0 2px}
-  & .event-pin[data-kind=start] {left:2px; right:auto; color:var(--ink); border:1px dashed var(--alarm-edge); background:var(--surface)}
-  & .event-pin[data-kind=both] {left:2px; right:2px}
+  & .axis-operation {position:absolute; z-index:3; width:5px; inset:0 0 0 auto}
+  & .axis-operation button {position:absolute; right:0; width:3px; background:var(--op); border:0; box-shadow:inset 0 -1px var(--plot); padding:0; cursor:pointer}
+  & .axis-risk {position:absolute; z-index:2; inset:0 5px 0 auto; width:3px; pointer-events:none}
+  & .axis-risk i {position:absolute; inset-inline:0; background:var(--accent); opacity:.52}
+  & .axis-risk i[data-warning=true] {background:var(--amber); opacity:.76}
   & .curve-toolbar {order:0; background:var(--bar); padding:5px 10px; min-height:42px; border-top:1px solid var(--line); border-bottom:0}
   & .curve-toolbar .el-button {height:27px; border-radius:3px; font-size:12px; padding:0 8px}
   & .curve-toolbar .track-tools .el-button:first-child:not(:disabled) {background:var(--control); color:var(--control-text); border-color:var(--control)}
@@ -140,7 +131,6 @@ html.dark & .monitor-shell {
   & .archive-strip:focus-within {outline:2px solid var(--accent)}
   & .archive-strip:has(input:disabled) {opacity:.65}
   & .curve-footer {min-height:32px}
-  & .event-pin b {font-family:var(--digits)}
   & .event-sequence small {font-size:12px}
   & .confirm-meta {justify-content:space-between; padding-block:4px}
   & .observation-heading {margin:12px 0 4px; padding-top:10px; border-top:1px solid var(--line-soft); font-size:13px; font-weight:600}
@@ -153,23 +143,24 @@ html.dark & .monitor-shell {
   & .monitor-event-footer {margin-top:auto; padding:10px 12px}
   & .monitor-event-footer a {width:100%; padding:6px 10px; background:var(--selected)}
 }
+@container log-deck (max-width: 960px) {
+  .monitor-shell .track-grid {--track-header-height:108px}
+}
 @container (max-width: 135px) {
-  .monitor-shell .track-value {grid-template-columns:1fr auto; grid-template-rows:16px 15px 12px; min-height:44px}
-  .monitor-shell .trace-caption {display:contents}
-  .monitor-shell .channel-line {display:none}
-  .monitor-shell .trace-caption > span::before {content:""; display:inline-block; width:8px; margin:0 3px 3px 0; border-top:2px solid var(--trace)}
-  .monitor-shell .track-value[data-secondary=true] .trace-caption > span::before {border-top-style:dashed}
-  .monitor-shell .trace-caption small {justify-self:end}
-  .monitor-shell .trace-reading {grid-column:1/-1; grid-row:2; font-size:15px}
+  .monitor-shell .track-value {grid-template-rows:13px 13px 15px; min-height:41px; padding-block:0}
+  .monitor-shell .trace-caption {grid-column:1/-1; gap:3px}
+  .monitor-shell .trace-caption small {margin-left:auto}
+  .monitor-shell .trace-reading {grid-column:1/-1; grid-row:2; font-size:13px}
   .monitor-shell .trace-scale {grid-row:3}
 }
-.monitor-shell .track-grid[data-profile=all] .track-cell {grid-template-rows:114px minmax(0,1fr)}
+@container (max-width: 108px) {
+  .monitor-shell .trace-scale-mid {visibility:hidden}
+  .monitor-shell .channel-line {width:6px}
+}
 @media (max-width:1150px) {
   .monitor-shell .monitor-status {gap:8px}
   .monitor-shell .workspace {grid-template-columns:176px minmax(0,1fr) 204px}
   .monitor-shell .well-context {padding-left:6px}
-  .monitor-shell .curves-head .el-segmented__item {padding-inline:4px}
-  .monitor-shell .track-cell {grid-template-rows:114px minmax(0,1fr)}
 }
 
 .monitor-shell .workspace:has(#monitor-replay-dock) {grid-template-rows:minmax(0,1fr) auto;grid-template-areas:"operation tracks events" "dock dock dock"}
@@ -196,10 +187,7 @@ html.dark & .monitor-shell {
 .monitor-shell .mini-times {display:flex;justify-content:space-between;margin-top:3px;font-family:var(--digits)}
 .monitor-shell .event-locate {margin-top:6px}
 .monitor-shell .track-heading {background:var(--plot)}
-.monitor-shell .track-name {background:var(--surface-alt);border-bottom:1px solid var(--line-soft);height:25px;line-height:25px;color:var(--ink)}
-.monitor-shell .track-value {position:relative;padding-left:10px}
-.monitor-shell .track-value::before {content:"";width:2px;position:absolute;top:5px;bottom:6px;left:3px;background:var(--trace)}
-.monitor-shell .track-value[data-secondary=true]::before {background:repeating-linear-gradient(to bottom,var(--trace) 0 3px,transparent 3px 5px)}
+.monitor-shell .track-name {background:var(--surface-alt);border-bottom:1px solid var(--line-soft);color:var(--ink)}
 .monitor-shell .event-traces .mini-plot {--trace-color:var(--accent)}
 @media(max-width:1200px){.monitor-shell #monitor-replay-dock {grid-template-columns:1fr}.monitor-shell #monitor-replay-dock .curve-footer{border:0}.monitor-shell #monitor-replay-dock{gap:0}}
 
