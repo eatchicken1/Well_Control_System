@@ -42,6 +42,10 @@ export interface WarningEventReviewItem {
 }
 
 export interface WarningEventLatestFrame {
+  kickProbability?: number | null;
+  probabilityStatus?: string;
+  riskIndex?: number | null;
+  peakEventRiskIndex?: number | null;
   hydraulicPressureLoss?: HydraulicPressureLoss | null;
   pressureQuantity?: string;
   comparedPressureMpa?: number | null;
@@ -85,6 +89,10 @@ export interface WarningEventLifecycleLog {
   revisionSequence: number;
   reason: string;
   sampleTime: string;
+  evidenceComparisons?: EvidenceComparison[];
+  abnormalParameters?: string[];
+  unavailableChannels?: string[];
+  holdCause?: 'pump_change' | 'telemetry_gap' | 'surface_activity' | 'waiting' | '';
 }
 
 export interface WarningEventAcknowledgement {
@@ -283,6 +291,9 @@ function fetchEventWindow<T>(eventId: string, resource: 'detail' | 'trend', sign
 }
 
 export interface WarningEventTrendPoint {
+  kickProbability?: number | null;
+  probabilityStatus?: string;
+  riskIndex?: number | null;
   frameId?: number;
   sourceRowNo?: number | null;
   hydraulicPressureLoss?: HydraulicPressureLoss | null;

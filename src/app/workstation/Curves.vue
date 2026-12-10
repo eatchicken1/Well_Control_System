@@ -5,6 +5,7 @@ import { ElButton, ElSegmented } from 'element-plus';
 import Chart from './Chart.vue';
 import { percent, track } from './charts';
 import { formatScale, middleScaleLabel, timeTicks } from './curveScales';
+import { displayedRiskIndex, kickProbabilityCurve, probabilityPosition } from '../lib/kickProbability';
 import { sourceAt, clock, format, limit, nearest, profiles, type signals, tone, type EventRecord, type Bounds, type Frame, type Palette, type Signal, type TimeWindow, type TrackProfile } from './model';
 
 const props = defineProps<{
@@ -29,7 +30,7 @@ const visible = computed(() => profiles[props.profile].flatMap(group => {
 const widths = computed(() => [
   'clamp(70px,8%,86px)',
   ...visible.value.map(group => group.keys.length === 2 ? 'minmax(0,1.16fr)' : 'minmax(0,1fr)'),
-  'clamp(53px,7%,78px)',
+  'clamp(86px,10%,122px)',
 ].join(' '));
 const operationBands = computed(() => {
   const bands: { row: Frame; top: number; bottom: number }[] = [];
@@ -75,8 +76,9 @@ const archivePosition = (time: number) => archiveLength.value
   ? Math.max(0,Math.min(100,(time - archiveStart.value) / archiveLength.value * 100)) : 0;
 const archiveEvents = computed(() => props.events.filter(item => {
   const at=sourceAt(item.peakTime);
-  return !!lastFrame.value && at>=archiveStart.value && at<=lastFrame.value.at;
+  return item.peakTimeKnown && !!lastFrame.value && at>=archiveStart.value && at<=lastFrame.value.at;
 }));
+const riskCurve = computed(() => kickProbabilityCurve(props.window.rows, props.window.start, props.window.end, 'risk'));
 function seekKey(event: KeyboardEvent) {
   const direction = event.key === 'ArrowLeft' || event.key === 'ArrowDown' ? -1
     : event.key === 'ArrowRight' || event.key === 'ArrowUp' ? 1 : 0;
@@ -95,6 +97,8 @@ const cursor = computed(() => props.frame ? percent(props.window, props.frame.at
 const hover = ref<number>();
 const hoverAt = computed(() => hover.value === undefined ? undefined : props.window.start + (props.window.end - props.window.start) * hover.value);
 const preview = computed(() => hoverAt.value === undefined ? props.frame : sample(hoverAt.value));
+const riskIndex = computed(() => displayedRiskIndex(preview.value));
+const measurePosition = computed(() => riskIndex.value == null ? null : probabilityPosition(riskIndex.value / 100));
 const cursorY = computed(() => hoverAt.value === undefined ? cursor.value : percent(props.window, preview.value?.at ?? hoverAt.value));
 const readout = computed(() => hoverAt.value === undefined ? '选点' : '游标');
 function sample(at: number) {
@@ -193,8 +197,22 @@ function dot(key: Signal) {
           </div>
         </div>
         <div class="track-cell marker-cell">
-          <div class="track-heading ruler-heading"><h3>事件轨</h3></div>
-          <div class="track-plot" aria-hidden="true"></div>
+          <div class="track-heading ruler-heading probability-heading">
+            <h3>溢流风险指数</h3>
+            <b>{{ format(riskIndex ?? 0) }}</b>
+            <div class="probability-scale" aria-label="风险指数 0 至 100"><span>0</span><span>50</span><span>100</span></div>
+          </div>
+          <div class="track-plot probability-track" @pointermove="hover=point($event)" @pointerleave="hover=undefined" @click="pin">
+            <svg class="probability-plot" viewBox="0 0 100 100" preserveAspectRatio="none" role="img"
+              aria-label="随时间变化的溢流风险指数曲线">
+              <path class="probability-guides" d="M5 0V100 M50 0V100 M95 0V100" />
+              <path v-if="riskCurve.path" class="probability-line" :d="riskCurve.path" />
+            </svg>
+            <i v-for="dot in riskCurve.isolated" :key="dot.y" class="probability-dot" aria-hidden="true"
+              :style="{left:dot.x+'%',top:dot.y+'%'}" />
+            <i v-if="measurePosition!=null" class="probability-dot probability-selection" aria-hidden="true"
+              :style="{left:measurePosition+'%'}" />
+          </div>
         </div>
       </div>
       <div v-if="!frame" class="curve-waiting-label" :class="{'curve-waiting-action':wellSelectionHref}">

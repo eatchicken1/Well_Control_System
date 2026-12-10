@@ -5,6 +5,8 @@ import { sourceAt, type EventRecord, type Evidence, type Frame, type Signal } fr
 import type { WellSectionProfile } from './wellProfile';
 import { readHydraulicPressureLoss } from '../lib/hydraulicPressureLoss';
 import { outletParameterText } from '../lib/telemetryContract';
+import { eventState, incidentTitle, isTerminal, recordedLevel } from './eventPresentation';
+import { readKickProbability, readRiskIndex } from '../lib/kickProbability';
 
 const number = (value?: number | null) => typeof value === 'number' && Number.isFinite(value) ? value : null;
 const status: Record<string, string> = {
@@ -37,6 +39,8 @@ export function streamFrames(view: SelectedWellViewState, detail: WarningEventRe
     const availableEvidence = comparisons(p?.analysisEvidence?.comparisons).filter(item => sourceAt(item.observationTime) <= at);
     return {
       at, row, time: timeOf(at), level, eventId, eventState: label,
+      kickProbability:readKickProbability(f ? f.kickProbability : detection?.kickProbability),
+      riskIndex:readRiskIndex(f ? f.riskIndex : detection?.riskIndex),
       values: {
         spp:number(p?.spp), cp:number(p?.casingPressure), inletRaw:number(f?.flowIn), outletRaw:number(f?.flowOut),
         poolRaw:number(f?.pitVolume), gas:number(f?.totalGas), wob:number(f?.wob), hookLoad:number(f?.hookLoad),
@@ -79,6 +83,8 @@ export function reviewFrames(detail: WarningEventReviewDetail, id: string): Fram
     const mechanical = point as import('../api/warningsApi').WarningEventTrendPoint;
     return [{
       at, row, time:timeOf(at), level, eventId:inEvent ? id : '', eventState,
+      kickProbability:readKickProbability(point.kickProbability,point.probabilityStatus),
+      riskIndex:readRiskIndex(point.riskIndex),
       values:{
         spp:number(point.standpipePressure), cp:number(point.casingPressure), inletRaw:number(point.inletFlow), outletRaw:number(point.outletFlow),
         poolRaw:number(point.pitVolume), gas:number(mechanical.totalGas), wob:number(mechanical.wob), hookLoad:number(mechanical.hookLoad),
@@ -104,18 +110,43 @@ export function monitoringEvents(alerts: Alert[], records: Frame[]): EventRecord
     const id = alert.backendEventId;
     const start = alert.startTime || (alert.date && alert.time ? alert.date+'T'+alert.time : '');
     if (!id || !Number.isFinite(sourceAt(start))) continue;
-    const peakLevel = alert.peakBackendLevel ?? alert.backendLevel;
-    const peak = records.find(row => row.eventId === id && row.level === peakLevel);
-    items.set(id,{id,start,peakTime:peak?.time || start,peakTimeKnown:!!peak,peakLevel,
-      resolvedAt:alert.endTime,name:outletParameterText(alert.title || alert.primaryParameter || '监测事件'),
+    const state = eventState(alert.lifecycleStatus || alert.eventState);
+    const sourceState = eventState(alert.eventState);
+    const resolvedAt = Number.isFinite(sourceAt(alert.endTime)) ? alert.endTime : undefined;
+    const lastObservedAt = alert.lastObservedAt || (alert.lastDate && alert.lastTime ? alert.lastDate+'T'+alert.lastTime : undefined);
+    const currentLevel = recordedLevel(alert.currentBackendLevel ?? alert.backendLevel);
+    const peakLevel = Math.max(currentLevel ?? 0, recordedLevel(alert.peakBackendLevel) ?? 0);
+    items.set(id,{id,start,peakTime:start,peakTimeKnown:false,peakLevel,currentLevel,
+      resolvedAt,lastObservedAt,state:sourceState === 'closed' ? 'closed' : resolvedAt ? 'ended' : state,
+      name:incidentTitle(outletParameterText(alert.title || alert.primaryParameter || '')),
+      description:alert.description ? outletParameterText(alert.description) : undefined,
       acknowledged:alert.acknowledged,reviewId:alert.warningId || ('persisted' in alert && alert.persisted===true) ? id : undefined});
   }
+  const authoritative = new Set(items.keys());
   for (const row of records) {
-    if (!row.eventId || row.level == null || row.level === 0) continue;
+    if (!row.eventId) continue;
+    const level = recordedLevel(row.level);
+    const state = eventState(row.eventState);
     const event = items.get(row.eventId);
-    if (!event) items.set(row.eventId,{id:row.eventId,start:row.time,peakTime:row.time,peakTimeKnown:true,
-      peakLevel:row.level,name:row.event.primaryParameter || row.event.status,acknowledged:false});
-    else if (row.level > event.peakLevel) items.set(row.eventId,{...event,peakTime:row.time,peakTimeKnown:true,peakLevel:row.level});
+    if (!event) {
+      if ((level ?? 0) === 0 && (state === 'unknown' || isTerminal(state))) continue;
+      items.set(row.eventId,{id:row.eventId,start:row.time,lastObservedAt:row.time,state,currentLevel:level,
+        peakTime:row.time,peakTimeKnown:(level ?? 0)>0,peakLevel:level ?? 0,
+        name:incidentTitle(row.event.primaryParameter || row.event.status),acknowledged:false});
+      continue;
+    }
+    if (row.at < sourceAt(event.start) || (event.resolvedAt && row.at > sourceAt(event.resolvedAt))) continue;
+    if (!event.lastObservedAt || row.at > sourceAt(event.lastObservedAt)) event.lastObservedAt = row.time;
+    if (!authoritative.has(event.id)) {
+      event.currentLevel = level;
+      if (state !== 'unknown') event.state = state;
+      if (isTerminal(state)) event.resolvedAt ??= row.time;
+    }
+    if (level != null && level > 0 && (level > event.peakLevel || level === event.peakLevel && !event.peakTimeKnown)) {
+      event.peakLevel = level;
+      event.peakTime = row.time;
+      event.peakTimeKnown = true;
+    }
   }
   return [...items.values()].sort((a,b)=>sourceAt(b.start)-sourceAt(a.start));
 }

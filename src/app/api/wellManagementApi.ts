@@ -6,6 +6,7 @@ export interface WellProfile {
   wellName: string;
   wellCode: string;
   profileVersion?: string;
+  canEditProfile?: boolean;
   blockName?: string | null;
   fieldName?: string | null;
   targetLayer?: string | null;
@@ -23,6 +24,8 @@ export interface WellProfile {
   inletProfileVersion: string;
   /** Approved field pit-volume calibration identity; never a software version. */
   pitCalibrationIdentity: string;
+  hasMudMotor?: boolean | null;
+  bitDiameterMm?: number | null;
   realtimeTableName?: string | null;
   registeredDepthMax?: number | null;
   sectionCount: number;
@@ -52,6 +55,8 @@ export interface WellProfileMeasurementContract {
 
 export interface WellProfileMutationRequest extends WellProfileMeasurementContract {
   wellName: string;
+  hasMudMotor?: boolean | null;
+  bitDiameterMm?: number | null;
   /** Optional for create: the backend generates a unique key from wellName. */
   wellCode?: string;
   blockName?: string;
@@ -85,15 +90,20 @@ async function expectJson<T>(response: Response): Promise<T> {
   return response.json() as Promise<T>;
 }
 
-export async function listWellProfiles(signal?: AbortSignal) {
+export async function listWellProfilesWithAccess(signal?: AbortSignal) {
   const response = await authenticatedFetch(baseUrl, { cache: 'no-store', signal });
-  const payload = await expectJson<{ wells?: WellProfile[] }>(response);
-  return payload.wells || [];
+  const payload = await expectJson<{ wells?: WellProfile[]; canEditProfiles?: boolean }>(response);
+  return { wells: payload.wells ?? [], canEditProfiles: payload.canEditProfiles === true };
+}
+
+export async function listWellProfiles(signal?: AbortSignal) {
+  return (await listWellProfilesWithAccess(signal)).wells;
 }
 
 export async function getWellProfile(id: number | string, signal?: AbortSignal) {
   const response = await authenticatedFetch(`${baseUrl}/${encodeURIComponent(id)}`, { cache: 'no-store', signal });
-  return expectJson<WellProfile>(response);
+  const profile = await expectJson<WellProfile>(response);
+  return { ...profile, canEditProfile: response.headers.get('X-WCS-Can-Edit-Well-Profile') === 'true' };
 }
 
 export async function getManagedWellbore(id: number | string, signal?: AbortSignal) {

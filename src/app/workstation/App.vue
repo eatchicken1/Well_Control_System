@@ -12,6 +12,8 @@ import { changes, clock, configurable, createSignals, evidenceChannels, limit, n
   type Bounds, type EventRecord, type Frame, type Palette, type Signal, type TrackProfile } from './model';
 import type { WellboreProfile } from '../api/wellboreProfileApi';
 import { sectionProfile } from './runtime';
+import { eventFrame, eventTarget } from './eventPresentation';
+import { monitoringMinutes, monitoringProfile, rememberMonitoringMinutes, rememberMonitoringProfile } from './monitoringPreferences';
 
 const props = defineProps<{
   page: 'monitoring' | 'analysis'; mode: 'live' | 'replay'; theme: Palette;
@@ -29,8 +31,8 @@ const modeOptions = [{ label:'实时', value:'live' }, { label:'历史回放', v
 const analysisPage = computed(() => props.page === 'analysis');
 const sharedReplay = computed(() => props.mode === 'replay' && !props.archive);
 const showControls = computed(() => !analysisPage.value || sharedReplay.value);
-const profile = ref<TrackProfile>('key');
-const range = ref(15);
+const profile = ref<TrackProfile>(monitoringProfile());
+const range = ref(monitoringMinutes());
 const pinnedAt = ref<number>();
 const chosenId = ref('');
 const emphasized = ref<Signal[]>([]);
@@ -62,6 +64,11 @@ onUnmounted(()=>window.clearInterval(ticker));
 function setProfile(value: TrackProfile) {
   profile.value = value;
   emphasized.value = [];
+  if (!props.archive) rememberMonitoringProfile(value);
+}
+function setRange(value: number) {
+  range.value = value;
+  if (!props.archive) rememberMonitoringMinutes(value);
 }
 function bringIntoView(keys: Signal[]) {
   if (!keys.length) return;
@@ -89,8 +96,9 @@ function freeze() {
   if (frozenRows.value) return follow();
   frozenRows.value=props.records;
 }
-function pickEvent(item: EventRecord, time = item.peakTime) {
-  const row = records.value.find(row=>row.at===sourceAt(time));
+function pickEvent(item: EventRecord, time = eventTarget(item)) {
+  const row = eventFrame(item,time,records.value);
+  chosenId.value=item.id;
   if (!row) return props.openEvent(item,time);
   pick(row);
   chosenId.value=item.id;
@@ -116,8 +124,6 @@ function href(page:'monitoring'|'analysis', time?:string, signal?:Signal, eventW
 }
 const monitorUrl=(time=frame.value?.time,signal?:Signal,eventWindow=false)=>href('monitoring',time,signal,eventWindow);
 const returnToMonitor=computed(()=>sharedReplay.value && following.value ? href('monitoring') : monitorUrl());
-const analysisHref=computed(()=>frame.value || sharedReplay.value
-  ? href('analysis',sharedReplay.value && following.value ? undefined : frame.value?.time) : undefined);
 function confirmStart(time: string) {
   if (props.replayRunning || props.replayBusy || time === props.startTime) return;
   props.setStart(time);
@@ -181,7 +187,6 @@ function autoScale() {
       <span v-if="mode==='live' && wellId && !needsWellSelection" class="source-state"><i></i>{{ connection }}</span>
       <span v-if="status && !needsWellSelection" class="station-message" role="status" :title="status">{{ status }}</span>
       <div class="station-readouts">
-        <a v-if="!analysisPage && analysisHref && !needsWellSelection" class="analysis-link station-analysis-link" :href="analysisHref">井控分析 →</a>
         <div v-if="frame" class="source-time"><small>{{ sharedReplay && following ? '回放 · CST' : '选点 · CST' }}</small><time :datetime="frame.time">{{ clock(frame.time) }}</time></div>
         <div class="station-clock"><small>本机 · CST</small><time>{{ now }}</time></div>
       </div>
@@ -199,10 +204,10 @@ function autoScale() {
         :waiting-label="loading ? '正在读取录井数据…' : needsWellSelection || modeBlocked ? status : mode==='live' ? '等待实时数据' : '选择起点后开始回放'"
         :well-selection-href="needsWellSelection ? '#overview?selectWell='+encodeURIComponent(wellId) : undefined"
         :frozen="!!frozenRows"
-        :included="included" :bounds="bounds" :emphasized="emphasized" @pick="pick" @profile="setProfile" @zoom="range=$event"
-        @freeze="freeze" @latest="follow" @reset="currentEvent && pickEvent(currentEvent)" @config="settingsOpen=true" @scale="editScale"
+        :included="included" :bounds="bounds" :emphasized="emphasized" @pick="pick" @profile="setProfile" @zoom="setRange"
+        @freeze="freeze" @latest="follow" @reset="events.length && pickEvent(currentEvent || events[0])" @config="settingsOpen=true" @scale="editScale"
         @highlight="keys => emphasized = emphasized.length && emphasized.every(key=>keys.includes(key)) ? [] : keys"/>
-      <EventSummary :frame="frame" :event="currentEvent" :records="records" :events="events" :replay="mode==='replay'" :signals="signals" :analysis-href="analysisHref"
+      <EventSummary :frame="frame" :event="currentEvent" :records="records" :events="events" :replay="mode==='replay'" :signals="signals"
         @locate="pickEvent" @focus="focusObservation"/>
     </main>
     <ReplayStartPicker v-model:open="replayPickerOpen" :start="startTime" :min="minTime" :max="maxTime" :well-id="wellId" @confirm="confirmStart"/>

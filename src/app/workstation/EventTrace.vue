@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { sourceAt, changeText, clock, evidenceChannels, format, type signals, type EventRecord, type Evidence, type Frame, type Signal } from './model';
+import { sourceAt, changeText, clock, evidenceChannels, format, type signals, type Evidence, type Frame, type Signal } from './model';
 
-const props = defineProps<{event:EventRecord; frame:Frame; records:Frame[]; signals:typeof signals; observations:[Signal,Evidence][]}>();
+const props = defineProps<{frame:Frame; records:Frame[]; signals:typeof signals; observations:[Signal,Evidence][]}>();
 const emit = defineEmits<{ focus:[key:Signal, time:string] }>();
 const span = computed(() => {
-  const peak = sourceAt(props.event.peakTime);
-  return {start:Math.max(props.records[0].at,peak-120_000),end:Math.min(props.records.at(-1)!.at,peak+45_000)};
+  const first=props.records[0].at, last=props.records.at(-1)!.at;
+  const recorded=sourceAt(props.observations[0]?.[1].observationTime);
+  const centre=Number.isFinite(recorded) ? Math.max(first,Math.min(last,recorded)) : props.frame.at;
+  return {start:Math.max(first,centre-120_000),end:Math.min(last,centre+45_000)};
 });
 const traces = computed(() => {
   const { start,end } = span.value;
@@ -30,8 +32,8 @@ const traces = computed(() => {
 const cursor = computed(()=>100*(props.frame.at-span.value.start)/Math.max(1,span.value.end-span.value.start));
 </script>
 <template>
-  <section class="event-traces" aria-label="峰值窗口与原始曲线">
-    <div class="section-line"><h4>峰值窗口对照</h4><span>CST</span></div>
+  <section class="event-traces" aria-label="证据窗口与原始曲线">
+    <div class="section-line"><h4>证据窗口对照</h4><span>CST</span></div>
     <button v-for="t in traces" :key="t.key" type="button" :aria-label="'定位'+signals[t.key].label+'证据'"
       @click="emit('focus',evidenceChannels[t.item.channel] || t.key,t.item.observationTime)">
       <span><strong>{{ signals[t.key].label }}</strong><b>{{ changeText(t.item) }}</b></span>

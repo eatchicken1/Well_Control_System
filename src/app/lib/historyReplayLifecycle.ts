@@ -21,3 +21,11 @@ export function canReattachHistoryReplay(
   if (runtime.runtimeStopReason === 'ManualBackendStop') return false;
   return !TERMINAL_BACKEND_STATES.has(String(runtime.backendRuntimeStatus || '').toLowerCase());
 }
+
+/** The authenticated active-replay endpoint supplies ownership after a reload. */
+export function canRestoreActiveHistoryReplay(
+  runtime: HistoryReplayRuntimeIdentity | null | undefined,
+  sessionCode: string,
+) {
+  return Boolean(sessionCode) && (!runtime?.sessionCode || canReattachHistoryReplay(runtime, sessionCode));
+}

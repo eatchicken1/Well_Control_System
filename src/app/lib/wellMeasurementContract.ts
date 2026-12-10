@@ -39,7 +39,7 @@ export const DEFAULT_MEASUREMENT_CONTRACT: WellMeasurementContract = {
   outletCalibrated: false,
   outletProfileVersion: DEFAULT_OUTLET_PROFILE_VERSION,
   inletSignalType: INLET_SIGNAL_TYPE_UNKNOWN,
-  inletSignalUnit: 'unknown',
+  inletSignalUnit: 'L/s',
   inletCalibrated: false,
   inletProfileVersion: DEFAULT_INLET_PROFILE_VERSION,
   pitCalibrationIdentity: UNCONFIGURED_PIT_CALIBRATION,
@@ -51,7 +51,7 @@ export const OUTLET_SIGNAL_TYPE_OPTIONS = [
 ];
 
 export const INLET_SIGNAL_TYPE_OPTIONS = [
-  { value: INLET_SIGNAL_TYPE_UNKNOWN, label: '未定（禁止绝对流量差）' },
+  { value: INLET_SIGNAL_TYPE_UNKNOWN, label: '入口未登记标定（L/s）' },
   { value: INLET_SIGNAL_TYPE_TRUE_FLOW, label: '真实体积流量（已标定 L/s 或 m3/s）' },
 ];
 
@@ -83,8 +83,8 @@ export function defaultUnitForSignalType(signalType: string) {
   return signalType === OUTLET_SIGNAL_TYPE_TRUE_FLOW ? 'L/s' : '%';
 }
 
-export function defaultInletUnitForSignalType(signalType: string) {
-  return signalType === OUTLET_SIGNAL_TYPE_TRUE_FLOW ? 'L/s' : 'unknown';
+export function defaultInletUnitForSignalType(_signalType: string) {
+  return 'L/s';
 }
 
 /** Normalizes an operator-editable contract into the shape the backend expects. */
@@ -104,7 +104,7 @@ export function normalizeMeasurementContract(contract: WellMeasurementContract):
     inletSignalType,
     inletSignalUnit: inletSignalType === OUTLET_SIGNAL_TYPE_TRUE_FLOW
       ? normalizeTrueFlowUnit(contract.inletSignalUnit)
-      : contract.inletSignalUnit.trim(),
+      : 'L/s',
     inletCalibrated: contract.inletCalibrated,
     inletProfileVersion: contract.inletProfileVersion.trim() || DEFAULT_INLET_PROFILE_VERSION,
     pitCalibrationIdentity: contract.pitCalibrationIdentity.trim(),
@@ -139,7 +139,7 @@ export function validateMeasurementContract(
 
   if (inletType === INLET_SIGNAL_TYPE_UNKNOWN) {
     if (contract.inletCalibrated) return '入口信号类型未定时不能标记为已标定。';
-    if (inletUnit && inletUnit.toLowerCase() !== 'unknown') return '入口信号类型未定时，入口信号单位应填 unknown。';
+    if (inletUnit && !/^(unknown|L\/s)$/i.test(inletUnit)) return '未登记入口标定时，入口流量单位为 L/s。';
   } else if (inletType === INLET_SIGNAL_TYPE_TRUE_FLOW) {
     if (!contract.inletCalibrated) return '入口信号类型为真实体积流量时，必须先完成现场标定（勾选“已标定”）。';
     if (!isTrueFlowUnit(inletUnit)) return '已标定的入口真实流量，单位必须是 L/s 或 m3/s。';

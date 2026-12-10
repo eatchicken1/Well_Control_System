@@ -14,14 +14,13 @@ export function withMonitoringModeQuery(url: URL, mode: RealtimeStreamMode): URL
  * History events shown by the SSE stream must be durable so their canonical
  * event ids can be opened by the warning-review detail endpoint.
  */
-export function withMonitoringStreamContract(url: URL, mode: RealtimeStreamMode, latestOnly = false): URL {
+export function withMonitoringStreamContract(url: URL, mode: RealtimeStreamMode): URL {
   const next = withMonitoringModeQuery(url, mode);
   if (mode === 'historyReplay') next.searchParams.set('persistEvents', 'true');
   else next.searchParams.delete('persistEvents');
 
-  if (mode === 'realtime' && latestOnly) {
+  if (mode === 'realtime' && !next.searchParams.get('afterSampleTime')) {
     next.searchParams.set('latestOnly', 'true');
-    next.searchParams.delete('afterSampleTime');
     next.searchParams.delete('afterSourceRowNo');
     next.searchParams.delete('lastEventId');
   } else {

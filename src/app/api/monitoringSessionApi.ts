@@ -1,5 +1,22 @@
 import { authenticatedFetch } from './authToken.ts';
 
+export interface ActiveReplaySession {
+  sessionCode: string;
+  runtimeId: string;
+  startTime: string | null;
+  currentSampleTime: string | null;
+  currentSourceRowNo: number | null;
+  replayRateMs?: number | null;
+  backendRuntimeStatus: string;
+}
+
+export async function fetchActiveReplaySession(url: string, signal: AbortSignal): Promise<ActiveReplaySession | null> {
+  const response = await authenticatedFetch(url, { cache: 'no-store', signal });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  const { session } = await response.json() as { session?: ActiveReplaySession | null };
+  return session?.sessionCode && session.backendRuntimeStatus === 'Running' ? session : null;
+}
+
 /** A stopped local stream is not proof that the server stopped its detector. */
 export async function requestMonitoringStop(url: string) {
   const response = await authenticatedFetch(url, {

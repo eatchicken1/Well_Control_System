@@ -12,6 +12,7 @@ import { sourceAt, type EventRecord, type Palette, type Signal } from './model';
 import { auth, engine } from './runtimeBridge';
 import { go, openWarningWindow, route } from './navigation';
 import { isMonitoringRuntimeActive } from '../lib/monitoringRemovalGuard';
+import { monitoringMode } from './monitoringPreferences';
 
 type Mode = 'live' | 'replay';
 type Props = { page:'monitoring'|'analysis'; wellId:string; theme:Palette; wellboreProfile:WellboreProfile|null; persistedAlerts:Alert[]; checkpointWarning:string };
@@ -23,7 +24,7 @@ const connectionLabels: Record<string,string> = {
 
 const input = defineProps<Props>();
 const query = computed(()=>route.value.params);
-const mode = computed<Mode>(()=>query.value.get('mode') === 'replay' ? 'replay' : 'live');
+const mode = computed<Mode>(()=>monitoringMode(query.value));
 const archive = computed(()=>query.value.get('archive') === '1');
 const sourceMode = computed(()=>mode.value === 'replay' ? 'historyReplay' as const : 'realtime' as const);
 const requestedWell = computed(()=>input.wellId);
@@ -113,7 +114,8 @@ const events=computed(()=>{
   const active=session.value;
   if (!active || active.pendingWell || !active.isArchive && !active.runtime.monitoredWellIds.includes(input.wellId)) return [];
   const archived=archiveEventId.value && persistedEventAlert({...reviewDetail.value?.event,wellKey:active.selectedWellId},{wellId:active.selectedWellId});
-  return monitoringEvents(archived ? [...active.alerts,archived] : active.alerts,records.value);
+  if (active.isArchive) return monitoringEvents(archived ? [archived] : [],records.value);
+  return monitoringEvents(active.alerts,records.value);
 });
 const props = computed<InstanceType<typeof Station>['$props']|undefined>(()=>{
   const active=session.value;
@@ -126,6 +128,7 @@ const props = computed<InstanceType<typeof Station>['$props']|undefined>(()=>{
   const messageKey=selectedWellId+':'+modeValue;
   const monitored=runtime.monitoredWellIds.includes(input.wellId);
   const modeBlocked=modeValue==='replay' ? isMonitoringRuntimeActive(live) : isMonitoringRuntimeActive(history);
+  const outletUnitMissing=monitored && !active.pendingWell && !runtime.wellInfo.outletUnit?.match(/^(%|L\/s|m[³3]\/s)$/i);
   const canOperate=monitored && runtime.realtimeWellsLoaded && !active.pendingWell && runtime.wells.some(well=>well.wellId===selectedWellId)
     && ['admin','administrator','engineer','operator'].includes(String(auth.value?.user?.role || '').toLowerCase());
   async function act(action:()=>unknown) {
@@ -141,7 +144,7 @@ const props = computed<InstanceType<typeof Station>['$props']|undefined>(()=>{
   const hasRecords=records.value.length>0;
   const outletSemantic = recordedContract?.outletSemantic || (!hasRecords ? runtime.wellInfo.outletSemantic : undefined);
   const configuredUnit = recordedContract?.outletUnit || (!hasRecords ? runtime.wellInfo.outletUnit : undefined);
-  const outletUnit = !hasRecords && !configuredUnit && !outletSemantic ? '%' : outletDisplayUnit(outletSemantic,configuredUnit);
+  const outletUnit = outletDisplayUnit(outletSemantic,configuredUnit);
   const replayCompleted = history?.backendRuntimeStatus==='Completed';
   const replayBusy=history?.backendRuntimeStatus==='Stopping' || ['connecting','reconnecting'].includes(history?.status || '');
   const canResume=!!history?.pausedSampleTime && !!history.sessionCode && history.runtimeStopReason!=='ManualBackendStop';
@@ -170,6 +173,7 @@ const props = computed<InstanceType<typeof Station>['$props']|undefined>(()=>{
       : isArchive ? archiveStatus : !monitored && runtime.realtimeWellsLoaded ? input.wellId ? '请先在多井总览选择该井。' : '请先在多井总览选择监测井。'
       : message.value?.key===messageKey ? message.value.text
       : modeBlocked ? modeValue==='replay' ? '请先停止该井的实时监测。' : '请先暂停或结束该井的历史回放。'
+      : outletUnitMissing ? '出口流量单位未登记，请在井档案中填写。'
       : modeValue==='replay' ? replayStatus : input.checkpointWarning,
     setMode:next=>go(input.page,{mode:next,...(input.wellId ? {wellId:input.wellId} : {})}),
     setStart:time=>runtime.updateWellReplayStartTime(selectedWellId,time),

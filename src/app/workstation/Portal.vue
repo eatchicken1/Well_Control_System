@@ -16,13 +16,14 @@ import { determineAlarmCue,getAlarmSoundPreference,playEscalationTone,type Alarm
 import Overview from './Overview.vue';
 import SingleWellWorkspace from './SingleWellWorkspace.vue';
 import Warnings from './Warnings.vue';
+import { monitoringMode, rememberMonitoringMode } from './monitoringPreferences';
 import WellRecords from './WellRecords.vue';
 import Baseline from './Baseline.vue';
 import Settings from './Settings.vue';
 import Login from './Login.vue';
 
 const navigation:{page:Page;label:string}[]=[
-  {page:'overview',label:'多井总览'},{page:'monitoring',label:'单井监测'},{page:'analysis',label:'井控分析'},
+  {page:'overview',label:'多井总览'},{page:'monitoring',label:'单井监测'},
   {page:'alarms',label:'报警与事件'},{page:'wells',label:'井档案'},
 ];
 const theme=ref<Palette>(localStorage.getItem('wcs-theme')==='dark' ? 'dark' : 'light');
@@ -47,6 +48,10 @@ watch(theme,value=>{
   localStorage.setItem('wcs-theme',value);
 },{immediate:true});
 const isSingle=computed(()=>route.value.page==='monitoring' || route.value.page==='analysis');
+const workspaceMode=computed(()=>monitoringMode(route.value.params));
+watch(route,({page,params})=>{
+  if (page==='monitoring' || page==='analysis') rememberMonitoringMode(params);
+},{immediate:true,flush:'sync'});
 const activePage=computed(()=>({event:'alarms',well:'wells'} as Record<string,Page>)[route.value.page] || route.value.page);
 const selected=computed(()=>engine.value?.selectedWellId || '');
 const monitoredWells=computed(()=>engine.value?.wells.filter(well=>engine.value?.monitoredWellIds.includes(well.wellId)) || []);
@@ -71,7 +76,7 @@ const profileUrl=computed(()=>{
   return wellId && wellId===selected.value && engine.value?.buildRealtimeApiUrl('/wells/'+encodeURIComponent(wellId)+'/wellbore');
 });
 const checkpointWarning=ref('');
-const checkpointUrl=computed(()=>isSingle.value && route.value.params.get('mode')!=='replay' && pickerWell.value && pickerWell.value===selected.value
+const checkpointUrl=computed(()=>isSingle.value && workspaceMode.value!=='replay' && pickerWell.value && pickerWell.value===selected.value
   && engine.value?.buildRealtimeApiUrl('/wells/'+encodeURIComponent(selected.value)+'/field-shadow-readiness'));
 watch(checkpointUrl,(url,_,cleanup)=>{
   checkpointWarning.value='';
@@ -106,7 +111,7 @@ watch([profileUrl,profileRevision],async ([url],_,cleanup)=>{
 const monitoringEventScope=computed<{wellId:string;mode:'realtime'|'history_replay';sessionCode?:string}|null>(previous=>{
   const wellId=selected.value;
   if (!isSingle.value || workspaceWell.value!==wellId || !engine.value?.monitoredWellIds.includes(wellId) || route.value.params.get('archive')==='1') return null;
-  const replay=route.value.params.get('mode')==='replay';
+  const replay=workspaceMode.value==='replay';
   const sessionCode=replay ? engine.value.historyRuntimeStates[wellId]?.sessionCode : undefined;
   if (replay && !sessionCode) return null;
   const mode=replay ? 'history_replay' : 'realtime';
@@ -153,7 +158,7 @@ async function logout(){
 }
 function changeWell(wellId:string) {
   if (!wellOptions.value.some(well=>well.wellId===wellId)) return;
-  const mode=route.value.params.get('mode')==='replay' ? 'replay' : 'live';
+  const mode=workspaceMode.value;
   if (isSingle.value) go(route.value.page as 'analysis'|'monitoring',{wellId,mode});
   else engine.value?.selectWell(wellId,'realtime');
 }
@@ -166,7 +171,7 @@ function navigate(page:Page){
   }
   go(page,(page==='analysis'||page==='monitoring') ? {
     ...(defaultMonitoredWell.value ? {wellId:defaultMonitoredWell.value} : {}),
-    ...(isSingle.value && route.value.params.get('mode')==='replay' ? {mode:'replay'} : {}),
+    mode:monitoringMode(new URLSearchParams()),
   } : undefined);
 }
 

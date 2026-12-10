@@ -2,13 +2,15 @@
 import { computed, h, nextTick, ref, shallowRef, watch } from 'vue';
 import { ElButton, ElInput, ElMessage, ElMessageBox, ElPagination, ElSelect, ElOption } from 'element-plus';
 import { acknowledgeWarningEvent, acknowledgeWarningEvents, fetchWarningEventDetail, fetchWarningEvents, fetchWarningReplayBatches, previewWarningAcknowledgements, warningRequestMessage, WarningRequestError,
-  type WarningEventQuery, type WarningEventReviewDetail, type WarningEventReviewPage, type WarningReplayBatch } from '../api/warningsApi';
+  type WarningEventQuery, type WarningEventReviewDetail, type WarningEventReviewItem, type WarningEventReviewPage, type WarningReplayBatch } from '../api/warningsApi';
 import { formatSourceDateTime } from '../lib/sourceTime';
 import { auth, engine } from './runtimeBridge';
-import { go, openWarningWindow, route } from './navigation';
+import { go, pageHref, route } from './navigation';
 import { outletParameterText } from '../lib/telemetryContract';
 import EventVerification from './EventVerification.vue';
-import { traceTime } from './eventVerification';
+import { eventHistory, traceTime } from './eventVerification';
+import { displayedDuration, eventState, eventStateLabels, fieldParameter, incidentTitle, recordedLevel } from './eventPresentation';
+import { readRiskIndex } from '../lib/kickProbability';
 
 const isDetail=computed(()=>route.value.page==='event');
 const id=computed(()=>isDetail.value ? route.value.params.get('id')?.trim() || '' : '');
@@ -84,8 +86,29 @@ watch([isDetail,browsingBatches,well,batchPage,refresh],async ([show,browsing,we
   }
 },{immediate:true});
 const item=computed(()=>detail.value?.event);
-const eventTitle=computed(()=>outletParameterText((item.value?.eventTitle || item.value?.primaryParameter || '监测事件').replace(/^L[0-4]\s*[：:]\s*/,'')));
-const openingRevision=computed(()=>detail.value?.lifecycle[0]);
+const reviewedHistory=computed(()=>detail.value ? eventHistory(detail.value) : undefined);
+const eventTitle=computed(()=>{
+  const opening=reviewedHistory.value?.opening.comparisons;
+  const parameters=opening?.map(comparison=>comparison.parameter).filter(Boolean) || [];
+  return parameters.length ? incidentTitle([...new Set(parameters)].slice(0,3).join('、')) : titleOf(item.value);
+});
+const latestRisk=computed(()=>readRiskIndex(detail.value?.latestFrame?.riskIndex));
+const peakRisk=computed(()=>readRiskIndex(detail.value?.latestFrame?.peakEventRiskIndex));
+const eventDuration=computed(()=>item.value ? displayedDuration({
+  start:item.value.startTime, resolvedAt:item.value.endTime, lastObservedAt:detail.value?.latestFrame?.sampleTime,
+}) : '—');
+function titleOf(event?:WarningEventReviewItem) {
+  return incidentTitle(outletParameterText(event?.eventTitle || event?.primaryParameter || ''));
+}
+function stateOf(event:WarningEventReviewItem) {
+  const state=eventState(event.incidentState || event.candidateState || event.status);
+  return state === 'closed' ? state : event.endTime ? 'ended' : state;
+}
+function levelOf(value:unknown) {
+  const level=recordedLevel(value);
+  return level == null ? '—' : 'L'+level;
+}
+const alarmSummary=computed(()=>reviewedHistory.value?.opening.notes.join(' ') || '');
 const reviewResult=computed(()=>detail.value?.acknowledgements.find(record=>record.action==='false-positive' || record.action==='acknowledge'));
 const canAcknowledge=computed(()=>item.value?.mode==='realtime' && Number.isSafeInteger(item.value?.warningId) && Number(item.value?.warningId)>0);
 function selectDetailTab(key:typeof detailTab.value, focus=false) {
@@ -100,12 +123,6 @@ function tabKey(event:KeyboardEvent) {
 function locateOriginal() {
   selectDetailTab('verify',true);
   locateStart.value++;
-}
-function openAnalysis() {
-  const event=item.value;
-  if (!event) return;
-  const wellKey=engine.value?.wells.find(well=>well.databaseId===event.wellId)?.wellId || event.wellKey;
-  openWarningWindow(wellKey,event.eventId,event.eventId,detail.value?.descriptionSampleTime || event.startTime,'analysis');
 }
 async function acknowledge(action:'acknowledge'|'false-positive') {
   if (!item.value || !canOperate.value || !canAcknowledge.value || submitting.value || loading.value) return;
@@ -157,8 +174,9 @@ async function acknowledgeFiltered() {
         <h1 :title="item ? eventTitle : undefined">{{ item ? eventTitle : '报警事件详情' }}</h1>
       </div>
       <p v-if="item" class="event-heading-meta"><span>{{ item.wellName }}</span><span>{{ item.mode==='history_replay' ? '历史回放' : item.mode==='realtime' ? '实时监测' : '来源未记录' }}</span>
+        <span class="incident-state" :data-state="stateOf(item)">{{ eventStateLabels[stateOf(item)] }}</span>
         <span v-if="item.mode==='realtime'">{{ reviewResult?.action==='false-positive' ? '已标记误报' : item.isAcknowledged ? '已确认' : canAcknowledge ? '待确认' : '仅复核' }}</span></p>
-      <div class="actions event-heading-actions"><ElButton v-if="item" size="small" @click="openAnalysis">井控分析</ElButton><ElButton size="small" @click="refresh++">刷新</ElButton></div>
+      <div class="actions event-heading-actions"><ElButton size="small" @click="refresh++">刷新</ElButton></div>
     </header>
     <p v-if="error" class="page-error" role="alert">{{ error }}</p>
     <template v-if="!isDetail">
@@ -186,11 +204,13 @@ async function acknowledgeFiltered() {
         <ElButton @click="batch=undefined">返回回放批次</ElButton>
         <p class="page-note">{{ batch.wellName }} · 回放起点 {{ formatSourceDateTime(batch.startTime) }} · 发起于 {{ formatSourceDateTime(batch.createdAt) }} · {{ batchStatusLabels[batch.status] || '—' }} · {{ batch.eventCount }} 条事件</p>
       </div>
-      <div class="data-sheet"><table><thead><tr><th>等级</th><th>井号</th><th>事件</th><th>开始时间 · CST</th><th v-if="mode==='realtime'">确认</th><th>操作</th></tr></thead><tbody>
+      <div class="data-sheet"><table aria-label="井控监测事件"><thead><tr><th>井号 / 事件</th><th>事件状态</th><th>当前 / 最高等级</th><th>开始时间 · CST</th><th>持续时间</th><th v-if="mode==='realtime'">人工确认</th><th>操作</th></tr></thead><tbody>
         <tr v-for="event in listReady ? result?.events : []" :key="event.eventId">
-          <td><span class="risk-label" :data-risk="event.highestLevel">L{{ event.highestLevel }}</span></td><td>{{ event.wellName }}</td>
-          <td>{{ outletParameterText(event.eventTitle || event.primaryParameter || '监测事件') }}</td><td>{{ formatSourceDateTime(event.startTime) }}</td>
-          <td v-if="mode==='realtime'">{{ event.isAcknowledged ? '已确认' : event.warningId>0 ? '未确认' : '仅复核' }}</td><td><ElButton link type="primary" :disabled="!event.eventId" @click="go('event',{id:event.eventId})">{{ mode==='realtime' ? '复核 →' : '查看 →' }}</ElButton></td>
+          <td><div class="event-list-identity"><small>{{ event.wellName }}</small><a v-if="event.eventId" :href="pageHref('event',{id:event.eventId})">{{ titleOf(event) }}</a><strong v-else>{{ titleOf(event) }}</strong><small v-if="event.primaryParameter && event.primaryParameter!==titleOf(event)">{{ fieldParameter(event.primaryParameter) }}</small></div></td>
+          <td><span class="incident-state" :data-state="stateOf(event)">{{ eventStateLabels[stateOf(event)] }}</span></td>
+          <td><span class="event-list-levels">{{ levelOf(event.currentLevel) }} <span aria-hidden="true">/</span> <span class="risk-label" :data-risk="event.highestLevel">{{ levelOf(event.highestLevel) }}</span></span></td>
+          <td>{{ formatSourceDateTime(event.startTime) || '—' }}</td><td>{{ event.endTime ? displayedDuration({start:event.startTime,resolvedAt:event.endTime}) : '—' }}</td>
+          <td v-if="mode==='realtime'">{{ event.isAcknowledged ? '已确认' : event.warningId>0 ? '未确认' : '仅复核' }}</td><td><ElButton link type="primary" :disabled="!event.eventId" @click="go('event',{id:event.eventId})">详情 →</ElButton></td>
         </tr>
       </tbody></table><p v-if="loading || !error && !result?.events.length" class="page-empty">{{ loading ? '正在读取事件' : '暂无符合条件的事件' }}</p></div>
       <ElPagination v-if="result" v-model:current-page="page" v-model:page-size="pageSize" :page-sizes="[15,30,50]" :total="result.total" :disabled="loading" layout="total, sizes, prev, pager, next" aria-label="事件分页"/>
@@ -203,21 +223,24 @@ async function acknowledgeFiltered() {
             :aria-controls="`event-tabpanel-${tab.key}`" :tabindex="tab.key===detailTab ? 0 : -1" @click="selectDetailTab(tab.key)">{{ tab.label }}</button>
         </div>
         <div class="event-time-summary">
-          <dl class="event-identity-facts" aria-label="事件时间 CST"><div><dt>起始</dt><dd>{{ traceTime(item.startTime) }}</dd></div>
-            <div><dt>证据</dt><dd>{{ traceTime(detail.evidenceComparisons?.[0]?.observationTime) }}</dd></div>
-            <div><dt>结束</dt><dd>{{ traceTime(item.endTime) }}</dd></div></dl><span aria-hidden="true" class="page-note">CST</span>
+          <dl class="event-identity-facts" aria-label="事件概况与时间 CST"><div><dt>当前等级</dt><dd>{{ levelOf(item.currentLevel) }}</dd></div>
+            <div v-if="latestRisk!=null"><dt>最新风险指数</dt><dd>{{ latestRisk.toFixed(1) }}</dd></div>
+            <div v-if="peakRisk!=null"><dt>峰值风险指数</dt><dd>{{ peakRisk.toFixed(1) }}</dd></div>
+            <div><dt>开始</dt><dd>{{ traceTime(item.startTime) }}</dd></div>
+            <div v-if="reviewedHistory?.peakTime"><dt>首次达最高</dt><dd>{{ traceTime(reviewedHistory.peakTime) }}</dd></div>
+            <div v-if="item.endTime"><dt>结束</dt><dd>{{ traceTime(item.endTime) }}</dd></div>
+            <div><dt>持续</dt><dd>{{ eventDuration }}</dd></div></dl><span aria-hidden="true" class="page-note">CST</span>
         </div>
       </div>
       <div v-show="detailTab==='verify'" id="event-tabpanel-verify" class="event-detail-panel" role="tabpanel" aria-labelledby="event-tab-verify">
         <EventVerification :detail="detail" :active="detailTab==='verify'" :locate-start="locateStart" :refresh-key="refresh" />
       </div>
       <div v-show="detailTab==='overview'" id="event-tabpanel-overview" class="event-detail-panel event-overview-grid" role="tabpanel" aria-labelledby="event-tab-overview">
-        <section class="data-block event-overview-card" aria-labelledby="event-overview-heading"><header class="event-card-head"><h2 id="event-overview-heading">原始报警记录</h2><ElButton size="small" @click="locateOriginal">定位原始曲线</ElButton></header>
-          <dl class="event-overview-facts"><div><dt>事件编号</dt><dd>{{ item.eventId }}</dd></div><div><dt>{{ item.mode==='history_replay' ? '回放批次' : '监测会话' }}</dt><dd>{{ item.sessionCode || '—' }}</dd></div>
-            <div><dt>报警说明记录 · CST</dt><dd>{{ traceTime(detail.descriptionSampleTime) }}</dd></div><div v-if="detail.latestFrame?.sourceTable"><dt>录井来源</dt><dd>{{ detail.latestFrame.sourceTable }}</dd></div></dl>
-          <div class="event-overview-reason"><h3>记录的报警原因</h3><p>{{ outletParameterText(item.reason || item.physicalDescription || '未保存报警原因') }}</p></div>
-          <div v-if="openingRevision?.reason && openingRevision.reason!==item.reason" class="event-overview-reason"><h3>首次状态变更记录</h3><time :datetime="openingRevision.sampleTime">{{ traceTime(openingRevision.sampleTime) }} · CST</time><p>{{ outletParameterText(openingRevision.reason) }}</p></div>
-          <div v-if="item.abnormalParameters?.length" class="event-overview-reason"><h3>异常参数</h3><p>{{ item.abnormalParameters.map(outletParameterText).join('、') }}</p></div>
+        <section class="data-block event-overview-card" aria-labelledby="event-overview-heading"><header class="event-card-head"><h2 id="event-overview-heading">报警摘要</h2><ElButton size="small" @click="locateOriginal">查看录井曲线</ElButton></header>
+          <dl class="event-overview-facts"><div><dt>井名</dt><dd>{{ item.wellName }}</dd></div><div><dt>最高报警等级</dt><dd>{{ levelOf(item.highestLevel) }}</dd></div>
+            <div><dt>事件状态</dt><dd>{{ eventStateLabels[stateOf(item)] }}</dd></div><div><dt>持续时间</dt><dd>{{ eventDuration }}</dd></div></dl>
+          <div class="event-overview-reason"><h3>首次发现的异常</h3><p>{{ alarmSummary }}</p></div>
+          <div v-if="item.abnormalParameters?.length" class="event-overview-reason"><h3>异常参数</h3><p>{{ item.abnormalParameters.map(parameter=>fieldParameter(parameter)).join('、') }}</p></div>
         </section>
         <aside class="data-block event-review-actions" aria-labelledby="review-actions-heading"><header class="event-card-head"><h2 id="review-actions-heading">复核记录</h2></header>
           <div v-if="canOperate && canAcknowledge && !item.isAcknowledged" class="event-review-form"><ElInput v-model="comment" type="textarea" :rows="3" placeholder="复核意见" aria-label="复核意见"/><div class="actions"><ElButton type="primary" :loading="submitting" :disabled="loading" @click="acknowledge('acknowledge')">确认事件</ElButton><ElButton :disabled="loading || submitting" @click="acknowledge('false-positive')">标记误报</ElButton></div></div>

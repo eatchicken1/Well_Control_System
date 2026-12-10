@@ -13,6 +13,8 @@ export interface Frame {
   values: Record<Signal, number | null>;
   operation: { detail: string; categoryLabel: string; recognitionSource: string; recognitionAvailable: boolean; mechanicalTransient: boolean; pumpState: string };
   level: number | null;
+  kickProbability?: number | null;
+  riskIndex?: number | null;
   eventId: string;
   eventState: string;
   event: { status: string; primaryParameter: string; suggestedAction: string; comparisons: Evidence[] };
@@ -23,14 +25,19 @@ export interface Frame {
 export interface EventRecord {
   id: string;
   start: string;
+  lastObservedAt?: string;
+  currentLevel: number | null;
   peakTime: string;
   peakLevel: number;
   resolvedAt?: string;
+  state: EventState;
   name: string;
+  description?: string;
   acknowledged: boolean;
   reviewId?: string;
   peakTimeKnown: boolean;
 }
+export type EventState = 'watch' | 'active' | 'hold' | 'recovery' | 'ended' | 'closed' | 'unknown';
 export const sourceAt = (value?: string) => parseSourceDateMs(value) ?? NaN;
 export type TimeWindow = { start: number; end: number; rows: Frame[] };
 export type Bounds = [min: number, max: number];

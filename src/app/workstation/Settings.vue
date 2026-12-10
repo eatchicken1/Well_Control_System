@@ -3,7 +3,7 @@ import { computed,ref,watch } from 'vue';
 import { ElButton,ElInput,ElSwitch,ElTabs,ElTabPane } from 'element-plus';
 import { getAlarmSoundPreference,playEscalationTone,setAlarmSoundPreference } from '../lib/alarmNotification';
 import { auth,engine } from './runtimeBridge';
-import OutletSettings from './OutletSettings.vue';
+import RealtimeConnections from './RealtimeConnections.vue';
 
 const endpoint=ref(''), sound=ref(getAlarmSoundPreference());
 const oldPassword=ref(''), password=ref(''), confirm=ref(''), message=ref(''), error=ref(''), busy=ref(false);
@@ -40,15 +40,13 @@ function savePassword() {
     <p v-if="message" role="status" class="page-note">{{ message }}</p><p v-if="error" role="alert" class="page-error">{{ error }}</p>
     <ElTabs>
       <ElTabPane label="数据连接">
-        <div class="settings-connection-grid">
-        <section class="data-block"><header><h2>实时数据连接</h2></header>
+        <RealtimeConnections />
+        <details class="data-block workstation-endpoint"><summary>工作站接口地址</summary>
           <form class="settings-form" @submit.prevent="saveConnection">
             <label>接入地址<ElInput v-model="endpoint" :disabled="!canConfigure" aria-label="接入地址"/></label>
             <div><ElButton v-if="canConfigure" native-type="submit" type="primary" :loading="busy">保存连接设置</ElButton></div>
           </form>
-        </section>
-        <OutletSettings :can-configure="canConfigure"/>
-        </div>
+        </details>
       </ElTabPane>
       <ElTabPane label="报警提示"><section class="data-block"><header><h2>报警声音</h2></header>
         <label class="actions"><ElSwitch v-model="sound" aria-label="高等级事件声音" @change="setAlarmSoundPreference(Boolean($event))"/>L3、L4 事件声音提示</label>

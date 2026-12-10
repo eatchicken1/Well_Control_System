@@ -189,6 +189,43 @@ html.dark & .monitor-shell {
 .monitor-shell .track-heading {background:var(--plot)}
 .monitor-shell .track-name {background:var(--surface-alt);border-bottom:1px solid var(--line-soft);color:var(--ink)}
 .monitor-shell .event-traces .mini-plot {--trace-color:var(--accent)}
+
+.monitor-shell {
+  & .probability-heading h3 {margin:0;font-size:13px;white-space:nowrap}
+  & .probability-heading > b {display:block;color:var(--accent);font:700 16px/1.3 var(--digits);margin:5px 0 2px}
+  & .probability-scale {display:flex;justify-content:space-between;gap:2px;font-size:10px;color:var(--secondary);border-top:1px solid var(--line);padding-top:2px}
+  & .marker-cell .probability-track {cursor:crosshair}
+  & .probability-plot {position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+  & .probability-plot path {fill:none;vector-effect:non-scaling-stroke}
+  & .probability-guides {stroke:var(--grid-minor);stroke-dasharray:2 3}
+  & .probability-line {stroke:var(--accent);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  & .probability-dot {position:absolute;z-index:2;width:4px;height:4px;border-radius:50%;background:var(--accent);transform:translate(-50%,-50%);pointer-events:none}
+  & .probability-selection {width:7px;height:7px;border:1.5px solid var(--accent);background:var(--plot);top:clamp(1px,var(--cursor),calc(100% - 1px))}
+  & .probability-empty {position:absolute;top:12px;inset-inline:3px;text-align:center;padding:3px;color:var(--secondary);background:var(--plot-alt);font-size:11px;pointer-events:none}
+  & .event-level-facts {display:grid;grid-template-columns:1fr 1fr minmax(0,1.2fr);gap:5px;margin:10px 0 0;background:var(--plot-alt);padding:7px;border:1px solid var(--line-soft);border-radius:4px}
+  & .event-level-facts dt {font-size:11px;color:var(--secondary)}
+  & .event-level-facts dd {margin:3px 0 0;font-size:13px;font-weight:650}
+  & .incident-actions {display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+  & .incident-actions :is(a,button), & .current-incident-link {
+    display:inline-flex;align-items:center;justify-content:center;gap:4px;padding:4px 6px;
+    border:1px solid var(--line);border-radius:3px;background:var(--surface-alt);color:var(--accent);
+    text-decoration:none;font:600 12px var(--digits);cursor:pointer;min-height:28px;
+  }
+  & .incident-actions :is(a,button) {flex:1}
+  & .current-incident-link {margin-top:8px}
+  & .incident-actions svg, & .current-incident-link svg, & .incident-log-detail svg {width:13px;height:13px;flex:none}
+  & .incident-log-item {display:flex;align-items:stretch;border-bottom:1px solid var(--line-soft)}
+  & .incident-log-item[data-selected="true"] {background:var(--selected);box-shadow:inset 2px 0 var(--accent)}
+  & .incident-log-select {flex:1;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:2px;border:0;padding:6px 7px}
+  & .incident-log-title, & .incident-log-meta {display:flex;align-items:center;gap:5px;min-width:0}
+  & .incident-log-title strong {flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  & .incident-log-title .grade {font-size:11px;padding:0 4px}
+  & .incident-log-meta {flex-wrap:wrap;color:var(--secondary);font-size:11px}
+  & .incident-log-meta span+span {margin-left:auto}
+  & .incident-log-detail {display:grid;place-items:center;width:29px;color:var(--accent)}
+  & .incident-log-detail:hover, & .incident-actions :is(a,button):hover, & .current-incident-link:hover {background:var(--selected)}
+  & .event-log-empty {font-size:12px;color:var(--secondary);margin:10px 4px}
+}
 @media(max-width:1200px){.monitor-shell #monitor-replay-dock {grid-template-columns:1fr}.monitor-shell #monitor-replay-dock .curve-footer{border:0}.monitor-shell #monitor-replay-dock{gap:0}}
 
 }

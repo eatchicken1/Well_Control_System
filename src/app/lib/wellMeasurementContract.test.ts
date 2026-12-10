@@ -50,9 +50,10 @@ test('outlet: unknown signal type is refused', () => {
   assert.match(validateMeasurementContract(contract({ outletSignalType: 'SOMETHING_ELSE' }), CREATE), /出口信号类型/);
 });
 
-test('inlet: unknown type cannot be calibrated', () => {
+test('inlet: the source unit is L/s even without a calibration record', () => {
   assert.match(validateMeasurementContract(contract({ inletCalibrated: true }), CREATE), /不能标记为已标定/);
-  assert.match(validateMeasurementContract(contract({ inletSignalUnit: 'L/s' }), CREATE), /应填 unknown/);
+  assert.equal(validateMeasurementContract(contract({ inletSignalUnit: 'L/s' }), CREATE), '');
+  assert.equal(normalizeMeasurementContract(contract({ inletSignalUnit: 'unknown' })).inletSignalUnit, 'L/s');
 });
 
 test('inlet: true flow requires calibration, unit and a real profile version', () => {
@@ -94,7 +95,7 @@ test('signal-type changes propose a compatible unit', () => {
   assert.equal(defaultUnitForSignalType('TRUE_FLOW_RATE'), 'L/s');
   assert.equal(defaultUnitForSignalType('FLOW_PADDLE_OPENING'), '%');
   assert.equal(defaultInletUnitForSignalType('TRUE_FLOW_RATE'), 'L/s');
-  assert.equal(defaultInletUnitForSignalType('UNKNOWN'), 'unknown');
+  assert.equal(defaultInletUnitForSignalType('UNKNOWN'), 'L/s');
 });
 
 

@@ -6,7 +6,7 @@ import { normalizePrecursorEligibility, type PrecursorEligibilitySnapshot } from
 import { normalizeOperationContextV2, type OperationContextV2Snapshot } from '../lib/operationContextV2Contract';
 import { authenticatedFetch, getAccessToken } from '../api/authToken';
 import { saveSelectedWells } from '../api/authApi';
-import { requestMonitoringStop } from '../api/monitoringSessionApi';
+import { fetchActiveReplaySession, requestMonitoringStop, type ActiveReplaySession } from '../api/monitoringSessionApi';
 import { isValidPausedHistoryCache, type PausedHistoryCache } from '../lib/pausedHistoryCache';
 import { firstMonitoringSampleTime, retainMonitoringWindow, retainedMonitoringWindowMs } from '../lib/monitoringHistory';
 import { createOrderedSelectionSave } from '../lib/orderedSelectionSave';
@@ -18,10 +18,11 @@ import { markEventExplanationRevision } from '../lib/eventExplanationCache';
 import { operatorEventPresentation, type OperatorEventPresentation } from '../lib/operatorEventPresentation';
 import { retainIncidentPresentation } from '../lib/incidentPresentation';
 import { isMonitoringRuntimeActive, wellRemovalBlockReason } from '../lib/monitoringRemovalGuard';
-import { canReattachHistoryReplay } from '../lib/historyReplayLifecycle';
+import { canReattachHistoryReplay, canRestoreActiveHistoryReplay } from '../lib/historyReplayLifecycle';
 import { withMonitoringStreamContract } from '../lib/realtimeStreamUrl';
 import { readNullableNumber, wellMasterOutletProfile } from '../lib/telemetryContract';
 import { readHydraulicPressureLoss, type HydraulicPressureLoss } from '../lib/hydraulicPressureLoss';
+import { readKickProbability, readRiskIndex } from '../lib/kickProbability';
 import {
   SOURCE_CLOCK_CONTRACT,
   formatSourceDate,
@@ -258,6 +259,8 @@ export interface Alert {
 
 export interface BackendDetectionState {
   advisoryAvailable?: boolean;
+  kickProbability?: number | null;
+  riskIndex?: number | null;
   baselineAvailable?: boolean;
   analysisEvidence?: Pick<OperatorEventPresentation, 'suggestedAction' | 'comparisons'>;
   /** Canonical L0-L4 advisory level from the backend HMI contract ("L0".."L4"). */
@@ -322,8 +325,33 @@ export interface EventProjectionState {
   lastUpdatedAt: string | null;
 }
 
+export interface BaselineCurveReading {
+  raw?: number | null;
+  processed?: number | null;
+  expected?: number | null;
+  lower?: number | null;
+  upper?: number | null;
+  unit?: string;
+}
+
+function baselineCurveReadings(detection: BackendDetectionState): Record<string, BaselineCurveReading> {
+  const readings: Record<string, BaselineCurveReading> = {};
+  for (const signal of detection.preprocessing?.signals || [])
+    readings[signal.channel] = { raw: signal.rawValue, processed: signal.processedValue, unit: signal.unit };
+  for (const reference of detection.baselineSnapshot.channels) {
+    if (!reference.ready || (reference.channel === 'standpipe_pressure'
+      && reference.quantity === 'standpipe_plus_aligned_casing')) continue;
+    readings[reference.channel] = { ...readings[reference.channel], expected: reference.expectedSiValue,
+      lower: reference.lowerBoundSiValue, upper: reference.upperBoundSiValue };
+  }
+  return readings;
+}
+
 export interface FlowDataPoint {
+  baselineReadings?: Record<string, BaselineCurveReading>;
   advisoryAvailable?: boolean;
+  kickProbability?: number | null;
+  riskIndex?: number | null;
   operationDetail?: string;
   operationCategory?: string;
   operationRecognitionSource?: string;
@@ -459,6 +487,7 @@ export interface DataSourceState {
   lifecycleRevision?: number;
   streamGap?: boolean;
   replayCompleted?: boolean;
+  liveSessionStopped?: boolean;
   adapterName: string;
   status: DataSourceConnectionStatus;
   endpoint: string | null;
@@ -1743,7 +1772,8 @@ function sanitizeWellMonitoringSnapshot(value: unknown): WellMonitoringSnapshot 
 function serializeWellMonitoringSnapshot(snapshot: WellMonitoringSnapshot): WellMonitoringSnapshot {
   return {
     ...snapshot,
-    flowHistory: keepMonitoringWindow(dedupeMonitoringPoints(sortMonitoringPoints(snapshot.flowHistory))).slice(-MAX_STORED_SNAPSHOT_POINTS),
+    flowHistory: keepMonitoringWindow(dedupeMonitoringPoints(sortMonitoringPoints(snapshot.flowHistory))).slice(-MAX_STORED_SNAPSHOT_POINTS)
+      .map(({ baselineReadings: _, ...raw }) => raw),
     pressureHistory: keepMonitoringWindow(dedupeMonitoringPoints(sortMonitoringPoints(snapshot.pressureHistory))).slice(-MAX_STORED_SNAPSHOT_POINTS),
     historyRecords: dedupeHistoryRecords(snapshot.historyRecords).slice(-MAX_STORED_HISTORY_RECORDS),
   };
@@ -2189,7 +2219,7 @@ function buildRealtimeStreamUrl(endpoint: string, wellId: string, startTime: str
   // Always declare the mode. Realtime must not depend on an API default: an
   // omitted value can otherwise be interpreted as a finite replay by older
   // servers, leaving the live UI at the current database tail.
-  url = withMonitoringStreamContract(url, mode, mode === 'realtime');
+  url = withMonitoringStreamContract(url, mode);
   return url.toString();
 }
 
@@ -2482,9 +2512,17 @@ function normalizeBackendDetection(record: RealTimeRecord): BackendDetectionStat
   const baselineAvailable = rawBaseline != null || rawReferences != null;
   const referenceSnapshot = buildBaselineSnapshotFromReferences(rawReferences);
   const normalizedBaseline = normalizeBaselineSnapshot(rawBaseline);
-  const baselineSnapshot = normalizedBaseline.channels.length > 0 || referenceSnapshot.channels.length === 0
-    ? normalizedBaseline
-    : referenceSnapshot;
+  const baselineSnapshot = normalizedBaseline.channels.length > 0
+    ? { ...normalizedBaseline, channels: [
+      ...normalizedBaseline.channels.map(channel => {
+        const reference = referenceSnapshot.channels.find(item => item.channel === channel.channel && item.ready);
+        return reference ? { ...channel, ready: true, quantity: reference.quantity ?? channel.quantity,
+          lowerBoundSiValue: reference.lowerBoundSiValue ?? channel.lowerBoundSiValue,
+          upperBoundSiValue: reference.upperBoundSiValue ?? channel.upperBoundSiValue,
+          expectedSiValue: reference.expectedSiValue ?? channel.expectedSiValue } : channel;
+      }),
+      ...referenceSnapshot.channels.filter(channel => !normalizedBaseline.channels.some(item => item.channel === channel.channel)),
+    ] } : referenceSnapshot;
   const frameEventIdValue = readValue(source, ['event_id', 'eventId']);
   const frameEventId = frameEventIdValue === undefined || frameEventIdValue === null || String(frameEventIdValue).trim() === ''
     ? null
@@ -2503,6 +2541,11 @@ function normalizeBackendDetection(record: RealTimeRecord): BackendDetectionStat
   return {
     advisoryAvailable,
     baselineAvailable,
+    kickProbability: readKickProbability(
+      readValue(source, ['kickProbability', 'kick_probability']),
+      readValue(source, ['probabilityStatus', 'probability_status']),
+    ),
+    riskIndex: readRiskIndex(readValue(source, ['riskIndex', 'risk_index'])),
     analysisEvidence: advisoryAvailable && (presentation.suggestedAction || presentation.comparisons?.length)
       ? { suggestedAction: presentation.suggestedAction, comparisons: presentation.comparisons } : undefined,
     advisoryLevel,
@@ -2661,7 +2704,12 @@ class SseDetectionDataSourceAdapter implements DataSourceAdapter {
       if (!response.ok || !response.body) {
         if ([401, 403, 409].includes(response.status)) {
           this.terminalError = true;
-          this.emitStatus({ mode: this.mode, adapterName: 'V7 实时检测流', status: response.status === 401 || response.status === 403 ? 'unauthorized' : 'error', endpoint: url, message: `检测流请求被后端拒绝（HTTP ${response.status}）`, lastRecordAt: this.lastSampleTime ? formatRecordDateTime(this.lastSampleTime) : null, recordCount: this.recordCount, sessionCode: this.sessionCode });
+          const failure = response.status === 409 ? await response.json().catch(() => ({})) : {};
+          if (controller.signal.aborted) return;
+          const stopped = this.mode === 'realtime' && failure.code === 'SESSION_NOT_RUNNING';
+          this.emitStatus({ mode: this.mode, adapterName: 'V7 实时检测流', status: stopped ? 'disconnected' : response.status === 409 ? 'error' : 'unauthorized', endpoint: url,
+            message: stopped ? '实时监测会话已停止' : failure.error || `检测流请求被后端拒绝（HTTP ${response.status}）`,
+            lastRecordAt: this.lastSampleTime, recordCount: this.recordCount, sessionCode: this.sessionCode, liveSessionStopped: stopped });
           return;
         }
         throw new Error(`HTTP ${response.status}`);
@@ -2737,13 +2785,13 @@ class SseDetectionDataSourceAdapter implements DataSourceAdapter {
     }
     if (eventName === 'session.status') {
       const status = String(data.status || '').toLowerCase();
-      if (status === 'completed' || status === 'complete') {
+      if (status === 'completed' || status === 'complete' || (this.mode === 'realtime' && status === 'stopped')) {
         this.completed = true;
         if (this.mode === 'realtime') {
           // A live runtime only completes when it was released (stopped from
           // another tab, released by the server, ...). Do not report it as a
           // connected, finished replay.
-          this.emitStatus({ mode: this.mode, adapterName: 'V7 实时检测流', status: 'disconnected', endpoint: this.endpoint, message: `后端监测会话已结束 · ${this.recordCount} 帧，请重新开始监测`, lastRecordAt: this.lastSampleTime ? formatRecordDateTime(this.lastSampleTime) : null, recordCount: this.recordCount, sessionCode: this.sessionCode });
+          this.emitStatus({ mode: this.mode, adapterName: 'V7 实时检测流', status: 'disconnected', endpoint: this.endpoint, message: '实时监测会话已停止', lastRecordAt: this.lastSampleTime, recordCount: this.recordCount, sessionCode: this.sessionCode, liveSessionStopped: true });
         } else {
           this.emitReplayCompleted();
         }
@@ -2965,8 +3013,7 @@ class PreviewPollingDataSourceAdapter implements DataSourceAdapter {
       url.searchParams.set('afterSampleTime', this.lastSampleTime);
       if (Number.isFinite(this.lastSourceRowNo)) url.searchParams.set('afterSourceRowNo', String(this.lastSourceRowNo));
     }
-    const reconnectingLive = this.mode === 'realtime' && (initial || this.previewErrorAttempt > 0);
-    url = withMonitoringStreamContract(url, this.mode, reconnectingLive);
+    url = withMonitoringStreamContract(url, this.mode);
     try {
       // The preview fallback is still an authenticated realtime attachment.
       // Use the same refresh-aware request path as SSE so a token refreshed
@@ -2989,14 +3036,18 @@ class PreviewPollingDataSourceAdapter implements DataSourceAdapter {
           return;
         }
         if (response.status === 409) {
+          const failure = await response.json().catch(() => ({}));
+          if (controller.signal.aborted) return;
+          const stopped = this.mode === 'realtime' && failure.code === 'SESSION_NOT_RUNNING';
           this.emitStatus({
             mode: this.mode,
-            adapterName: 'V7 预览回放',
-            status: 'error',
+            adapterName: 'V7 备用数据连接',
+            status: stopped ? 'disconnected' : 'error',
             endpoint: url.toString(),
-            message: '预览回放未找到可用实时监测会话，请重新开始监测',
-            lastRecordAt: this.lastSampleTime ? formatRecordDateTime(this.lastSampleTime) : null,
+            message: stopped ? '实时监测会话已停止' : failure.error || '读取监测数据失败（HTTP 409）',
+            lastRecordAt: this.lastSampleTime,
             recordCount: this.recordCount,
+            liveSessionStopped: stopped,
           });
           return;
         }
@@ -3334,8 +3385,7 @@ class ResilientRealtimeDataSourceAdapter implements DataSourceAdapter {
   private startSse() {
     if (!this.activeWell || !this.seedData) return;
     this.sseAttached = false;
-    // A live attachment may intentionally jump ahead. Check sequence continuity
-    // from the first newly received frame of this attachment.
+    // Sequence numbers may restart when the backend restores the same session.
     if (this.mode === 'realtime') this.lastStreamSequence = null;
     const adapter = new SseDetectionDataSourceAdapter(this.endpoint, this.startTime, this.rateMs, this.sessionCode, this.lastSampleTime, this.lastSourceRowNo, this.lastEventId, this.mode, this.endTime);
     this.activeAdapter = adapter;
@@ -3514,7 +3564,7 @@ class ResilientRealtimeDataSourceAdapter implements DataSourceAdapter {
       ...state,
       status: 'reconnecting',
       endpoint: this.endpoint,
-      message: `${reason}，${Math.round(delay / 1000)} 秒后${this.mode === 'realtime' ? '接入最新测点' : '从上一个测点继续回放'}`,
+      message: `${reason}，${Math.round(delay / 1000)} 秒后${this.mode === 'realtime' ? '续接原监测会话' : '从上一个测点继续回放'}`,
       streamSequence: this.lastStreamSequence ?? undefined,
       sourceRowNo: this.lastSourceRowNo,
       lifecycleRevision: this.lifecycleRevision,
@@ -4813,28 +4863,32 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
       const snapshotCount = snapshotsForMode(mode)[well.wellId]?.historyRecords.length ?? 0;
       const nextRecordCount = Math.max(previousRuntime?.recordCount ?? 0, snapshotCount, state.recordCount || 0);
       const completed = mode === 'historyReplay' && state.replayCompleted === true;
+      const stopped = mode === 'realtime' && state.liveSessionStopped === true;
       const streamActive = state.status === 'connected' || state.status === 'connecting' || state.status === 'reconnecting' || state.status === 'catchingUp';
       const hasBackendSession = Boolean(effectiveSessionCode || previousRuntime?.sessionCode || priorRuntime?.sessionCode);
       updateWellRuntime(well.wellId, {
         monitoringMode: mode,
         status: state.status,
         isRunning: streamActive && !completed,
-        shouldAutoRestore: !completed && previousRuntime?.shouldAutoRestore !== false,
+        shouldAutoRestore: !completed && !stopped && previousRuntime?.shouldAutoRestore !== false,
         sessionCode: state.sessionCode || previousRuntime?.sessionCode,
         runtimeId: state.runtimeId || previousRuntime?.runtimeId,
         connectionStatus: state.status,
-        backendRuntimeStatus: completed ? 'Completed' : streamActive || hasBackendSession && previousRuntime?.backendRuntimeStatus === 'Stopped'
+        backendRuntimeStatus: stopped ? 'Stopped' : completed ? 'Completed' : streamActive || hasBackendSession && previousRuntime?.backendRuntimeStatus === 'Stopped'
           ? 'Running'
           : previousRuntime?.backendRuntimeStatus,
-        isBackendRunning: !completed && (streamActive || previousRuntime?.isBackendRunning === true || hasBackendSession),
+        isBackendRunning: !completed && !stopped && (streamActive || previousRuntime?.isBackendRunning === true || hasBackendSession),
         isSubscriberConnected: state.status === 'connected',
-        lastSeenSampleTime: state.lastRecordAt || previousRuntime?.lastSeenSampleTime,
+        lastSeenSampleTime: previousRuntime?.lastSeenSampleTime || state.lastRecordAt,
         pausedSampleTime: streamActive ? null : previousRuntime?.pausedSampleTime,
         recordCount: nextRecordCount > 0 ? nextRecordCount : undefined,
         lastRecordAt: state.lastRecordAt || previousRuntime?.lastRecordAt,
         message: formatRuntimeFrameMessage(state.message, nextRecordCount),
       });
-      // A transport error is reconnecting, never a backend-session stop or identity deletion.
+      if (stopped) {
+        stopBackgroundMonitoring(well.wellId, mode);
+        if (well.wellId === selectedWellIdRef.current && activeViewModeRef.current === mode) setIsRunning(false);
+      }
     });
     adapter.onRecord((record) => {
       if (!isActiveStream()) return;
@@ -4847,12 +4901,15 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
       const canPaintEvent = isMonitorableEventRecord(record, lastData);
       cycleState = cycleInfoFromRecord(record, cycleState);
       if (sampleTimeText) sampleTime = formatRecordDateTime(sampleTimeText) || sampleTimeText.replace('T', ' ');
-      const activeEventId = nextDetection.advisoryLevel >= 1 && canPaintEvent ? (nextDetection.eventId || null) : null;
+      const hasIncident = Boolean(readFrameIncident(record)?.incidentId);
+      const activeEventId = canPaintEvent && (hasIncident || nextDetection.advisoryLevel >= 1) ? nextDetection.eventId : null;
       backendState = nextDetection;
       flowItems = appendMonitoringPoint(flowItems,
         {
           time: recordTime.timeStr,
           timestampMs,
+          kickProbability: nextDetection.kickProbability,
+          riskIndex: nextDetection.riskIndex,
           advisoryAvailable: nextDetection.advisoryAvailable,
           backendLevel: nextDetection.advisoryLevel,
           eventId: activeEventId,
@@ -4865,6 +4922,7 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
           operationRecognitionAvailable: lastData.operationRecognitionAvailable,
           pumpState: lastData.pumpState,
           eventState: nextDetection.eventState,
+          baselineReadings: baselineCurveReadings(nextDetection),
           flowIn: lastData.flowIn,
           flowOut: lastData.flowOut,
           wellDepth: lastData.wellDepth,
@@ -4943,7 +5001,7 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
         isBackendRunning: true,
         isSubscriberConnected: true,
         lastSeenSourceRowNo: finite(readValue(record as Record<string, unknown>, ['source_row_no', 'sourceRowNo']), runtimeForMode(well.wellId, mode)?.lastSeenSourceRowNo ?? NaN),
-        lastSeenSampleTime: sampleTime || null,
+        lastSeenSampleTime: normalizeSampleTime(sampleTimeText) || sampleTime || null,
         advisoryAvailable: nextDetection.advisoryAvailable,
         backendLevel: nextDetection.advisoryLevel,
         latestWellDepth: lastData.wellDepth,
@@ -5577,6 +5635,7 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
       const snapshotCount = snapshotsForMode(mode)[wellInfo.wellId]?.historyRecords.length ?? 0;
       const nextRecordCount = Math.max(previousRuntime?.recordCount ?? 0, snapshotCount, state.recordCount || 0);
       const completed = mode === 'historyReplay' && state.replayCompleted === true;
+      const stopped = mode === 'realtime' && state.liveSessionStopped === true;
       const streamActive = state.status === 'connected' || state.status === 'connecting' || state.status === 'reconnecting' || state.status === 'catchingUp';
       setRawDataSourceState(state);
       updateWellRuntime(wellInfo.wellId, {
@@ -5587,15 +5646,16 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
         sessionCode: state.sessionCode || previousRuntime?.sessionCode,
         runtimeId: state.runtimeId || previousRuntime?.runtimeId,
         connectionStatus: state.status,
-        backendRuntimeStatus: completed ? 'Completed' : previousRuntime?.backendRuntimeStatus,
-        isBackendRunning: !completed && (previousRuntime?.isBackendRunning ?? true),
+        backendRuntimeStatus: stopped ? 'Stopped' : completed ? 'Completed' : previousRuntime?.backendRuntimeStatus,
+        isBackendRunning: !completed && !stopped && (previousRuntime?.isBackendRunning ?? true),
         isSubscriberConnected: state.status === 'connected',
-        lastSeenSampleTime: state.lastRecordAt || previousRuntime?.lastSeenSampleTime,
+        lastSeenSampleTime: previousRuntime?.lastSeenSampleTime || state.lastRecordAt,
         pausedSampleTime: streamActive ? null : previousRuntime?.pausedSampleTime,
         recordCount: nextRecordCount > 0 ? nextRecordCount : undefined,
         lastRecordAt: state.lastRecordAt || previousRuntime?.lastRecordAt,
         message: formatRuntimeFrameMessage(state.message, nextRecordCount),
       });
+      if (stopped) setIsRunning(false);
       if (state.status === 'paused' || state.status === 'error') {
         autoRestoringWellIdsRef.current.delete(wellInfo.wellId);
         autoRestoreFailureAtRef.current[wellInfo.wellId] = Date.now();
@@ -5618,11 +5678,14 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
       } else if (nextDetection.advisoryLevel < 1 || !canPaintEvent) {
         activeEventIdRef.current = null;
       }
-      const activeEventId = nextDetection.advisoryLevel >= 1 && canPaintEvent ? activeEventIdRef.current : null;
+      const hasIncident = Boolean(readFrameIncident(record)?.incidentId);
+      const activeEventId = canPaintEvent && (hasIncident || nextDetection.advisoryLevel >= 1) ? activeEventIdRef.current : null;
       const nextFlowHistory = appendMonitoringPoint(previousSnapshot.flowHistory,
         {
           time: recordTime.timeStr,
           timestampMs,
+          kickProbability: nextDetection.kickProbability,
+          riskIndex: nextDetection.riskIndex,
           advisoryAvailable: nextDetection.advisoryAvailable,
           backendLevel: nextDetection.advisoryLevel,
           eventId: activeEventId,
@@ -5635,6 +5698,7 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
           operationRecognitionAvailable: nextData.operationRecognitionAvailable,
           pumpState: nextData.pumpState,
           eventState: nextDetection.eventState,
+          baselineReadings: baselineCurveReadings(nextDetection),
           flowIn: nextData.flowIn,
           flowOut: nextData.flowOut,
           wellDepth: nextData.wellDepth,
@@ -5712,7 +5776,7 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
         isBackendRunning: true,
         isSubscriberConnected: true,
         lastSeenSourceRowNo: finite(readValue(record as Record<string, unknown>, ['source_row_no', 'sourceRowNo']), runtimeForMode(wellInfo.wellId, mode)?.lastSeenSourceRowNo ?? NaN),
-        lastSeenSampleTime: sampleTimeText ? (formatRecordDateTime(sampleTimeText) || sampleTimeText.replace('T', ' ')) : `${recordTime.dateStr} ${recordTime.timeStr}`,
+        lastSeenSampleTime: normalizeSampleTime(sampleTimeText) || `${recordTime.dateStr} ${recordTime.timeStr}`,
         latestWellDepth: nextData.wellDepth,
         latestBitDepth: nextData.bitDepth,
         latestFormation: nextData.formation,
@@ -5997,6 +6061,87 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const attachActiveReplay = useCallback((well: WellInfo, session: ActiveReplaySession) => {
+    const wellId = well.wellId;
+    if (backgroundAdaptersRef.current[`${wellId}:historyReplay`]
+      && runtimeForMode(wellId, 'historyReplay')?.sessionCode === session.sessionCode) return;
+    const prior = runtimeForMode(wellId, 'historyReplay');
+    const snapshot = historySnapshotsRef.current[wellId];
+    const keepLocalWindow = snapshot?.sessionCode === session.sessionCode && hasSnapshotResumeProgress(snapshot);
+    const origin = normalizeSampleTime(session.startTime)
+      || (prior?.sessionCode === session.sessionCode ? prior.selectedReplayStartTime : null)
+      || normalizeSampleTime(session.currentSampleTime) || wellEarliestSampleTime(well);
+    // Without a chart snapshot the stream backfills this session's recent
+    // processed frames before advancing past its existing server cursor.
+    const lastSampleTime = keepLocalWindow ? prior?.lastSeenSampleTime || snapshot.currentSampleTime : null;
+    const lastSourceRowNo = keepLocalWindow ? prior?.lastSeenSourceRowNo : undefined;
+    updateWellRuntime(wellId, {
+      monitoringMode: 'historyReplay',
+      sessionCode: session.sessionCode,
+      runtimeId: session.runtimeId || undefined,
+      status: 'connecting',
+      connectionStatus: 'connecting',
+      backendRuntimeStatus: 'Running',
+      isRunning: true,
+      isBackendRunning: true,
+      isSubscriberConnected: false,
+      shouldAutoRestore: true,
+      runtimeStopReason: undefined,
+      restoredFromLocalCache: false,
+      selectedReplayStartTime: origin,
+      startedSampleTime: origin,
+      pausedSampleTime: null,
+      lastSeenSampleTime: lastSampleTime,
+      lastSeenSourceRowNo: lastSourceRowNo,
+      lastRecordAt: lastSampleTime,
+      backendCurrentSampleTime: normalizeSampleTime(session.currentSampleTime) || null,
+      backendCurrentSourceRowNo: session.currentSourceRowNo ?? undefined,
+      replaySpeed: session.replayRateMs ? normalizeReplaySpeed(Math.round(REPLAY_BASE_INTERVAL_MS / session.replayRateMs)) : prior?.replaySpeed ?? 1,
+      recordCount: keepLocalWindow ? snapshot.historyRecords.length : 0,
+      message: '正在接回原历史回放并恢复曲线',
+    });
+    startBackgroundMonitoring(well, origin, keepLocalWindow, 'historyReplay', session.sessionCode,
+      lastSampleTime, lastSourceRowNo);
+    if (wellId === selectedWellIdRef.current && activeViewModeRef.current === 'historyReplay') {
+      setSelectedStartTime(toDatetimeLocalValue(origin));
+      setIsRunning(true);
+    }
+  }, [runtimeForMode, startBackgroundMonitoring, updateWellRuntime]);
+
+  useEffect(() => {
+    if (!hasAccessToken || !realtimeWellsLoaded || !user?.id || activeViewMode !== 'historyReplay') return;
+    const well = wells.find((item) => item.wellId === selectedWellId);
+    if (!well || !monitoredWellIds.includes(well.wellId)) return;
+    const key = `${well.wellId}:historyReplay`;
+    const controller = new AbortController();
+    let inFlight = false;
+    const recover = async () => {
+      if (inFlight || controller.signal.aborted || backgroundAdaptersRef.current[key]
+        || startRequestControllersRef.current[key] || stopRequestsRef.current[key]) return;
+      inFlight = true;
+      const startToken = startRequestTokensRef.current[key];
+      try {
+        const session = await fetchActiveReplaySession(buildRealtimeApiUrl('',
+          `/api/monitoring/sessions/active-replay?wellId=${encodeURIComponent(well.wellId)}`), controller.signal);
+        if (session && !controller.signal.aborted && !backgroundAdaptersRef.current[key]
+          && activeViewModeRef.current === 'historyReplay' && selectedWellIdRef.current === well.wellId
+          && monitoredWellIdsRef.current.includes(well.wellId)
+          && !startRequestControllersRef.current[key] && !stopRequestsRef.current[key]
+          && startRequestTokensRef.current[key] === startToken
+          && canRestoreActiveHistoryReplay(runtimeForMode(well.wellId, 'historyReplay'), session.sessionCode)) {
+          attachActiveReplay(well, session);
+        }
+      } catch {
+        // The next poll can recover after a transient network or API failure.
+      } finally {
+        inFlight = false;
+      }
+    };
+    void recover();
+    const timer = window.setInterval(() => void recover(), 5000);
+    return () => { controller.abort(); window.clearInterval(timer); };
+  }, [activeViewMode, attachActiveReplay, hasAccessToken, monitoredWellIds, realtimeWellsLoaded, runtimeForMode, selectedWellId, user?.id, wells]);
+
   const startWellMonitoring = useCallback(async (wellId: string, options?: { resumeFrom?: string; restartFrom?: string; preserveSnapshot?: boolean; restoreOnly?: boolean; forceRestart?: boolean; action?: 'start' | 'restart' | 'continue'; mode?: MonitoringMode }) => {
     const nextWell = wells.find((well) => well.wellId === wellId);
     if (!nextWell) return;
@@ -6070,6 +6215,23 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
       });
       if (isCurrentView()) setIsRunning(false);
     };
+
+    const activeReplayUrl = buildRealtimeApiUrl('', `/api/monitoring/sessions/active-replay?wellId=${encodeURIComponent(wellId)}`);
+    if (monitoringMode === 'historyReplay' && requestedAction === 'start' && !isRestoreOnly) {
+      const active = await fetchActiveReplaySession(activeReplayUrl, requestController.signal).catch(() => null);
+      if (requestController.signal.aborted || startRequestTokensRef.current[startKey] !== startToken) {
+        if (requestTimedOut() && startRequestTokensRef.current[startKey] === startToken) {
+          markStartFailed(`开始监测请求 ${MONITORING_SESSION_REQUEST_TIMEOUT_MS / 1000} 秒未响应，请检查后端服务后重试`);
+        }
+        releaseStartRequest();
+        return;
+      }
+      if (active) {
+        attachActiveReplay(nextWell, active);
+        releaseStartRequest();
+        return { ok: true, message: '已接回原历史回放' };
+      }
+    }
 
     if (monitoringMode === 'realtime') setManualStoppedWellIds((current) => current.includes(wellId) ? current.filter((item) => item !== wellId) : current);
     if (monitoringMode === 'realtime' && typeof window !== 'undefined') {
@@ -6322,7 +6484,7 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
       body: JSON.stringify({
         wellId,
         mode: monitoringMode === 'historyReplay' ? 'history_replay' : 'realtime',
-        startTime: toApiDateTimeOffset(directStartTime),
+        startTime: toApiDateTimeOffset(isHistoryContinue ? replayOrigin || directStartTime : directStartTime),
         afterSampleTime: monitoringMode === 'realtime' ? directStartTime : undefined,
         afterSourceRowNo: monitoringMode === 'realtime' ? latestRealtimeSourceRowNo : undefined,
         followTail: monitoringMode !== 'historyReplay',
@@ -6334,6 +6496,16 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
       .then(async (response) => {
         if (startRequestTokensRef.current[startKey] !== startToken) return;
         const payload = await response.json().catch(() => ({})) as Record<string, unknown>;
+        if (startRequestTokensRef.current[startKey] !== startToken) return;
+        if (monitoringMode === 'historyReplay' && requestedAction === 'start'
+          && response.status === 409 && payload.code === 'REPLAY_RUNNING') {
+          const active = await fetchActiveReplaySession(activeReplayUrl, requestController.signal).catch(() => null);
+          if (startRequestTokensRef.current[startKey] !== startToken || requestController.signal.aborted) return;
+          if (active) {
+            attachActiveReplay(nextWell, active);
+            return { ok: true, message: '已接回原历史回放' };
+          }
+        }
         if (!response.ok || payload.ok === false) throw new Error(String(payload.error || `HTTP ${response.status}`));
         const sessionCode = String(payload.sessionCode || payload.session_code || '');
         if (!sessionCode) throw new Error('Backend did not return a monitoring session code.');
@@ -6377,7 +6549,7 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
       .finally(() => {
         releaseStartRequest();
       });
-  }, [hydrateWellView, manualStoppedWellIds, runtimeForMode, selectedStartTime, snapshotsForMode, startBackgroundMonitoring, stopBackgroundMonitoring, updateWellRuntime, user?.id, wells]);
+  }, [attachActiveReplay, hydrateWellView, manualStoppedWellIds, runtimeForMode, selectedStartTime, snapshotsForMode, startBackgroundMonitoring, stopBackgroundMonitoring, updateWellRuntime, user?.id, wells]);
 
   useEffect(() => {
     if (!hasAccessToken || !realtimeWellsLoaded) return;
@@ -6453,8 +6625,8 @@ export function WellControlProvider({ children }: { children: ReactNode }) {
           const currentSampleTime = String(session.currentSampleTime || session.current_sample_time || '').replace('T', ' ').trim();
           const sourceRowValue = finite(session.currentSourceRowNo ?? session.current_source_row_no, NaN);
           const backendSourceRowNo = Number.isFinite(sourceRowValue) && sourceRowValue > 0 ? sourceRowValue : undefined;
-          // Keep browser and backend cursors separate. Only replay sends a
-          // resume cursor; realtime requests the latest frame from the runtime.
+          // Use the browser's last observed point for either mode. Only replay
+          // uses the backend cursor when there is no local progress.
           const replay = sessionMode === 'historyReplay';
           const resumeSampleTime = prior?.lastSeenSampleTime || prior?.lastRecordAt || (replay ? currentSampleTime : undefined);
           const sourceRowNo = prior?.lastSeenSourceRowNo ?? (replay ? backendSourceRowNo : undefined);
